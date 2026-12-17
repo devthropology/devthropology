@@ -1,6 +1,13 @@
+import { createRequire } from "node:module";
 import { env } from "node:process";
-import * as Sentry from "@sentry/node";
-import { consoleLoggingIntegration, type Integration } from "@sentry/core";
+import type * as SentryNode from "@sentry/node";
+import type * as SentryCore from "@sentry/core";
+
+type SentryNodeModule = typeof SentryNode;
+type SentryCoreModule = typeof SentryCore;
+type Integration = SentryCore.Integration;
+
+const require = createRequire(import.meta.url);
 
 type SentryUser = {
   id?: string;
@@ -13,7 +20,7 @@ type CaptureContext = {
   user?: SentryUser;
 };
 
-let isSentryEnabled = false;
+let sentrySdk: SentryNodeModule | null = null;
 
 function parseSampleRate(rawValue: string | undefined): number | undefined {
   const parsedValue = rawValue ? Number(rawValue) : Number.NaN;
@@ -50,6 +57,10 @@ export function initSentry(): void {
   const release = env.SENTRY_RELEASE ?? undefined;
   const tracesSampleRate = parseSampleRate(env.SENTRY_TRACES_SAMPLE_RATE);
 
+  const Sentry = require("@sentry/node") as SentryNodeModule;
+  const { consoleLoggingIntegration } =
+    require("@sentry/core") as SentryCoreModule;
+
   Sentry.init({
     dsn,
     environment,
@@ -72,7 +83,7 @@ export function initSentry(): void {
     ],
   });
 
-  isSentryEnabled = true;
+  sentrySdk = Sentry;
   console.log(`Sentry initialized for environment "${environment}"`);
 }
 
@@ -80,18 +91,19 @@ export function captureException(
   error: unknown,
   context?: CaptureContext,
 ): void {
-  if (!isSentryEnabled) {
+  if (!sentrySdk) {
     return;
   }
 
   const normalizedError = normalizeError(error);
 
   if (!context) {
-    Sentry.captureException(normalizedError);
+    sentrySdk.captureException(normalizedError);
     return;
   }
 
-  Sentry.withScope((scope) => {
+  const sdk = sentrySdk;
+  sdk.withScope((scope) => {
     if (context.tags) {
       scope.setTags(context.tags);
     }
@@ -102,18 +114,18 @@ export function captureException(
       scope.setUser(context.user);
     }
 
-    Sentry.captureException(normalizedError);
+    sdk.captureException(normalizedError);
   });
 }
 
 export async function flushSentry(timeoutMs = 2000): Promise<void> {
-  if (!isSentryEnabled) {
+  if (!sentrySdk) {
     return;
   }
 
-  await Sentry.flush(timeoutMs);
+  await sentrySdk.flush(timeoutMs);
 }
 
 export function isSentryConfigured(): boolean {
-  return isSentryEnabled;
+  return sentrySdk !== null;
 }

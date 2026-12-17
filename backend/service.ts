@@ -23,7 +23,7 @@ import {
   VolumeSnapshot,
   WeeklyVolume,
 } from "../shared/models/index.ts";
-import { subMonths } from "date-fns";
+import { subMonths } from "date-fns/subMonths";
 import { IRepository, PostgresRepository } from "./repository/repository.ts";
 import { FileSystemService } from "./services/fileSystemService.ts";
 import { GhApi } from "./api/ghApi.ts";
