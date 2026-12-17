@@ -95,7 +95,7 @@ export class GhApi {
       };
     }
 
-    const pullRequest = await this.getPullRequest(number);
+    const pullRequest = await this.getPullRequest(number, issue.closed_at);
     let prComments: Comment[] = [];
     let issueComments: IssueComment[] = [];
     let ghCommits: NullableCommit[] = [];
@@ -265,11 +265,14 @@ export class GhApi {
     });
   }
 
-  private async getPullRequest(number: number): Promise<PullRequest> {
+  private async getPullRequest(
+    number: number,
+    issueClosedAt: Date | null,
+  ): Promise<PullRequest> {
     const url = `${this.baseUrl}/repos/${this.owner}/${this.repo}/pulls/${number}`;
     const response = await this.request(url);
     if (response.status === 404) {
-      throw new InvalidPullError(number);
+      throw new InvalidPullError(number, issueClosedAt);
     }
     if (response.status === 403) {
       const resetTime = response.headers.get("x-ratelimit-reset") ?? "";

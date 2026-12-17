@@ -38,10 +38,24 @@ INSERT INTO repository (org, name)
 RETURNING repository_id
 `;
 
-export const upsertIssue = `
+const insertIssueOnConflict = `
 INSERT INTO issue (repository_id, user_id, gh_issue_id, title, state, body, created_at, updated_at, closed_at, issue_type_id)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (repository_id, gh_issue_id)
+`;
+
+// A pull endpoint 404 can close an open stub, but must not replace known
+// issue metadata or reclassify a PR whose details we already synced.
+export const upsertPullRequestNotFoundTombstone = `${insertIssueOnConflict}
+    DO UPDATE SET
+        state = excluded.state,
+        closed_at = excluded.closed_at,
+        issue_type_id = excluded.issue_type_id
+    WHERE issue.closed_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM pull_request pr WHERE pr.issue_id = issue.issue_id);
+`;
+
+export const upsertIssue = `${insertIssueOnConflict}
     DO UPDATE SET
         repository_id = excluded.repository_id,
         user_id = excluded.user_id,

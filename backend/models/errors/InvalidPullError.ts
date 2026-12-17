@@ -1,5 +1,8 @@
 export class InvalidPullError extends Error {
-  constructor(pullRequest: number) {
+  readonly issueClosedAt: Date | null;
+
+  constructor(pullRequest: number, issueClosedAt: Date | null = null) {
     super("Pull request " + pullRequest + " not found");
+    this.issueClosedAt = issueClosedAt;
   }
 }

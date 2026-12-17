@@ -208,11 +208,15 @@ brew install pre-commit
 
 ### Core Entity Hierarchy
 
-Every GitHub Pull Request is stored as an **`issue`** with a child
-**`pull_request`** record. The `issue` table is the root record and the
-authoritative source for author, title, state, and timestamps. The
-`pull_request` table extends it 1:1 with merge info, branch names, and aggregate
-counts from GitHub's API.
+Every synced PR starts as an **`issue`** record with its author, title, state,
+and timestamps. For closed PRs, backfill adds a **`pull_request`** record with
+merge info, branch names, and aggregate counts from GitHub's API.
+
+An issue endpoint 404 is `not_found` (4). If the issue identifies a closed PR
+but the pull endpoint returns 404, backfill records `pull_request_not_found`
+(8) instead. These closed records let backward sync skip the number on later
+runs without counting it as an issue or PR. A 404 doesn't establish why the
+PR is unavailable. Previously synced PR details are preserved.
 
 ```
 repository
@@ -236,7 +240,7 @@ repository
 | `repository`           | GitHub repos tracked by the platform                            | `org`, `name`                                                                                                                         |
 | `user`                 | GitHub users (not app users)                                    | `gh_user_id`, `gh_login`                                                                                                              |
 | `issue`                | Root record for every PR. Author = `user_id`                    | `repository_id`, `user_id`, `gh_issue_id`, `state`, `created_at`, `closed_at`, `issue_type_id`                                        |
-| `issue_type`           | Enum: 1=issue, 2=pull_request, 5=default                        | `name`                                                                                                                                |
+| `issue_type`           | Issue classifications (see `backend/models/gh/issueType.ts`)    | `name`                                                                                                                                |
 | `pull_request`         | 1:1 extension of issue for PRs                                  | `issue_id` (unique), `merged_at`, `target_branch`, `additions`, `deletions`, `changed_files`, `comment_count`, `review_comment_count` |
 | `pull_request_review`  | Formal review submissions (Approve / Request Changes / Comment) | `pull_request_id`, `user_id`, `state`, `body`, `submitted_at`                                                                         |
 | `pull_request_comment` | Inline code review comments on specific file lines              | `pull_request_id`, `user_id`, `path`, `body`                                                                                          |

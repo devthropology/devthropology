@@ -7,6 +7,8 @@ import { State } from "../models/gh/state.ts";
 import type { IRepository } from "../repository/repository.ts";
 import { GithubArchiveError } from "../features/githubArchive/githubArchiveTypes.ts";
 import { RateExceededError } from "../models/errors/RateExceededError.ts";
+import { InvalidPullError } from "../models/errors/InvalidPullError.ts";
+import { GithubResponseStatusError } from "../models/errors/githubResponseErrors.ts";
 
 function setup(type = IssueType.PULL_REQUEST, state = State.CLOSED) {
   const issue: HydratedIssue = {
@@ -82,6 +84,44 @@ test.each([
   },
 );
 
+test("resumed backfill records a pull 404 without archiving the partial response", async () => {
+  const f = setup();
+  vi.mocked(f.api.getFullIssue).mockRejectedValue(new InvalidPullError(42));
+
+  await f.backfiller.backfillFromLastProcessed(1);
+
+  expect(f.repo.insertIssue).toHaveBeenCalledWith(
+    expect.objectContaining({
+      number: 42,
+      type: IssueType.PULL_REQUEST_NOT_FOUND,
+      state: State.CLOSED,
+      closed_at: new Date(0),
+    }),
+    expect.anything(),
+  );
+  expect(f.archive.save).not.toHaveBeenCalled();
+});
+
+test("a 404 fetching PR files still stops backfill without a tombstone", async () => {
+  const f = setup();
+  vi.mocked(f.api.getFullIssue).mockRejectedValue(
+    new GithubResponseStatusError(
+      "https://api.github.com/repos/org/repo/pulls/42/files",
+      404,
+      {},
+    ),
+  );
+
+  const progress =
+    await f.backfiller.backfillFromLatestPullRequestsWithResult(2);
+
+  expect(progress.processedCount).toBe(0);
+  expect(progress.hitRateLimit).toBe(false);
+  expect(f.api.getFullIssue).toHaveBeenCalledTimes(1);
+  expect(f.repo.insertIssue).not.toHaveBeenCalled();
+  expect(f.archive.save).not.toHaveBeenCalled();
+});
+
 test("failed DB writes never enter the archive", async () => {
   const f = setup();
   f.repo.insertIssue.mockRejectedValue(new Error("transaction rolled back"));
@@ -144,6 +184,8 @@ test("rate-limit early exit still uploads pending captures and preserves progres
   vi.mocked(f.api.getFullIssue).mockRejectedValue(new RateExceededError("0"));
   const progress =
     await f.backfiller.backfillFromLatestPullRequestsWithResult(1);
+  expect(f.repo.insertIssue).not.toHaveBeenCalled();
+  expect(f.archive.save).not.toHaveBeenCalled();
   expect(progress.hitRateLimit).toBe(true);
   expect(progress.nextStartIssueNumber).toBe(42);
   expect(f.archive.uploadPending).toHaveBeenCalledTimes(1);
