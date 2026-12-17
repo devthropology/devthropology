@@ -553,6 +553,8 @@ export class Backfiller {
       this.log(
         `Resuming backward from #${lastProcessedIssue - 1} (up to ${maxRecordsToProcess.toLocaleString()} issues, loaded in ${lowestIssueDuration})...`,
       );
+    } else if (lastProcessedIssue === 0) {
+      this.log(`No issues synced yet (loaded in ${lowestIssueDuration})`);
     } else {
       this.log(
         `No earlier issues to sync before #${lastProcessedIssue} (loaded in ${lowestIssueDuration})`,
