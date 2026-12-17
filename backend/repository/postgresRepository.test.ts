@@ -255,7 +255,7 @@ describe("PostgresRepository", () => {
     const userMap = await repo.getOrCreateUsers([
       { id: 70003, login: "missingprofile" },
       { id: 70004, login: "staleprofile" },
-      { id: 70005, login: "freshprofile" },
+      { id: 70005, login: "freshprofile", type: "User" },
       { id: 70006, login: "legacyprofile" },
     ]);
     const staleUserId = userMap.get(70004)!;
@@ -308,8 +308,8 @@ describe("PostgresRepository", () => {
     const unsyncedLogins = unsyncedUsers.map((user) => user.gh_login);
 
     assertEquals(unsyncedLogins.includes("missingprofile"), true);
-    assertEquals(unsyncedLogins.includes("staleprofile"), false);
-    assertEquals(unsyncedLogins.includes("legacyprofile"), false);
+    assertEquals(unsyncedLogins.includes("staleprofile"), true);
+    assertEquals(unsyncedLogins.includes("legacyprofile"), true);
     assertEquals(unsyncedLogins.includes("freshprofile"), false);
 
     await repo.close();

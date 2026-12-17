@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const GhUserProfileSchema = z.object({
   login: z.string(),
+  type: z.string().min(1).nullish(),
   name: z.string().nullable(),
   avatar_url: z.string().url(),
   company: z.string().nullable(),

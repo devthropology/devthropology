@@ -742,13 +742,17 @@ export class Backfiller {
     await this.syncGithubProfileUsers(
       pgRepo,
       usersNeedingProfile,
-      "All users already have GitHub profiles synced",
+      "No missing GitHub profile data to sync",
     );
   }
 
   private async syncGithubProfileUsers(
     pgRepo: PostgresRepository,
-    usersNeedingProfile: Array<{ user_id: number; gh_login: string }>,
+    usersNeedingProfile: Array<{
+      user_id: number;
+      gh_user_id: number;
+      gh_login: string;
+    }>,
     emptyMessage: string,
   ): Promise<void> {
     if (usersNeedingProfile.length === 0) {
@@ -767,7 +771,14 @@ export class Backfiller {
 
     for (const user of usersNeedingProfile) {
       try {
-        const profile = await this.api.getUserProfile(user.gh_login);
+        const profile = await this.api.getUserProfile(user.gh_user_id);
+        if (profile.type != null) {
+          await pgRepo.updateGithubUserType(
+            user.user_id,
+            user.gh_user_id,
+            profile.type,
+          );
+        }
         await pgRepo.upsertUserProfile(
           user.user_id,
           toGithubUserProfileSnapshot(profile),
@@ -786,8 +797,8 @@ export class Backfiller {
         }
 
         if (error instanceof GithubUserFetchError && error.status === 404) {
-          // User no longer exists on GitHub — store a null avatar so we
-          // don't retry them on every sync.
+          // A 404 can also mean inaccessible. Keep the type and let the
+          // cutoff-based refresh retry this null-avatar marker later.
           notFound++;
           await pgRepo.upsertUserProfile(user.user_id, {
             avatar_url: null,

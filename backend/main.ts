@@ -2414,7 +2414,7 @@ async function getStreamingBackfiller(
       onProgress(
         JSON.stringify({
           type: "start",
-          message: "Starting unsynced GitHub profile sync",
+          message: "Starting sync of missing GitHub profile data",
         }),
       );
 
@@ -2423,7 +2423,7 @@ async function getStreamingBackfiller(
         onProgress(
           JSON.stringify({
             type: "complete",
-            message: "Completed unsynced GitHub profile sync",
+            message: "Completed sync of missing GitHub profile data",
           }),
         );
       } catch (error: unknown) {
@@ -2432,7 +2432,7 @@ async function getStreamingBackfiller(
         onProgress(
           JSON.stringify({
             type: "error",
-            message: `Error during unsynced GitHub profile sync: ${errorMessage}`,
+            message: `Error during sync of missing GitHub profile data: ${errorMessage}`,
           }),
         );
         throw error;

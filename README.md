@@ -407,11 +407,14 @@ WHERE NOT COALESCE(u.gh_type = 'Bot', u.gh_login LIKE '%[bot]%')
 ```
 
 Apply the `add_github_user_type` migration before running the updated backend.
-Existing users keep the login fallback until sync encounters them with an
-account type. Normal sync skips previously closed issues and PRs, so it won't
-populate every historical user. Profile sync does not populate this field.
-After types change, recompute enhanced stats and cached metrics to update
-historical results.
+In each environment, run **Sync Missing Profile Data** in Admin Sync to fetch
+missing profiles and account types, including for users on closed PRs. Rerun
+after a rate limit resets to pick up remaining users. Both profile sync modes
+save account types. A GitHub 404 leaves the type unchanged and is skipped by
+subsequent missing-data runs. Use **Sync GitHub Profiles** with a suitable
+cutoff to retry those accounts. Permission failures are logged and remain
+eligible for retry. Unknown types retain the login fallback.
+Recompute enhanced stats and cached metrics after updating historical types.
 
 Comment counts are typically broken into four buckets: author comments,
 non-author human comments, bot comments, and (on the reviews page)
