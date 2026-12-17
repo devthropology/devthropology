@@ -54,6 +54,58 @@ export interface BackfillerOptions {
   repositoryContributorsRepository?: RepositoryContributorsRepository;
 }
 
+export function formatError(
+  error: Error,
+  seen: Set<Error> = new Set(),
+): string {
+  if (seen.has(error)) {
+    return `[Circular ${error.name}]`;
+  }
+  seen.add(error);
+
+  const label = error.message ? `${error.name}: ${error.message}` : error.name;
+  const details: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(error)) {
+    if (key === "name" || key === "message" || key === "stack") {
+      continue;
+    }
+    details[key] = value;
+  }
+  if (error.cause !== undefined) {
+    details.cause =
+      error.cause instanceof Error
+        ? formatError(error.cause, seen)
+        : error.cause;
+  }
+  if (Object.keys(details).length === 0) {
+    return label;
+  }
+  try {
+    return `${label} ${JSON.stringify(details)}`;
+  } catch {
+    return label;
+  }
+}
+
+export function formatLogArgs(args: unknown[]): string {
+  return args
+    .map((arg) => {
+      if (typeof arg === "string") {
+        return arg;
+      }
+      if (arg instanceof Error) {
+        return formatError(arg);
+      }
+
+      try {
+        return JSON.stringify(arg);
+      } catch {
+        return String(arg);
+      }
+    })
+    .join(" ");
+}
+
 export class Backfiller {
   private api: GhApi;
   private repo: IRepository;
@@ -177,7 +229,7 @@ export class Backfiller {
     }
 
     try {
-      const message = this.formatLogArgs(args);
+      const message = formatLogArgs(args);
       this.logListener({
         level,
         message,
@@ -186,22 +238,6 @@ export class Backfiller {
     } catch (listenerError) {
       console.error("Backfiller log listener error", listenerError);
     }
-  }
-
-  private formatLogArgs(args: unknown[]): string {
-    return args
-      .map((arg) => {
-        if (typeof arg === "string") {
-          return arg;
-        }
-
-        try {
-          return JSON.stringify(arg);
-        } catch {
-          return String(arg);
-        }
-      })
-      .join(" ");
   }
 
   private async runPostProcessing(
@@ -405,17 +441,41 @@ export class Backfiller {
     options: { skipOpenNonPullRequests: boolean; startIssueNumber?: number },
   ): Promise<BackfillProgress> {
     const startingLimit = await this.printRateLimit();
-    const latestIssue =
-      options.startIssueNumber ?? (await this.api.getMostRecentIssue());
+    let latestIssue: number;
+    if (options.startIssueNumber !== undefined) {
+      latestIssue = options.startIssueNumber;
+    } else {
+      this.log("Fetching latest issue number from GitHub...");
+      const latestIssueStart = Date.now();
+      latestIssue = await this.api.getMostRecentIssue();
+      this.log(
+        `Latest issue on GitHub: #${latestIssue} (${this.formatDuration(Date.now() - latestIssueStart)})`,
+      );
+    }
+
+    this.log("Loading previously synced issues from database...");
+    const loadSyncedStart = Date.now();
     const closedIssues = await this.repo.getClosedIssues();
     const processed = new Set<number>(closedIssues);
 
+    const loadedParts = [
+      `${closedIssues.length.toLocaleString()} closed issues`,
+    ];
     if (options.skipOpenNonPullRequests) {
       const openNonPullRequests = await this.repo.getOpenNonPullRequestIssues();
       for (const issueId of openNonPullRequests) {
         processed.add(issueId);
       }
+      loadedParts.push(
+        `${openNonPullRequests.length.toLocaleString()} open non-PR issues`,
+      );
     }
+    this.log(
+      `Loaded ${loadedParts.join(" and ")} (${this.formatDuration(Date.now() - loadSyncedStart)})`,
+    );
+    this.log(
+      `Syncing backward from #${latestIssue} (up to ${maxRecordsToProcess.toLocaleString()} issues)...`,
+    );
 
     let recordsProcessed = 0;
     let hitRateLimit = false;
@@ -440,7 +500,7 @@ export class Backfiller {
           nextStartIssueNumber = i;
           this.logError("Aborting: " + e.message);
         } else {
-          this.log("Unknown error for issue " + i, e);
+          this.logError("Unknown error for issue " + i, e);
         }
         break;
       }
@@ -483,7 +543,23 @@ export class Backfiller {
   private async backfillFromLastProcessedInternal(maxRecordsToProcess: number) {
     const startingLimit = await this.printRateLimit();
 
+    this.log("Loading lowest synced issue from database...");
+    const lowestIssueStart = Date.now();
     const lastProcessedIssue = await this.repo.getLowestIssueId();
+    const lowestIssueDuration = this.formatDuration(
+      Date.now() - lowestIssueStart,
+    );
+    if (lastProcessedIssue > 1) {
+      this.log(
+        `Resuming backward from #${lastProcessedIssue - 1} (up to ${maxRecordsToProcess.toLocaleString()} issues, loaded in ${lowestIssueDuration})...`,
+      );
+    } else if (lastProcessedIssue === 0) {
+      this.log(`No issues synced yet (loaded in ${lowestIssueDuration})`);
+    } else {
+      this.log(
+        `No earlier issues to sync before #${lastProcessedIssue} (loaded in ${lowestIssueDuration})`,
+      );
+    }
 
     let recordsProcessed = 0;
     for (let i = lastProcessedIssue - 1; i > 0; i--) {
@@ -498,7 +574,7 @@ export class Backfiller {
         if (e instanceof RateExceededError) {
           this.logError("Aborting: " + e.message);
         } else {
-          this.log("Unknown error for issue " + i, e);
+          this.logError("Unknown error for issue " + i, e);
         }
         break;
       }
@@ -565,7 +641,7 @@ export class Backfiller {
       const enhancedStats = computePullRequestEnhancedStats(issue);
       await this.repo.insertIssue(issue, enhancedStats);
     } catch (e) {
-      this.log("Error inserting issue " + num, e);
+      this.logError("Error inserting issue " + num, e);
       return; // No capture unless insertIssue's transaction committed.
     }
 
