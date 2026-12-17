@@ -17,42 +17,44 @@ import {
 } from "./sentry.config";
 
 if (SENTRY_DSN) {
-  void import("@sentry/react").then((Sentry) => {
-    Sentry.init({
-      dsn: SENTRY_DSN,
-      enabled: true,
-      sendDefaultPii: true,
+  void import("@sentry/react")
+    .then((Sentry) => {
+      Sentry.init({
+        dsn: SENTRY_DSN,
+        enabled: true,
+        sendDefaultPii: true,
 
-      integrations: [
-        Sentry.reactRouterV7BrowserTracingIntegration({
-          useEffect,
-          useLocation,
-          useNavigationType,
-          createRoutesFromChildren,
-          matchRoutes,
-        }),
-        Sentry.replayIntegration(),
-        Sentry.consoleLoggingIntegration({
-          levels: ["error", "warn"],
-        }),
-      ],
+        integrations: [
+          Sentry.reactRouterV7BrowserTracingIntegration({
+            useEffect,
+            useLocation,
+            useNavigationType,
+            createRoutesFromChildren,
+            matchRoutes,
+          }),
+          Sentry.replayIntegration(),
+          Sentry.consoleLoggingIntegration({
+            levels: ["error", "warn"],
+          }),
+        ],
 
-      tracesSampleRate: TRACES_SAMPLE_RATE,
+        tracesSampleRate: TRACES_SAMPLE_RATE,
 
-      tracePropagationTargets: ["localhost", import.meta.env.VITE_BACKEND_API_URL].filter(
-        (target): target is string => Boolean(target),
-      ),
+        tracePropagationTargets: ["localhost", import.meta.env.VITE_BACKEND_API_URL].filter(
+          (target): target is string => Boolean(target),
+        ),
 
-      replaysSessionSampleRate: REPLAYS_SESSION_SAMPLE_RATE,
-      replaysOnErrorSampleRate: REPLAYS_ON_ERROR_SAMPLE_RATE,
-      environment: SENTRY_ENVIRONMENT,
-      release: SENTRY_RELEASE,
+        replaysSessionSampleRate: REPLAYS_SESSION_SAMPLE_RATE,
+        replaysOnErrorSampleRate: REPLAYS_ON_ERROR_SAMPLE_RATE,
+        environment: SENTRY_ENVIRONMENT,
+        release: SENTRY_RELEASE,
 
-      enableLogs: true,
+        enableLogs: true,
+      });
+    })
+    .catch((error) => {
+      console.error("Failed to initialize Sentry:", error);
     });
-  }).catch((error) => {
-    console.error("Failed to initialize Sentry:", error);
-  });
 }
 
 startTransition(() => {
