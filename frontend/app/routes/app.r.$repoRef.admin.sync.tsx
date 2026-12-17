@@ -6,7 +6,7 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
   const userSession = await requireAdminSession(request, url);
   const repoRef = params.repoRef;
 
-  return loadSyncPageData(request, userSession.token, repoRef ?? null);
+  return loadSyncPageData(userSession.token, repoRef ?? null);
 }
 
 export default SyncPage;
