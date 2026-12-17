@@ -178,11 +178,22 @@ export class GhApi {
     return PullRequestNumberSchema.parse(jsonArray[0]).number;
   }
 
-  async getUserProfile(username: string): Promise<GhUserProfile> {
-    const url = `${this.baseUrl}/users/${username}`;
+  async getUserProfile(account: string | number): Promise<GhUserProfile> {
+    // Sync by stable ID so renamed or recycled logins cannot point at another user.
+    const url =
+      typeof account === "number"
+        ? `${this.baseUrl}/user/${account}`
+        : `${this.baseUrl}/users/${account}`;
     const response = await this.request(url);
 
-    if (response.status === 403) {
+    // A permissions error on one account should not stop the whole sync.
+    if (
+      response.status === 429 ||
+      (response.status === 403 &&
+        (response.headers.get("x-ratelimit-remaining") === "0" ||
+          response.headers.has("retry-after") ||
+          /rate limit/i.test(await response.text())))
+    ) {
       const resetTime = response.headers.get("x-ratelimit-reset") ?? "";
       throw new RateExceededError(resetTime);
     }

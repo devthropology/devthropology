@@ -506,7 +506,7 @@ export default function SyncPage() {
         : mode === "SYNC_GITHUB_PROFILES"
           ? "Sync GitHub profiles missing one, on the old avatar-only cache, or synced before the cutoff days"
           : mode === "SYNC_UNSYNCED_GITHUB_PROFILES"
-            ? "Sync only contributors that have never had a GitHub profile row synced"
+            ? "Fetch missing GitHub profiles and account types. Use Sync GitHub Profiles to retry accounts GitHub couldn't find."
             : mode === "SYNC_GITHUB_TEAMS"
               ? "Import GitHub teams that have access to this repository and sync their members"
               : "Sync starting from where we last left off";
@@ -536,7 +536,7 @@ export default function SyncPage() {
                 <option value="LATEST">Latest Issues</option>
                 <option value="LAST_SEEN">Last Seen</option>
                 <option value="SYNC_GITHUB_PROFILES">Sync GitHub Profiles</option>
-                <option value="SYNC_UNSYNCED_GITHUB_PROFILES">Sync Unsynced Profiles</option>
+                <option value="SYNC_UNSYNCED_GITHUB_PROFILES">Sync Missing Profile Data</option>
                 <option value="SYNC_GITHUB_TEAMS">Sync GitHub Teams</option>
               </select>
               <p className="mt-1 text-sm text-gray-500">{modeDescription}</p>

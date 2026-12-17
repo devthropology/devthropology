@@ -225,11 +225,7 @@ export class PostgresRepository implements IRepository {
         cached = { dbId: Number(row.user_id), type: row.gh_type };
         this.userCache.set(user.id, cached);
       } else if (user.type != null && user.type !== cached.type) {
-        await this.sql.unsafe(
-          `UPDATE "user" SET gh_type = $1 WHERE user_id = $2`,
-          [user.type, cached.dbId],
-        );
-        cached.type = user.type;
+        await this.updateGithubUserType(cached.dbId, user.id, user.type);
       }
       resultMap.set(user.id, cached.dbId);
     }
@@ -1265,53 +1261,56 @@ export class PostgresRepository implements IRepository {
 
   // ── GitHub profile sync ───────────────────────────────────────────
 
-  /**
-   * Return users that have no profile row, still have a legacy avatar-only
-   * row, or have not had their profile refreshed since the cutoff.
-   */
-  async getUsersNeedingProfileSync(
-    profileCutoffDate: Date,
-  ): Promise<Array<{ user_id: number; gh_login: string }>> {
+  async updateGithubUserType(
+    userId: number,
+    githubId: number,
+    type: string,
+  ): Promise<void> {
+    await this.sql.unsafe(
+      `UPDATE "user" SET gh_type = $1 WHERE user_id = $2 AND gh_type IS DISTINCT FROM $1`,
+      [type, userId],
+    );
+    const cached = this.userCache.get(githubId);
+    if (cached?.dbId === userId) cached.type = type;
+  }
+
+  async getUsersNeedingProfileSync(profileCutoffDate: Date) {
+    return this.getProfileSyncCandidates(profileCutoffDate);
+  }
+
+  async getUsersMissingProfileSync() {
+    return this.getProfileSyncCandidates(null);
+  }
+
+  private async getProfileSyncCandidates(cutoff: Date | null) {
+    // A null avatar marks a previous 404. Only the cutoff sync retries those.
     const rows = await this.sql.unsafe(
       `
-      SELECT u.user_id, u.gh_login
+      SELECT u.user_id, u.gh_user_id, u.gh_login
       FROM "user" u
       LEFT JOIN github_user_profile gup ON gup.user_id = u.user_id
-      WHERE gup.profile_id IS NULL
-         OR gup.synced_at < $1
-         OR (
-           gup.avatar_url IS NOT NULL
-           AND gup.github_created_at IS NULL
-           AND gup.name IS NULL
-           AND gup.company IS NULL
-           AND gup.location IS NULL
-           AND gup.email IS NULL
-         )
+      WHERE u.gh_user_id > 0 AND (
+        gup.profile_id IS NULL
+        OR CASE WHEN $1::timestamptz IS NULL THEN
+          u.gh_type IS NULL AND gup.avatar_url IS NOT NULL
+        ELSE
+          gup.synced_at < $1 OR (
+            gup.avatar_url IS NOT NULL
+            AND gup.github_created_at IS NULL
+            AND gup.name IS NULL
+            AND gup.company IS NULL
+            AND gup.location IS NULL
+            AND gup.email IS NULL
+          )
+        END
+      )
       ORDER BY u.user_id
     `,
-      [profileCutoffDate],
+      [cutoff],
     );
     return rows.map((r) => ({
       user_id: Number(r.user_id),
-      gh_login: String(r.gh_login),
-    }));
-  }
-
-  /**
-   * Return users that have never had a GitHub profile row synced.
-   */
-  async getUsersMissingProfileSync(): Promise<
-    Array<{ user_id: number; gh_login: string }>
-  > {
-    const rows = await this.sql.unsafe(`
-      SELECT u.user_id, u.gh_login
-      FROM "user" u
-      LEFT JOIN github_user_profile gup ON gup.user_id = u.user_id
-      WHERE gup.profile_id IS NULL
-      ORDER BY u.user_id
-    `);
-    return rows.map((r) => ({
-      user_id: Number(r.user_id),
+      gh_user_id: Number(r.gh_user_id),
       gh_login: String(r.gh_login),
     }));
   }
