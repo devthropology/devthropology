@@ -446,9 +446,9 @@ describe("PostgresRepository", () => {
     const repoId = await repo.getRepositoryId("processedorg", "processedrepo");
 
     // Create test user
-    const testUsers = [{ id: 77777, login: "processeduser" }];
+    const testUsers = [{ id: 77778, login: "processeduser" }];
     const userMap = await repo.getOrCreateUsers(testUsers);
-    const userId = userMap.get(77777)!;
+    const userId = userMap.get(77778)!;
 
     // TODO: Consider using insertIssue() instead of direct SQL once it's ported
     // Insert test issues
@@ -660,11 +660,11 @@ describe("PostgresRepository", () => {
       created_at: new Date("2023-01-01T00:00:00Z"),
       updated_at: new Date("2023-01-01T00:00:00Z"),
       closed_at: null,
-      user: { id: 11111, login: "openpruser" },
+      user: { id: 11112, login: "openpruser" },
       type: IssueType.PULL_REQUEST,
       hydrated_pull_request: {
         number: 666,
-        user: { id: 11111, login: "openpruser" },
+        user: { id: 11112, login: "openpruser" },
         title: "Open PR",
         state: State.OPEN,
         body: "This is an open pull request",
