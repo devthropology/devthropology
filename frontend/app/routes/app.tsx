@@ -85,7 +85,7 @@ export function shouldRevalidate({
   const currentRepoRef = matchRepoScopedPath(currentUrl.pathname)?.repoRef ?? null;
   const nextRepoRef = matchRepoScopedPath(nextUrl.pathname)?.repoRef ?? null;
   if (currentRepoRef !== nextRepoRef) {
-    return defaultShouldRevalidate;
+    return true;
   }
 
   return false;

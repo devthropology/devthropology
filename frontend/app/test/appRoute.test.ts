@@ -73,9 +73,21 @@ describe("app layout route", () => {
   it("revalidates on explicit refresh (same URL), repo switch, and mutations", () => {
     expect(shouldRevalidate(makeShouldRevalidateArgs("/app/r/6khJ", "/app/r/6khJ"))).toBe(true);
 
-    expect(shouldRevalidate(makeShouldRevalidateArgs("/app/r/6khJ", "/app/r/other"))).toBe(true);
+    expect(
+      shouldRevalidate(
+        makeShouldRevalidateArgs("/app/r/6khJ", "/app/r/other", {
+          defaultShouldRevalidate: false,
+        }),
+      ),
+    ).toBe(true);
 
-    expect(shouldRevalidate(makeShouldRevalidateArgs("/app/settings", "/app/r/6khJ"))).toBe(true);
+    expect(
+      shouldRevalidate(
+        makeShouldRevalidateArgs("/app/settings", "/app/r/6khJ", {
+          defaultShouldRevalidate: false,
+        }),
+      ),
+    ).toBe(true);
 
     expect(
       shouldRevalidate(
