@@ -34,6 +34,7 @@ type BasePullRequestRow = {
   changed_files: number | string;
   author_gh_user_id: number | string;
   author_login: string;
+  author_type: string | null;
 };
 
 type ReviewCommentRow = Pick<
@@ -184,7 +185,8 @@ export class PostgresBackfillRepository {
           pr.deletions,
           pr.changed_files,
           u.gh_user_id AS author_gh_user_id,
-          u.gh_login AS author_login
+          u.gh_login AS author_login,
+          u.gh_type AS author_type
         FROM issue i
         INNER JOIN pull_request pr ON pr.issue_id = i.issue_id
         INNER JOIN "user" u ON u.user_id = i.user_id
@@ -320,6 +322,7 @@ export class PostgresBackfillRepository {
       const author = {
         id: Number(row.author_gh_user_id),
         login: row.author_login,
+        type: row.author_type,
       };
 
       issues.set(ghIssueNumber, {

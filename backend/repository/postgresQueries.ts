@@ -11,12 +11,12 @@ ON CONFLICT (gh_login)
     gh_login = EXCLUDED.gh_login,
     gh_type = COALESCE(EXCLUDED.gh_type, "user".gh_type)
   RETURNING
-    user_id;
+    user_id, gh_type;
 `;
 
 export const getAllUsers = `
 SELECT
-    gh_user_id, gh_login, user_id
+    gh_user_id, user_id, gh_type
 FROM
     "user"
 WHERE

@@ -1,25 +1,14 @@
 import { test } from "vitest";
-import { readFile } from "node:fs/promises";
 import { deepStrictEqual as assertEquals } from "node:assert/strict";
 import { createSqlClient } from "../../repository/sqlClient.ts";
 import { PostgresRepository } from "../../repository/postgresRepository.ts";
 import { ReportsRepository } from "./reportsRepository.ts";
 import { ReportsService } from "./reportsService.ts";
-import { getEmptyTestDatabase } from "../../testUtils/testDatabase.ts";
+import { getCleanTestDatabase } from "../../testUtils/testDatabase.ts";
 
 test("combined reports: aggregates raw PRs across repos without merging paths, days or PR numbers incorrectly", async () => {
-  const sql = createSqlClient(await getEmptyTestDatabase());
+  const sql = createSqlClient(await getCleanTestDatabase());
   try {
-    // The initial migration contains all raw tables used by reports. No local
-    // development data is touched; this database lives only for this test.
-    const migration = await readFile(
-      new URL(
-        "../../schema_migrations/postgres/20250704154205_create_initial_postgres_tables.sql",
-        import.meta.url,
-      ),
-      "utf8",
-    );
-    await sql.unsafe(migration.split("-- migrate:down")[0]);
     await sql.unsafe(`
         INSERT INTO repository (repository_id, org, name) VALUES (1, 'acme', 'frontend'), (2, 'acme', 'backend'), (3, 'private', 'excluded');
         INSERT INTO "user" (user_id, gh_user_id, gh_login) VALUES (1, 101, 'alice'), (2, 102, 'bob'), (3, 103, 'outsider');

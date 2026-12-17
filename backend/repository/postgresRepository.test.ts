@@ -3,7 +3,7 @@ import {
   deepStrictEqual as assertEquals,
   notDeepStrictEqual as assertNotEquals,
 } from "node:assert/strict";
-import { afterAll, beforeAll, describe, it } from "vitest";
+import { afterAll, beforeAll, describe, it, vi } from "vitest";
 import { HydratedIssue } from "../models/gh/issue.ts";
 import { State } from "../models/gh/state.ts";
 import { IssueType } from "../models/gh/issueType.ts";
@@ -35,11 +35,18 @@ describe("PostgresRepository", () => {
       { id: 99002, login: "typed-person[bot]" },
     ];
     await repo.getOrCreateUsers(users);
-    await repo.getOrCreateUsers([
-      { ...users[0], type: "Bot" },
-      { ...users[1], type: "User" },
-    ]);
-    await repo.getOrCreateUsers(users);
+    const typedUsers = users.map((user) => ({ ...user, type: "User" }));
+    await repo.getOrCreateUsers(typedUsers);
+
+    const query = vi.spyOn(sql, "unsafe");
+    try {
+      await repo.getOrCreateUsers(users);
+      await repo.getOrCreateUsers(typedUsers);
+      assertEquals(query.mock.calls.length, 0);
+    } finally {
+      query.mockRestore();
+    }
+
     const freshRepo = new PostgresRepository("typed-org", "typed-repo", sql);
     await freshRepo.getOrCreateUsers([
       { ...users[0], type: "Bot" },

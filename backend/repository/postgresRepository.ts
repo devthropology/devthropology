@@ -138,14 +138,16 @@ function buildBulkInsert(
 
 export class PostgresRepository implements IRepository {
   private sql: SqlClient;
-  private userIdMap: Map<number, number>;
+  private readonly userCache = new Map<
+    number,
+    { dbId: number; type: string | null }
+  >();
   private org: string;
   private repo: string;
   private repoId: number | null = null;
 
   constructor(org: string, repo: string, sql: SqlClient) {
     this.sql = sql;
-    this.userIdMap = new Map<number, number>();
     this.org = org;
     this.repo = repo;
   }
@@ -197,58 +199,38 @@ export class PostgresRepository implements IRepository {
   }
 
   async getOrCreateUsers(users: User[]): Promise<Map<number, number>> {
-    // Refresh even cached users; archived payloads must not erase known types.
-    const typedUsers = users.filter((user) => user.type != null);
-    if (typedUsers.length > 0) {
-      await this.sql.unsafe(
-        `UPDATE "user" u SET gh_type = incoming.type
-         FROM jsonb_to_recordset($1::jsonb) AS incoming(id bigint, type text)
-         WHERE u.gh_user_id = incoming.id
-           AND u.gh_type IS DISTINCT FROM incoming.type`,
-        [JSON.stringify(typedUsers.map(({ id, type }) => ({ id, type })))],
-      );
+    const uncachedIds = users
+      .filter((user) => !this.userCache.has(user.id))
+      .map((user) => user.id);
+    if (uncachedIds.length > 0) {
+      const rows = await this.sql.unsafe(getAllUsers, [uncachedIds]);
+      for (const row of rows) {
+        this.userCache.set(Number(row.gh_user_id), {
+          dbId: Number(row.user_id),
+          type: row.gh_type,
+        });
+      }
     }
-    const resultMap: Map<number, number> = new Map();
-    const unknownUsers: User[] = [];
 
+    const resultMap = new Map<number, number>();
     for (const user of users) {
-      const dbUserId = this.userIdMap.get(user.id);
-      if (dbUserId !== undefined) {
-        resultMap.set(user.id, dbUserId);
-      } else {
-        unknownUsers.push(user);
-      }
-    }
-
-    if (unknownUsers.length === 0) {
-      return resultMap;
-    }
-
-    const userIds = unknownUsers.map((user) => user.id);
-    const rows = await this.sql.unsafe(getAllUsers, [userIds]);
-
-    for (const row of rows) {
-      const existingUser = unknownUsers.find(
-        (user) => user.id === row.gh_user_id,
-      );
-      if (existingUser) {
-        const dbUserId = Number(row.user_id);
-        resultMap.set(existingUser.id, dbUserId);
-        this.userIdMap.set(existingUser.id, dbUserId);
-      }
-    }
-
-    for (const user of unknownUsers) {
-      if (!resultMap.has(user.id)) {
-        const dbUser = await this.sql.unsafe(insertUser, [
+      let cached = this.userCache.get(user.id);
+      if (!cached) {
+        const [row] = await this.sql.unsafe(insertUser, [
           user.id,
           user.login,
           user.type ?? null,
         ]);
-        const dbUserId = Number(dbUser[0].user_id);
-        resultMap.set(user.id, dbUserId);
-        this.userIdMap.set(user.id, dbUserId);
+        cached = { dbId: Number(row.user_id), type: row.gh_type };
+        this.userCache.set(user.id, cached);
+      } else if (user.type != null && user.type !== cached.type) {
+        await this.sql.unsafe(
+          `UPDATE "user" SET gh_type = $1 WHERE user_id = $2`,
+          [user.type, cached.dbId],
+        );
+        cached.type = user.type;
       }
+      resultMap.set(user.id, cached.dbId);
     }
 
     return resultMap;

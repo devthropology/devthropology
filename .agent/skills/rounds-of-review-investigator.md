@@ -149,12 +149,12 @@ is intentionally narrow.
 `pull_request_enhanced_stats` is broader and bot-aware, but still has
 limitations.
 
-- `first_review_at` uses the earliest non-author, non-`[bot]` review signal
+- `first_review_at` uses the earliest non-author, non-bot review signal
   across:
   - `pull_request_comment`
   - `issue_comment`
   - submitted `pull_request_review`
-- `first_approval_at` is the earliest non-author, non-`[bot]` `APPROVED` review
+- `first_approval_at` is the earliest non-author, non-bot `APPROVED` review
 - `first_effective_approval_at` is the earliest approval after the last commit
   by the PR author when one exists; otherwise it falls back to the earliest
   available approval so public-facing metrics still have an approval timestamp
@@ -163,8 +163,8 @@ limitations.
 
 ### Bot / automation caveats
 
-- Enhanced stats only filter login names containing `[bot]`
-- Automation accounts without that suffix can still count as human review
+- Enhanced stats treat GitHub accounts of type `Bot` as bots. Only when the
+  type is missing do they check whether the login contains `[bot]`.
 - Legacy rounds can count bot inline comments because the old logic does not
   filter them out
 

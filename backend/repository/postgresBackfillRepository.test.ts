@@ -33,7 +33,7 @@ describe("PostgresBackfillRepository", () => {
       created_at: new Date("2024-01-01T00:00:00Z"),
       updated_at: new Date("2024-01-02T00:00:00Z"),
       closed_at: new Date("2024-01-02T00:00:00Z"),
-      user: { id: 100, login: "author" },
+      user: { id: 100, login: "author", type: "User" },
       type: IssueType.PULL_REQUEST,
       hydrated_pull_request: {
         number: 42,
@@ -147,6 +147,8 @@ describe("PostgresBackfillRepository", () => {
       );
     const issue = hydrated.get(42);
     assertEquals(issue?.pullRequestId, batch[0].pullRequestId);
+    assertEquals(issue?.issue.user.type, "User");
+    assertEquals(issue?.issue.hydrated_pull_request?.user.type, "User");
     assertEquals(issue?.issue.hydrated_pull_request?.commentList.length, 1);
     assertEquals(
       issue?.issue.hydrated_pull_request?.issueCommentList.length,

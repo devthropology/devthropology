@@ -403,9 +403,11 @@ WHERE NOT COALESCE(u.gh_type = 'Bot', u.gh_login LIKE '%[bot]%')
 ```
 
 Apply the `add_github_user_type` migration before running the updated backend.
-Existing rows start with a NULL type; re-sync GitHub data to populate it, then
-recompute enhanced stats and cached metrics for historical results. No account
-type is guessed for deleted users.
+Existing users keep the login fallback until sync encounters them with an
+account type. Normal sync skips previously closed issues and PRs, so it won't
+populate every historical user. Profile sync does not populate this field.
+After types change, recompute enhanced stats and cached metrics to update
+historical results.
 
 Comment counts are typically broken into four buckets: author comments,
 non-author human comments, bot comments, and (on the reviews page)
