@@ -1,4 +1,5 @@
-import { startOfMonth, subMonths } from "date-fns";
+import { startOfMonth } from "date-fns/startOfMonth";
+import { subMonths } from "date-fns/subMonths";
 import type {
   RepositoryContributorMonthlyContributor,
   RepositoryContributorsMonthlyResponse,
