@@ -12,6 +12,7 @@ import { computePullRequestEnhancedStats } from "./pullRequestEnhancedStats.ts";
 import { HydratedIssue } from "../models/gh/issue.ts";
 import { State } from "../models/gh/state.ts";
 import { NotFound } from "../models/errors/notFound.ts";
+import { InvalidPullError } from "../models/errors/InvalidPullError.ts";
 import { IssueType } from "../models/gh/issueType.ts";
 import { UNKNOWN_USER } from "../models/gh/user.ts";
 import { IssueMoved } from "../models/errors/IssueMoved.ts";
@@ -626,6 +627,15 @@ export class Backfiller {
       if (e instanceof NotFound) {
         issue = this.buildProblematicIssue(ProblematicIssueType.NOT_FOUND, num);
         this.log("Could not find issue for " + num + " assuming discussion");
+      } else if (e instanceof InvalidPullError) {
+        issue = this.buildProblematicIssue(
+          ProblematicIssueType.PULL_REQUEST_NOT_FOUND,
+          num,
+          e.issueClosedAt,
+        );
+        this.log(
+          `Issue #${num} exists, but its pull request returned 404 (pull_request_not_found).`,
+        );
       } else if (e instanceof IssueMoved) {
         issue = this.buildProblematicIssue(ProblematicIssueType.MOVED, num);
         this.log(e.message);
@@ -875,6 +885,7 @@ export class Backfiller {
   private buildProblematicIssue(
     issueType: ProblematicIssueType,
     num: number,
+    closedAt: Date | null = null,
   ): HydratedIssue {
     let msg = "ERROR HANDLING PROBLEMATIC ISSUE";
     let issueTypeId = IssueType.UNKNOWN;
@@ -891,6 +902,10 @@ export class Backfiller {
         msg = "Issue has been deleted";
         issueTypeId = IssueType.DELETED;
         break;
+      case ProblematicIssueType.PULL_REQUEST_NOT_FOUND:
+        msg = "Pull request not found (GitHub returned 404)";
+        issueTypeId = IssueType.PULL_REQUEST_NOT_FOUND;
+        break;
     }
     return {
       number: num,
@@ -899,7 +914,7 @@ export class Backfiller {
       state: State.CLOSED,
       created_at: new Date(0),
       updated_at: new Date(0),
-      closed_at: new Date(0),
+      closed_at: closedAt ?? new Date(0),
       user: UNKNOWN_USER,
       type: issueTypeId,
       hydrated_pull_request: undefined,

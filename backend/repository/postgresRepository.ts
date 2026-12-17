@@ -88,6 +88,7 @@ import {
   updatePreviousFilename,
   updateRepositoryOverview,
   upsertIssue,
+  upsertPullRequestNotFoundTombstone,
 } from "./postgresQueries.ts";
 import { SqlClient } from "./sqlClient.ts";
 import { ReportsRepository } from "../features/reports/reportsRepository.ts";
@@ -275,7 +276,11 @@ export class PostgresRepository implements IRepository {
     // Persist the issue and its related records atomically.
     const _result = await this.sql.begin(async (sql) => {
       const dbUserId = ghUserIdToDbUserId.get(issue.user.id)!;
-      const issueRow = await sql.unsafe(upsertIssue, [
+      const query =
+        issue.type === IssueType.PULL_REQUEST_NOT_FOUND
+          ? upsertPullRequestNotFoundTombstone
+          : upsertIssue;
+      const issueRow = await sql.unsafe(query, [
         await this.getRepositoryId(this.org, this.repo),
         dbUserId,
         issue.number,

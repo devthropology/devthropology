@@ -6,4 +6,5 @@ export enum IssueType {
   UNKNOWN = 5,
   DELETED = 6,
   MOVED = 7,
+  PULL_REQUEST_NOT_FOUND = 8,
 }

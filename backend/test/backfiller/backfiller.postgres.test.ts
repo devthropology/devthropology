@@ -12,10 +12,14 @@ import {
   expect,
   it,
   onTestFinished,
+  vi,
 } from "vitest";
 import { loadTestData } from "../loadTestData.ts";
 import { Backfiller } from "../../backfill/backfiller.ts";
 import { GhApi } from "../../api/ghApi.ts";
+import { IssueType } from "../../models/gh/issueType.ts";
+import { State } from "../../models/gh/state.ts";
+import { UNKNOWN_USER } from "../../models/gh/user.ts";
 import { PostgresRepository } from "../../repository/postgresRepository.ts";
 import { z } from "zod";
 import {
@@ -477,6 +481,138 @@ describe("Backfiller with PostgreSQL", () => {
         repo.close(),
         computedMetricsRepo.close(),
         sql.end({ timeout: 1 }),
+      ]);
+    });
+
+    function setupPullRequest404Test() {
+      const originalFetch = globalThis.fetch;
+      const sql = createSqlClient(connectionString);
+      onTestFinished(async () => {
+        globalThis.fetch = originalFetch;
+        await sql.end({ timeout: 1 });
+      });
+      const api = new GhApi("org", "repo", "user", "unused");
+      const repo = new PostgresRepository("org", "repo", sql);
+      return { api, repo, sql };
+    }
+
+    it("distinguishes issue and pull 404s, reaches older PRs and skips both tombstones on rerun", async () => {
+      const { api, repo, sql } = setupPullRequest404Test();
+
+      const baseUrl = "https://api.github.com/repos/org/repo";
+      const closedAt = "2026-01-29T06:56:27Z";
+      const notFound = { status: 404, body: { message: "Not Found" } };
+      await loadTestData("backend/test/data/madeup.jsonl", "org", "repo", 3, {
+        [`${baseUrl}/issues/3`]: notFound,
+        [`${baseUrl}/issues/2`]: {
+          status: 200,
+          body: {
+            number: 2,
+            title: "Unavailable PR",
+            body: null,
+            user: { id: 42, login: "author" },
+            state: "closed",
+            created_at: "2026-01-28T03:56:07Z",
+            updated_at: closedAt,
+            closed_at: closedAt,
+            pull_request: { url: `${baseUrl}/pulls/2` },
+          },
+        },
+        [`${baseUrl}/pulls/2`]: notFound,
+      });
+      const getFullIssue = vi.spyOn(api, "getFullIssue");
+      const backfiller = new Backfiller(api, repo, {
+        silent: true,
+        computedUserMetricsRepository:
+          new PostgresComputedUserMetricsRepository(sql),
+        trendsRepository: new TrendsRepository(sql),
+      });
+
+      const progress =
+        await backfiller.backfillFromLatestPullRequestsWithResult(3);
+      expect(progress.processedCount).toBe(3);
+      const repoId = await repo.getRepositoryId("org", "repo");
+      const rows = await sql`
+        SELECT i.gh_issue_id, i.issue_type_id::int, t.name, i.state, i.closed_at,
+               pr.pull_request_id IS NOT NULL AS has_pr
+        FROM issue i
+        JOIN issue_type t USING (issue_type_id)
+        LEFT JOIN pull_request pr USING (issue_id)
+        WHERE i.repository_id = ${repoId}
+        ORDER BY i.gh_issue_id DESC
+      `;
+      expect(rows).toMatchObject([
+        { gh_issue_id: 3, issue_type_id: IssueType.NOT_FOUND, has_pr: false },
+        {
+          gh_issue_id: 2,
+          issue_type_id: 8,
+          name: "pull_request_not_found",
+          state: "closed",
+          closed_at: new Date(closedAt),
+          has_pr: false,
+        },
+        { gh_issue_id: 1, issue_type_id: IssueType.PULL_REQUEST, has_pr: true },
+      ]);
+      expect((await repo.getRepositoryOverview(repoId))?.total_prs).toBe(1);
+
+      getFullIssue.mockClear();
+      await backfiller.backfillFromLatest(3);
+      expect(getFullIssue).not.toHaveBeenCalled();
+    });
+
+    it("a pull 404 keeps synced PR history and closes open stubs without replacing their metadata", async () => {
+      const { api, repo, sql } = setupPullRequest404Test();
+      await loadTestData("backend/test/data/madeup.jsonl", "org", "repo", 2);
+      await repo.insertIssue(await api.getFullIssue(1), 2);
+      await repo.insertIssue(await api.getFullIssue(2), 0);
+      const closedPr = await repo.getFullIssue(1);
+      const openPr = await repo.getFullIssue(2);
+
+      // Simulate a stale writer: a normal backward run skips the closed PR.
+      const closedAt = new Date("2026-01-29T06:56:27Z");
+      for (const number of [1, 2]) {
+        await repo.insertIssue(
+          {
+            number,
+            type: IssueType.PULL_REQUEST_NOT_FOUND,
+            state: State.CLOSED,
+            title: "Pull request not found",
+            body: null,
+            user: UNKNOWN_USER,
+            created_at: new Date(0),
+            updated_at: new Date(0),
+            closed_at: closedAt,
+          },
+          0,
+        );
+      }
+
+      expect(await repo.getFullIssue(1)).toEqual(closedPr);
+      expect(await repo.getFullIssue(2)).toEqual({
+        ...openPr,
+        state: State.CLOSED,
+        closed_at: closedAt.toISOString(),
+      });
+      const repoId = await repo.getRepositoryId("org", "repo");
+      const rows = await sql`
+        SELECT i.gh_issue_id, i.issue_type_id::int, stats.rounds_of_review
+        FROM issue i
+        LEFT JOIN pull_request pr USING (issue_id)
+        LEFT JOIN pull_request_enhanced_stats stats USING (pull_request_id)
+        WHERE i.repository_id = ${repoId}
+        ORDER BY i.gh_issue_id
+      `;
+      expect([...rows]).toEqual([
+        {
+          gh_issue_id: 1,
+          issue_type_id: IssueType.PULL_REQUEST,
+          rounds_of_review: 2,
+        },
+        {
+          gh_issue_id: 2,
+          issue_type_id: IssueType.PULL_REQUEST_NOT_FOUND,
+          rounds_of_review: null,
+        },
       ]);
     });
 
