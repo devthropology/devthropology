@@ -1,6 +1,7 @@
 import {
   isRouteErrorResponse,
   Outlet,
+  type ShouldRevalidateFunctionArgs,
   useLocation,
   useMatches,
   useNavigationType,
@@ -62,9 +63,46 @@ function getLayoutModeFromMatches(matches: ReturnType<typeof useMatches>): AppCo
   return "scroll";
 }
 
+export function shouldRevalidate({
+  actionStatus,
+  currentUrl,
+  defaultShouldRevalidate,
+  formMethod,
+  nextUrl,
+}: ShouldRevalidateFunctionArgs) {
+  if (formMethod && formMethod !== "GET") {
+    return defaultShouldRevalidate;
+  }
+
+  if (actionStatus !== undefined) {
+    return defaultShouldRevalidate;
+  }
+
+  if (currentUrl.href === nextUrl.href) {
+    return defaultShouldRevalidate;
+  }
+
+  const currentRepoRef = matchRepoScopedPath(currentUrl.pathname)?.repoRef ?? null;
+  const nextRepoRef = matchRepoScopedPath(nextUrl.pathname)?.repoRef ?? null;
+  if (currentRepoRef !== nextRepoRef) {
+    return true;
+  }
+
+  return false;
+}
+
 export async function loader({ request, url }: Route.LoaderArgs) {
   const userSession = await requireUserSession(request, url);
   const pathname = url.pathname;
+
+  if (pathname === "/app" || pathname === "/app/") {
+    return {
+      user: userSession,
+      repositories: [] as RepositoryDetails[],
+      repositoriesError: false,
+      desktopSidebarRailMode: getDesktopSidebarRailModeFromCookie(request),
+    };
+  }
 
   try {
     const repositories = sortRepositories(

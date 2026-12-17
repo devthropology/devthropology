@@ -2,6 +2,7 @@ import type { LoaderFunction } from "react-router";
 import { API_URL, apiFetch } from "~/config";
 import { REPO_ID_KEY } from "~/utils/repositoryPreferences";
 import { fetchRepositoriesWithRetry } from "~/utils/repositoryRequests";
+import { buildRepoScopedPath } from "~/utils/repositoryRoutes";
 import { chooseBestRepository } from "~/utils/repositorySelection";
 import {
   createUserSession,
@@ -43,6 +44,7 @@ export const loader: LoaderFunction = async ({ request }) => {
 
     const userData = (await response.json()) as LoginResponse;
     let repositoryCookie = "";
+    let redirectTo = "/app";
 
     try {
       const repositories = await fetchRepositoriesWithRetry(userData.token, {
@@ -66,6 +68,9 @@ export const loader: LoaderFunction = async ({ request }) => {
         repositoryCookie = `${REPO_ID_KEY}=${encodeURIComponent(
           selectedRepository.id,
         )}; Path=/; Max-Age=${60 * 60 * 24 * 365}`;
+        redirectTo = buildRepoScopedPath(selectedRepository.id);
+      } else {
+        redirectTo = "/app/settings";
       }
     } catch (error) {
       console.error("Failed to fetch repositories during demo login:", error);
@@ -76,7 +81,7 @@ export const loader: LoaderFunction = async ({ request }) => {
       userData.username,
       userData.role,
       userData.token,
-      "/app",
+      redirectTo,
       repositoryCookie,
     );
   } catch (error) {

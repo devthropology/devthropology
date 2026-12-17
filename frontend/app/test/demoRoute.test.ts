@@ -96,7 +96,7 @@ describe("demo route", () => {
       "demo-user",
       "user",
       "token-123",
-      "/app",
+      "/app/r/repo-1",
       expect.stringContaining("selectedRepositoryId=repo-1"),
     );
     expect(response).toBe(sessionResponse);
@@ -125,7 +125,7 @@ describe("demo route", () => {
       "demo-user",
       "user",
       "token-123",
-      "/app",
+      "/app/r/sentry-public-id",
       expect.stringContaining("selectedRepositoryId=sentry-public-id"),
     );
   });
@@ -154,7 +154,7 @@ describe("demo route", () => {
       "demo-user",
       "user",
       "token-123",
-      "/app",
+      "/app/r/calcom-public-id",
       expect.stringContaining("selectedRepositoryId=calcom-public-id"),
     );
   });

@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { useLoaderData, useNavigation } from "react-router";
+import { useLoaderData, useNavigation, useRouteLoaderData } from "react-router";
 import { API_URL } from "../config";
 import SyncLogFormatter from "../components/SyncLogFormatter";
-import { fetchRepositoriesWithRetry } from "../utils/repositoryRequests";
-import { sortRepositories } from "../utils/repositorySelection";
 import type { RepositoryDetails } from "../routes/types";
 
 type SyncMode =
@@ -26,31 +24,20 @@ interface LogMessage {
 export type AdminSyncLoaderData = {
   repositoryId: string | null;
   userToken: string;
-  repositories: RepositoryDetails[];
 };
 
-export async function loadSyncPageData(
-  request: Request,
+export function loadSyncPageData(
   userToken: string,
   repositoryId: string | null,
-): Promise<AdminSyncLoaderData> {
-  let repositories: RepositoryDetails[] = [];
-
-  try {
-    repositories = sortRepositories(await fetchRepositoriesWithRetry(userToken, { request }));
-  } catch (error) {
-    console.error("Failed to fetch repositories for sync page:", error);
-  }
-
+): AdminSyncLoaderData {
   if (!repositoryId) {
     console.error("No repository ID found in sync route context");
-    return { repositoryId: null, userToken, repositories };
+    return { repositoryId: null, userToken };
   }
 
   return {
     repositoryId,
     userToken,
-    repositories,
   };
 }
 
@@ -121,9 +108,10 @@ function getProfileCutoffDate(daysAgo: number): string {
 
 export default function SyncPage() {
   const loaderData = useLoaderData<AdminSyncLoaderData>();
+  const appData = useRouteLoaderData<{ repositories?: RepositoryDetails[] }>("routes/app");
   const repositoryId = loaderData?.repositoryId;
   const userToken = loaderData?.userToken;
-  const repositories = loaderData?.repositories ?? [];
+  const repositories = appData?.repositories ?? [];
   const navigation = useNavigation();
   // Initialize count and countInput from localStorage, with a fallback to 1000
   const [count, setCount] = useState<number>(() => {

@@ -4,6 +4,8 @@ import { createUserSession, getUserSession, sanitizeRedirectTarget } from "~/uti
 import { API_URL, apiFetch } from "~/config";
 import { fetchRepositoriesWithRetry } from "~/utils/repositoryRequests";
 import { REPO_ID_KEY } from "~/utils/repositoryPreferences";
+import { buildRepoScopedPath } from "~/utils/repositoryRoutes";
+import { sortRepositories } from "~/utils/repositorySelection";
 
 import {
   parseGithubLoginErrorCode,
@@ -99,19 +101,24 @@ export const action: ActionFunction = async ({ request }) => {
 
     // Fetch repositories and set default repository cookie
     let repositoryCookie = "";
+    let finalRedirectTo = redirectTo;
     try {
-      const repositories = await fetchRepositoriesWithRetry(userData.token, {
-        request,
-      });
+      const repositories = sortRepositories(
+        await fetchRepositoriesWithRetry(userData.token, {
+          request,
+        }),
+      );
 
       if (repositories.length > 0) {
-        const sortedRepositories = [...repositories].sort(
-          (a, b) => a.org.localeCompare(b.org) || a.name.localeCompare(b.name),
-        );
-
         repositoryCookie = `${REPO_ID_KEY}=${encodeURIComponent(
-          sortedRepositories[0].id,
+          repositories[0].id,
         )}; Path=/; Max-Age=${60 * 60 * 24 * 365}`;
+
+        if (finalRedirectTo === "/app" || finalRedirectTo === "/app/") {
+          finalRedirectTo = buildRepoScopedPath(repositories[0].id);
+        }
+      } else if (finalRedirectTo === "/app" || finalRedirectTo === "/app/") {
+        finalRedirectTo = "/app/settings";
       }
     } catch (error) {
       console.error("Failed to fetch repositories during login:", error);
@@ -123,7 +130,7 @@ export const action: ActionFunction = async ({ request }) => {
       userData.username,
       userData.role,
       userData.token,
-      redirectTo,
+      finalRedirectTo,
       repositoryCookie,
     );
   } catch (error) {

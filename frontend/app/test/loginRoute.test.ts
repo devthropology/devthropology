@@ -125,4 +125,47 @@ describe("login route", () => {
     );
     expect(response).toBe(sessionResponse);
   });
+
+  it("redirects directly to the default repository when redirectTo is /app", async () => {
+    const sessionResponse = new Response(null, {
+      status: 302,
+      headers: { Location: "/app/r/repo-1" },
+    });
+    createUserSessionMock.mockResolvedValue(sessionResponse);
+    apiFetchMock.mockResolvedValue(
+      jsonResponse({
+        userId: "1",
+        username: "demo-user",
+        role: "admin",
+        token: "token-123",
+      }),
+    );
+    fetchRepositoriesWithRetryMock.mockResolvedValue([
+      { id: "repo-2", org: "zeta", name: "app" },
+      { id: "repo-1", org: "acme", name: "widgets" },
+    ]);
+
+    const response = (await action({
+      request: new Request("http://example.com/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+        },
+        body: new URLSearchParams({
+          username: "demo-user",
+          password: "secret",
+        }),
+      }),
+    } as Parameters<typeof action>[0])) as Response;
+
+    expect(createUserSessionMock).toHaveBeenCalledWith(
+      "1",
+      "demo-user",
+      "admin",
+      "token-123",
+      "/app/r/repo-1",
+      expect.stringContaining("selectedRepositoryId=repo-1"),
+    );
+    expect(response).toBe(sessionResponse);
+  });
 });
