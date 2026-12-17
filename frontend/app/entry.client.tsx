@@ -50,6 +50,8 @@ if (SENTRY_DSN) {
 
       enableLogs: true,
     });
+  }).catch((error) => {
+    console.error("Failed to initialize Sentry:", error);
   });
 }
 

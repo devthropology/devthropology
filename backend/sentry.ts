@@ -1,11 +1,8 @@
 import { createRequire } from "node:module";
 import { env } from "node:process";
 import type * as SentryNode from "@sentry/node";
-import type * as SentryCore from "@sentry/core";
 
 type SentryNodeModule = typeof SentryNode;
-type SentryCoreModule = typeof SentryCore;
-type Integration = SentryCore.Integration;
 
 const require = createRequire(import.meta.url);
 
@@ -58,8 +55,6 @@ export function initSentry(): void {
   const tracesSampleRate = parseSampleRate(env.SENTRY_TRACES_SAMPLE_RATE);
 
   const Sentry = require("@sentry/node") as SentryNodeModule;
-  const { consoleLoggingIntegration } =
-    require("@sentry/core") as SentryCoreModule;
 
   Sentry.init({
     dsn,
@@ -67,7 +62,7 @@ export function initSentry(): void {
     release,
     tracesSampleRate,
     enableLogs: true,
-    integrations: (defaults: Integration[]) => [
+    integrations: (defaults) => [
       // Application handlers own suppression, cleanup, and bounded flushing.
       // Do not let the SDK independently capture suppressed startup errors or
       // race the application shutdown path with its own fatal-error handlers.
@@ -79,7 +74,9 @@ export function initSentry(): void {
       // Keep warn/error as error events for Issues.
       Sentry.captureConsoleIntegration({ levels: ["warn", "error"] }),
       // Forward info/log/warn/error to Sentry Logs.
-      consoleLoggingIntegration({ levels: ["log", "info", "warn", "error"] }),
+      Sentry.consoleLoggingIntegration({
+        levels: ["log", "info", "warn", "error"],
+      }),
     ],
   });
 
