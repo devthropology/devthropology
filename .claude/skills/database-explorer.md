@@ -162,7 +162,7 @@ AND pr.merged_at IS NOT NULL
 AND LOWER(pr.target_branch) IN ('main', 'master')
 
 -- Exclude bot accounts
-AND u.gh_login NOT LIKE '%[bot]%'
+AND NOT COALESCE(u.gh_type = 'Bot', u.gh_login LIKE '%[bot]%')
 ```
 
 ### Author vs. Reviewer
@@ -346,7 +346,7 @@ WITH reviewer_prs AS (
 SELECT u.gh_login, COUNT(DISTINCT pull_request_id) AS prs_reviewed
 FROM reviewer_prs rp
 JOIN "user" u ON u.user_id = rp.user_id
-WHERE u.gh_login NOT LIKE '%[bot]%'
+WHERE NOT COALESCE(u.gh_type = 'Bot', u.gh_login LIKE '%[bot]%')
 GROUP BY u.gh_login
 ORDER BY prs_reviewed DESC
 LIMIT 20;

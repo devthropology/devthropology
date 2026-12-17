@@ -398,11 +398,20 @@ WHERE issue_author_id <> reviewer_user_id
 
 ### Bot Filtering
 
-Bot accounts are identified by string matching on the GitHub login:
+GitHub account type is preserved as `user.gh_type`. When present, only
+`type == "Bot"` identifies a bot, regardless of login. Older payloads and stored
+users without a type retain the login fallback:
 
 ```sql
-WHERE u.gh_login NOT LIKE '%[bot]%'
+WHERE NOT COALESCE(u.gh_type = 'Bot', u.gh_login LIKE '%[bot]%')
 ```
+
+Apply the `add_github_user_type` migration before running the updated backend.
+Existing users keep the login fallback until sync encounters them with an
+account type. Normal sync skips previously closed issues and PRs, so it won't
+populate every historical user. Profile sync does not populate this field.
+After types change, recompute enhanced stats and cached metrics to update
+historical results.
 
 Comment counts are typically broken into four buckets: author comments,
 non-author human comments, bot comments, and (on the reviews page)
@@ -654,7 +663,7 @@ reviews-with-body for that reviewer on that PR.
 | `issue_comment`                                   | Comment (in log2 pool) | Conversation-level feedback           |
 
 **Filters:** Self-reviews excluded (`actor != author`). Bot users filtered
-(`gh_login NOT LIKE '%[bot]%'`).
+(GitHub account type, with a login fallback for missing types).
 
 **Rounds multiplier:** Uses the pre-computed
 `pull_request_round_of_review.rounds` value (see

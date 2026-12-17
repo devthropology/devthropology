@@ -139,14 +139,16 @@ function buildBulkInsert(
 
 export class PostgresRepository implements IRepository {
   private sql: SqlClient;
-  private userIdMap: Map<number, number>;
+  private readonly userCache = new Map<
+    number,
+    { dbId: number; type: string | null }
+  >();
   private org: string;
   private repo: string;
   private repoId: number | null = null;
 
   constructor(org: string, repo: string, sql: SqlClient) {
     this.sql = sql;
-    this.userIdMap = new Map<number, number>();
     this.org = org;
     this.repo = repo;
   }
@@ -198,43 +200,38 @@ export class PostgresRepository implements IRepository {
   }
 
   async getOrCreateUsers(users: User[]): Promise<Map<number, number>> {
-    const resultMap: Map<number, number> = new Map();
-    const unknownUsers: User[] = [];
+    const uncachedIds = users
+      .filter((user) => !this.userCache.has(user.id))
+      .map((user) => user.id);
+    if (uncachedIds.length > 0) {
+      const rows = await this.sql.unsafe(getAllUsers, [uncachedIds]);
+      for (const row of rows) {
+        this.userCache.set(Number(row.gh_user_id), {
+          dbId: Number(row.user_id),
+          type: row.gh_type,
+        });
+      }
+    }
 
+    const resultMap = new Map<number, number>();
     for (const user of users) {
-      const dbUserId = this.userIdMap.get(user.id);
-      if (dbUserId !== undefined) {
-        resultMap.set(user.id, dbUserId);
-      } else {
-        unknownUsers.push(user);
+      let cached = this.userCache.get(user.id);
+      if (!cached) {
+        const [row] = await this.sql.unsafe(insertUser, [
+          user.id,
+          user.login,
+          user.type ?? null,
+        ]);
+        cached = { dbId: Number(row.user_id), type: row.gh_type };
+        this.userCache.set(user.id, cached);
+      } else if (user.type != null && user.type !== cached.type) {
+        await this.sql.unsafe(
+          `UPDATE "user" SET gh_type = $1 WHERE user_id = $2`,
+          [user.type, cached.dbId],
+        );
+        cached.type = user.type;
       }
-    }
-
-    if (unknownUsers.length === 0) {
-      return resultMap;
-    }
-
-    const userIds = unknownUsers.map((user) => user.id);
-    const rows = await this.sql.unsafe(getAllUsers, [userIds]);
-
-    for (const row of rows) {
-      const existingUser = unknownUsers.find(
-        (user) => user.id === row.gh_user_id,
-      );
-      if (existingUser) {
-        const dbUserId = Number(row.user_id);
-        resultMap.set(existingUser.id, dbUserId);
-        this.userIdMap.set(existingUser.id, dbUserId);
-      }
-    }
-
-    for (const user of unknownUsers) {
-      if (!resultMap.has(user.id)) {
-        const dbUser = await this.sql.unsafe(insertUser, [user.id, user.login]);
-        const dbUserId = Number(dbUser[0].user_id);
-        resultMap.set(user.id, dbUserId);
-        this.userIdMap.set(user.id, dbUserId);
-      }
+      resultMap.set(user.id, cached.dbId);
     }
 
     return resultMap;
@@ -885,7 +882,7 @@ export class PostgresRepository implements IRepository {
 
     const addUser = (user: User) => {
       const key = `${user.id}_${user.login}`;
-      if (!userMap.has(key)) {
+      if (!userMap.has(key) || user.type != null) {
         userMap.set(key, user);
       }
     };

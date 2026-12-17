@@ -3,7 +3,7 @@ import {
   deepStrictEqual as assertEquals,
   notDeepStrictEqual as assertNotEquals,
 } from "node:assert/strict";
-import { afterAll, beforeAll, describe, it } from "vitest";
+import { afterAll, beforeAll, describe, it, vi } from "vitest";
 import { HydratedIssue } from "../models/gh/issue.ts";
 import { State } from "../models/gh/state.ts";
 import { IssueType } from "../models/gh/issueType.ts";
@@ -26,6 +26,42 @@ describe("PostgresRepository", () => {
 
   afterAll(async () => {
     await sql?.end({ timeout: 1 });
+  });
+
+  it("refreshes types for existing and cached users without erasing them", async () => {
+    const repo = new PostgresRepository("typed-org", "typed-repo", sql);
+    const users = [
+      { id: 99001, login: "typed-automation" },
+      { id: 99002, login: "typed-person[bot]" },
+    ];
+    await repo.getOrCreateUsers(users);
+    const typedUsers = users.map((user) => ({ ...user, type: "User" }));
+    await repo.getOrCreateUsers(typedUsers);
+
+    const query = vi.spyOn(sql, "unsafe");
+    try {
+      await repo.getOrCreateUsers(users);
+      await repo.getOrCreateUsers(typedUsers);
+      assertEquals(query.mock.calls.length, 0);
+    } finally {
+      query.mockRestore();
+    }
+
+    const freshRepo = new PostgresRepository("typed-org", "typed-repo", sql);
+    await freshRepo.getOrCreateUsers([
+      { ...users[0], type: "Bot" },
+      { ...users[1], type: null },
+    ]);
+    const rows = await sql.unsafe(`SELECT gh_login, gh_type,
+      COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%') AS is_bot
+      FROM "user" WHERE gh_user_id IN (99001, 99002) ORDER BY gh_user_id`);
+    assertEquals(
+      rows.map((row) => [row.gh_type, row.is_bot]),
+      [
+        ["Bot", true],
+        ["User", false],
+      ],
+    );
   });
 
   it("should create new repository and return repository_id", async () => {
@@ -410,9 +446,9 @@ describe("PostgresRepository", () => {
     const repoId = await repo.getRepositoryId("processedorg", "processedrepo");
 
     // Create test user
-    const testUsers = [{ id: 77777, login: "processeduser" }];
+    const testUsers = [{ id: 77778, login: "processeduser" }];
     const userMap = await repo.getOrCreateUsers(testUsers);
-    const userId = userMap.get(77777)!;
+    const userId = userMap.get(77778)!;
 
     // TODO: Consider using insertIssue() instead of direct SQL once it's ported
     // Insert test issues
@@ -624,11 +660,11 @@ describe("PostgresRepository", () => {
       created_at: new Date("2023-01-01T00:00:00Z"),
       updated_at: new Date("2023-01-01T00:00:00Z"),
       closed_at: null,
-      user: { id: 11111, login: "openpruser" },
+      user: { id: 11112, login: "openpruser" },
       type: IssueType.PULL_REQUEST,
       hydrated_pull_request: {
         number: 666,
-        user: { id: 11111, login: "openpruser" },
+        user: { id: 11112, login: "openpruser" },
         title: "Open PR",
         state: State.OPEN,
         body: "This is an open pull request",
