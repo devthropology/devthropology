@@ -212,11 +212,9 @@ export async function loadContributorDetailData(
       });
 
     const userStats = await fetchJsonWithLogging<UserStatsForUi>("user stats", () =>
-      authenticatedFetch(
-        `${API_URL}/api/repository/${repositoryId}/users/${userName}`,
-        userToken,
-        { request },
-      ),
+      authenticatedFetch(`${API_URL}/api/repository/${repositoryId}/users/${userName}`, userToken, {
+        request,
+      }),
     );
 
     if (!userStats) {
