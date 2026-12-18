@@ -92,6 +92,10 @@ export class Service {
     return userActivity;
   }
 
+  async getRepositoryUserLogins(repositoryId: number): Promise<string[]> {
+    return await this.repository.getRepositoryUserLogins(repositoryId);
+  }
+
   async getAuthorStats(
     startDate: Date,
     endDate: Date,
