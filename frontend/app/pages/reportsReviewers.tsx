@@ -1,16 +1,8 @@
-import {
-  Await,
-  useAsyncError,
-  useLocation,
-  useNavigate,
-  useNavigation,
-  useRevalidator,
-  useSearchParams,
-} from "react-router";
+import { Await, useAsyncError, useLocation, useNavigation, useRevalidator } from "react-router";
 import { createColumns } from "~/components/reviewer-stats/columns";
 import type { ReviewerStats, ReviewerStatsResponse } from "../../../shared/models/reviewerStats";
 import type { Team } from "../../../shared/models/team";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { DataTable } from "../components/ui/data-table";
 import { EnhancedDateRangePicker } from "../components/ui/EnhancedDateRangePicker";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -21,12 +13,8 @@ import { Check, ChevronDown, Loader2, X } from "lucide-react";
 import { ReportUserFilter } from "../components/reports/ReportUserFilter";
 import { ReportTiersToggle } from "../components/reports/ReportTiersToggle";
 import { API_URL, authenticatedFetch } from "~/config";
-import type { DateRange } from "react-day-picker";
-import {
-  formatDateForQuery,
-  getDateRangeFromSearchParams,
-  isSameDateRange,
-} from "../utils/dateRange";
+import { useReportFilters } from "../utils/useReportFilters";
+import { formatDateForQuery, getDateRangeFromSearchParams } from "../utils/dateRange";
 import { Badge } from "../components/ui/badge";
 import {
   Command,
@@ -50,7 +38,6 @@ export type ReviewerReportsLoaderData = {
   users: string[];
   teams: Team[];
   selectedTeamMembers: string[];
-  orgThresholds: Promise<ReviewerStatsResponse | null> | null;
   repositoryId: string;
 };
 
@@ -69,7 +56,6 @@ function createEmptyReviewerReportsLoaderData(repositoryId = ""): ReviewerReport
     users: [],
     teams: [],
     selectedTeamMembers: [],
-    orgThresholds: null,
     repositoryId,
   };
 }
@@ -84,19 +70,12 @@ export async function loadReviewerReportsData(
   }
 
   const requestUrl = new URL(request.url);
-  const reviewerFilters = parseCommaSeparatedParam(requestUrl.searchParams.get("users"));
   const selectedTeamSlugs = parseCommaSeparatedParam(requestUrl.searchParams.get("teams"));
   const { from: startDate, to: endDate } = getDateRangeFromSearchParams(requestUrl.searchParams);
 
   const url = new URL(`${API_URL}/api/repository/${repositoryId}/reports/reviewers`);
   url.searchParams.set("startDate", formatDateForQuery(startDate));
   url.searchParams.set("endDate", formatDateForQuery(endDate));
-  if (reviewerFilters.length) {
-    url.searchParams.set("users", reviewerFilters.join(","));
-  }
-  if (selectedTeamSlugs.length) {
-    url.searchParams.set("teams", selectedTeamSlugs.join(","));
-  }
 
   const teamFilterDataPromise = loadReportTeamFilterData(
     request,
@@ -120,26 +99,6 @@ export async function loadReviewerReportsData(
   // Observe early failures while filter data loads; Await still receives the
   // original rejected promise and renders the report error state.
   void statsPromise.catch(() => {});
-
-  const orgThresholdsPromise =
-    reviewerFilters.length > 0 || selectedTeamSlugs.length > 0
-      ? (async () => {
-          try {
-            const orgUrl = new URL(`${API_URL}/api/repository/${repositoryId}/reports/reviewers`);
-            orgUrl.searchParams.set("startDate", formatDateForQuery(startDate));
-            orgUrl.searchParams.set("endDate", formatDateForQuery(endDate));
-            const response = await authenticatedFetch(orgUrl.toString(), userToken, {
-              request,
-              retryCount: 1,
-            });
-            if (!response.ok) return null;
-            const data: ReviewerStatsResponse = await response.json();
-            return data;
-          } catch {
-            return null;
-          }
-        })()
-      : null;
 
   const usersPromise = (async () => {
     try {
@@ -170,7 +129,6 @@ export async function loadReviewerReportsData(
     users,
     teams: teamFilterData.teams,
     selectedTeamMembers: teamFilterData.selectedTeamMembers,
-    orgThresholds: orgThresholdsPromise,
     repositoryId,
   };
 }
@@ -221,17 +179,14 @@ function TableErrorFallback({ tableColumns }: { tableColumns: ReturnType<typeof 
 
 export function ReviewerReportsPage({
   loaderData,
-  buildPath,
   repoRef,
 }: {
   loaderData: ReviewerReportsLoaderData;
-  buildPath: (search: string) => string;
   repoRef?: string;
 }) {
-  const { stats, users, teams, selectedTeamMembers, orgThresholds } = loaderData;
+  const { stats, users, teams, selectedTeamMembers } = loaderData;
   const location = useLocation();
   const navigation = useNavigation();
-  const navigate = useNavigate();
   const tableColumns = useMemo(
     () => createColumns(loaderData.repositoryId),
     [loaderData.repositoryId],
@@ -240,226 +195,49 @@ export function ReviewerReportsPage({
     navigation.state === "loading" && navigation.location?.pathname !== location.pathname;
   const isRevalidating =
     navigation.state === "loading" && navigation.location?.pathname === location.pathname;
-  const showInlineLoader = useSpinDelay(isRevalidating, {
-    delay: 150,
-    minDuration: 300,
-  });
-  const [searchParams] = useSearchParams();
-  const usersParam = searchParams.get("users") ?? "";
-  const selectedUsersFromUrl = useMemo(() => {
-    return parseCommaSeparatedParam(usersParam);
-  }, [usersParam]);
-  const teamsParam = searchParams.get("teams") ?? "";
-  const selectedTeamsFromUrl = useMemo(() => parseCommaSeparatedParam(teamsParam), [teamsParam]);
-  const selectedUsersKey = selectedUsersFromUrl.join(",");
-  const selectedTeamsKey = selectedTeamsFromUrl.join(",");
-  const [pendingUsers, setPendingUsers] = useState<string[]>(selectedUsersFromUrl);
-  useEffect(() => {
-    setPendingUsers(selectedUsersFromUrl);
-  }, [selectedUsersKey]);
-  const [pendingTeams, setPendingTeams] = useState<string[]>(selectedTeamsFromUrl);
-  useEffect(() => {
-    setPendingTeams(selectedTeamsFromUrl);
-  }, [selectedTeamsKey]);
-
-  const [isTeamFilterOpen, setIsTeamFilterOpen] = useState(false);
-
-  const [dateRange, setDateRange] = useState<DateRange>(() =>
-    getDateRangeFromSearchParams(searchParams),
-  );
-
-  useEffect(() => {
-    const nextRange = getDateRangeFromSearchParams(searchParams);
-    setDateRange((current) => {
-      return isSameDateRange(current, nextRange) ? current : nextRange;
-    });
-  }, [searchParams]);
-
-  // Toggle for showing benchmark/ghost rows (defaults to OFF)
+  const showInlineLoader = useSpinDelay(isRevalidating);
+  const {
+    dateRange,
+    handleDateRangeChange,
+    selectedUsers,
+    pendingTeams,
+    visibleLogins,
+    toggleUser,
+    toggleTeam,
+    clearFilters,
+  } = useReportFilters(selectedTeamMembers);
   const [showBenchmarks, setShowBenchmarks] = useState(false);
-
-  const hasUserFilter = selectedUsersFromUrl.length > 0;
-  const hasTeamFilter = selectedTeamsFromUrl.length > 0;
-  const hasAnyFilter = hasUserFilter || hasTeamFilter;
-
-  // Resolve org-wide data from background fetch (for benchmarks + category chips)
-  // undefined = loading, null = not needed / failed, object = loaded
-  const [resolvedOrgData, setResolvedOrgData] = useState<ReviewerStatsResponse | null | undefined>(
-    hasAnyFilter ? undefined : null,
-  );
-
-  useEffect(() => {
-    if (!orgThresholds) {
-      setResolvedOrgData(null);
-      return;
-    }
-    let cancelled = false;
-    setResolvedOrgData(undefined);
-    Promise.resolve(orgThresholds).then(
-      (data) => {
-        if (!cancelled) setResolvedOrgData(data);
-      },
-      () => {
-        if (!cancelled) setResolvedOrgData(null);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [orgThresholds]);
-
-  const benchmarksLoading = hasAnyFilter && resolvedOrgData === undefined;
-
-  const updateUrl = useCallback(
-    (range: DateRange, selectedUsers: string[], selectedTeams: string[]) => {
-      if (!range.from || !range.to) return;
-      const nextStart = formatDateForQuery(range.from);
-      const nextEnd = formatDateForQuery(range.to);
-      const nextUsers = selectedUsers.filter(Boolean).join(",");
-      const nextTeams = selectedTeams.filter(Boolean).join(",");
-      const currentStart = searchParams.get("startDate");
-      const currentEnd = searchParams.get("endDate");
-      const currentUsers = searchParams.get("users") ?? "";
-      const currentTeams = searchParams.get("teams") ?? "";
-      if (
-        currentStart === nextStart &&
-        currentEnd === nextEnd &&
-        currentUsers === nextUsers &&
-        currentTeams === nextTeams
-      ) {
-        return;
-      }
-      const params = new URLSearchParams(searchParams);
-      params.set("startDate", nextStart);
-      params.set("endDate", nextEnd);
-      if (nextUsers) {
-        params.set("users", nextUsers);
-      } else {
-        params.delete("users");
-      }
-      if (nextTeams) {
-        params.set("teams", nextTeams);
-      } else {
-        params.delete("teams");
-      }
-      void navigate(buildPath(params.toString()));
-    },
-    [buildPath, navigate, searchParams],
-  );
-
-  const lastSyncedRangeRef = useRef<DateRange | null>(dateRange);
-
-  const handleDateRangeChange = useCallback((range: DateRange) => {
-    setDateRange(range);
-  }, []);
-
-  useEffect(() => {
-    if (!dateRange.from || !dateRange.to) return;
-    const previous = lastSyncedRangeRef.current;
-    if (previous && isSameDateRange(previous, dateRange)) {
-      return;
-    }
-    lastSyncedRangeRef.current = dateRange;
-    updateUrl(dateRange, pendingUsers, pendingTeams);
-  }, [dateRange, pendingTeams, pendingUsers, updateUrl]);
-
-  useEffect(() => {
-    if (!dateRange.from || !dateRange.to) return;
-    const pendingUsersKey = pendingUsers.join(",");
-    const pendingTeamsKey = pendingTeams.join(",");
-    if (pendingUsersKey === selectedUsersKey && pendingTeamsKey === selectedTeamsKey) return;
-    const timer = setTimeout(() => {
-      updateUrl(dateRange, pendingUsers, pendingTeams);
-    }, 800);
-    return () => clearTimeout(timer);
-  }, [pendingTeams, pendingUsers, selectedTeamsKey, selectedUsersKey, dateRange, updateUrl]);
+  const [isTeamFilterOpen, setIsTeamFilterOpen] = useState(false);
 
   const teamSearchInputRef = useRef<HTMLInputElement | null>(null);
   const focusTeamSearchInput = () => {
     teamSearchInputRef.current?.focus();
   };
 
-  const handleToggleUser = (username: string) => {
-    setPendingTeams([]);
-    setPendingUsers((current) => {
-      if (current.includes(username)) {
-        return current.filter((item) => item !== username);
-      }
-      return [...current, username];
-    });
-  };
-
-  const handleRemoveUser = (username: string) => {
-    setPendingUsers((current) => current.filter((item) => item !== username));
-  };
-
-  const handleToggleTeam = (teamSlug: string) => {
-    setPendingUsers([]);
-    setPendingTeams((current) => {
-      if (current.includes(teamSlug)) {
-        return current.filter((item) => item !== teamSlug);
-      }
-      return [...current, teamSlug];
-    });
-  };
-
-  const handleRemoveTeam = (teamSlug: string) => {
-    setPendingTeams((current) => current.filter((item) => item !== teamSlug));
-  };
-
-  const handleClearUsers = () => {
-    setPendingUsers([]);
-  };
-
-  const handleClearTeams = () => {
-    setPendingTeams([]);
-  };
-
-  const handleClearAllFilters = () => {
-    setPendingUsers([]);
-    setPendingTeams([]);
-  };
-
-  const visibleUsers = pendingUsers.slice(0, MAX_VISIBLE_CHIPS);
-  const overflowCount = pendingUsers.length - visibleUsers.length;
-  const selectedTeamMemberSet = useMemo(() => new Set(selectedTeamMembers), [selectedTeamMembers]);
+  const visibleUsers = selectedUsers.slice(0, MAX_VISIBLE_CHIPS);
+  const overflowCount = selectedUsers.length - visibleUsers.length;
   const selectedTeams = useMemo(
     () => teams.filter((team) => pendingTeams.includes(team.slug)),
     [pendingTeams, teams],
   );
 
-  // When org data is available, use org rows for filtered users (has correct org-wide categories)
-  const selectVisibleRows = useCallback(
-    (resolved: ReviewerStatsResponse): ReviewerStats[] => {
-      const filteredUserSet = new Set(selectedUsersFromUrl);
-      return hasAnyFilter && resolvedOrgData
-        ? resolvedOrgData.reviewers.filter((row) =>
-            hasUserFilter
-              ? filteredUserSet.has(row.reviewer)
-              : selectedTeamMemberSet.has(row.reviewer),
-          )
-        : resolved.reviewers;
-    },
-    [hasAnyFilter, hasUserFilter, resolvedOrgData, selectedTeamMemberSet, selectedUsersFromUrl],
-  );
+  const visibleTeams = selectedTeams.slice(0, MAX_VISIBLE_CHIPS);
+  const teamOverflowCount = selectedTeams.length - MAX_VISIBLE_CHIPS;
+  const fallback = isRouteTransition ? null : <LoadingState />;
+
+  function selectVisibleRows({ reviewers }: ReviewerStatsResponse) {
+    return visibleLogins ? reviewers.filter((row) => visibleLogins.has(row.reviewer)) : reviewers;
+  }
 
   const handleExportCsv = useCallback(
     (rows: ReviewerStats[]) => {
-      const from = dateRange.from
-        ? formatDateForQuery(dateRange.from)
-        : (searchParams.get("startDate") ?? "start");
-      const to = dateRange.to
-        ? formatDateForQuery(dateRange.to)
-        : (searchParams.get("endDate") ?? "end");
+      const from = formatDateForQuery(dateRange.from);
+      const to = formatDateForQuery(dateRange.to);
       const filename = buildReportCsvFilename({ report: "reviewer_reports", repoRef, from, to });
       downloadCsv(filename, buildCsv(REVIEWER_CSV_COLUMNS, rows));
     },
-    [dateRange.from, dateRange.to, repoRef, searchParams],
+    [dateRange, repoRef],
   );
-  const visibleTeams = selectedTeams.slice(0, MAX_VISIBLE_CHIPS);
-  const teamOverflowCount = selectedTeams.length - MAX_VISIBLE_CHIPS;
-
-  const fallback = isRouteTransition ? null : <LoadingState />;
 
   return (
     <div className="font-sans text-white flex h-full min-h-0 min-w-0 flex-1 flex-col">
@@ -471,9 +249,9 @@ export function ReviewerReportsPage({
             <ReportUserFilter
               label="reviewers"
               users={users}
-              selectedUsers={pendingUsers}
-              onToggle={handleToggleUser}
-              onClear={handleClearUsers}
+              selectedUsers={selectedUsers}
+              onToggle={toggleUser}
+              onClear={clearFilters}
               disabled={pendingTeams.length > 0}
             />
             <Popover
@@ -491,12 +269,12 @@ export function ReviewerReportsPage({
                   className={cn(
                     "inline-flex h-10 w-full md:w-[220px] items-center justify-between rounded-md border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-400",
                     "border-white/20 bg-[#0f172a] text-white hover:border-blue-400 hover:bg-blue-500/10",
-                    pendingUsers.length > 0 &&
+                    selectedUsers.length > 0 &&
                       "cursor-not-allowed opacity-50 hover:border-white/20 hover:bg-[#0f172a]",
                     pendingTeams.length > 0 && "border-blue-400",
                   )}
                   aria-label="Filter teams"
-                  disabled={pendingUsers.length > 0}
+                  disabled={selectedUsers.length > 0}
                 >
                   <span>Filter teams</span>
                   <ChevronDown className="h-4 w-4" />
@@ -538,8 +316,8 @@ export function ReviewerReportsPage({
                             value={team.name}
                             keywords={[team.slug]}
                             onSelect={() => {
-                              if (pendingUsers.length > 0) return;
-                              handleToggleTeam(team.slug);
+                              if (selectedUsers.length > 0) return;
+                              toggleTeam(team.slug);
                               requestAnimationFrame(focusTeamSearchInput);
                             }}
                             className={cn(
@@ -566,7 +344,7 @@ export function ReviewerReportsPage({
                     type="button"
                     className="text-sm font-semibold text-blue-300 hover:text-blue-200"
                     onClick={() => {
-                      handleClearTeams();
+                      clearFilters();
                       requestAnimationFrame(focusTeamSearchInput);
                     }}
                   >
@@ -587,7 +365,7 @@ export function ReviewerReportsPage({
       <div className="flex items-center justify-between gap-4 border-b border-white/10 py-2">
         {/* Left side: filter tags */}
         <div className="flex flex-1 min-w-0 items-center gap-2">
-          {(selectedTeams.length > 0 || pendingUsers.length > 0) && (
+          {(selectedTeams.length > 0 || selectedUsers.length > 0) && (
             <>
               <div className="flex items-center gap-2 overflow-hidden">
                 {visibleTeams.map((team) => (
@@ -599,7 +377,7 @@ export function ReviewerReportsPage({
                     {team.name}
                     <button
                       type="button"
-                      onClick={() => handleRemoveTeam(team.slug)}
+                      onClick={() => toggleTeam(team.slug)}
                       aria-label={`Remove ${team.name}`}
                       className="text-muted-foreground hover:text-foreground transition-colors"
                     >
@@ -616,7 +394,7 @@ export function ReviewerReportsPage({
                     {username}
                     <button
                       type="button"
-                      onClick={() => handleRemoveUser(username)}
+                      onClick={() => toggleUser(username)}
                       aria-label={`Remove ${username}`}
                       className="text-muted-foreground hover:text-foreground transition-colors"
                     >
@@ -654,10 +432,10 @@ export function ReviewerReportsPage({
               }}
             </Await>
           </Suspense>
-          {(pendingUsers.length > 0 || pendingTeams.length > 0) && (
+          {(selectedUsers.length > 0 || pendingTeams.length > 0) && (
             <button
               type="button"
-              onClick={handleClearAllFilters}
+              onClick={clearFilters}
               className="text-sm font-medium text-blue-300 hover:text-blue-200"
             >
               Clear all
@@ -666,7 +444,6 @@ export function ReviewerReportsPage({
           <ReportTiersToggle
             checked={showBenchmarks}
             onChange={setShowBenchmarks}
-            loading={benchmarksLoading}
             description="Compare reviewers to org-wide percentile tiers for the selected period."
           />
         </div>
@@ -686,17 +463,13 @@ export function ReviewerReportsPage({
         <Suspense fallback={fallback}>
           <Await resolve={stats} errorElement={<TableErrorFallback tableColumns={tableColumns} />}>
             {(resolved: ReviewerStatsResponse) => {
-              const thresholds = hasAnyFilter
-                ? (resolvedOrgData?.thresholds ?? [])
-                : resolved.thresholds;
-
               const data = selectVisibleRows(resolved);
 
               return data?.length ? (
                 <DataTable
                   columns={tableColumns}
                   data={data}
-                  pinnedRows={showBenchmarks ? thresholds : []}
+                  pinnedRows={showBenchmarks ? resolved.thresholds : []}
                   pinnedColumn="reviewer"
                   maxHeight={REPORTS_TABLE_MAX_HEIGHT}
                   showCustomHorizontalScrollbar

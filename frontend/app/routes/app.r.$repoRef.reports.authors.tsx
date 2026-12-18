@@ -1,9 +1,9 @@
 import { AuthorReportsPage, handle, loadAuthorReportsData, meta } from "../pages/reportsAuthors";
-import { buildRepoScopedPath } from "../utils/repositoryRoutes";
 import { requireUserSession } from "../utils/session.server";
 import type { Route } from "./+types/app.r.$repoRef.reports.authors";
 
 export { handle, meta };
+export { shouldRevalidateReport as shouldRevalidate } from "../utils/useReportFilters";
 
 export async function loader({ request, params, url }: Route.LoaderArgs) {
   const userSession = await requireUserSession(request, url);
@@ -21,13 +21,5 @@ export default function RepoScopedAuthorReports({ loaderData, params }: Route.Co
     throw new Response("Repository not found", { status: 404 });
   }
 
-  const basePath = buildRepoScopedPath(params.repoRef, "/reports/authors");
-
-  return (
-    <AuthorReportsPage
-      loaderData={loaderData}
-      buildPath={(search) => (search ? `${basePath}?${search}` : basePath)}
-      repoRef={params.repoRef}
-    />
-  );
+  return <AuthorReportsPage loaderData={loaderData} repoRef={params.repoRef} />;
 }
