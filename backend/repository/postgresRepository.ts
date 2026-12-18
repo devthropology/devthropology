@@ -72,10 +72,8 @@ import {
   getRepositoryOverview,
   getUserActivity,
   getUserIssueReviews,
-  getUserMonthlyLinesModified,
-  getUserMonthlyMergedPrs,
-  getUserMonthlyPrComments,
-  getUserMonthlyPrsReviewed,
+  getUserMonthlyAuthoredMetrics,
+  getUserMonthlyReviewMetrics,
   getUserStats,
   indexTempUserActivity,
   insertFileSystemNodes,
@@ -1181,64 +1179,73 @@ export class PostgresRepository implements IRepository {
     return parsed[0] ?? null;
   }
 
-  private parseMonthlyMetricRows(
-    rows: Record<string, unknown>[],
-  ): MonthlyMetricPoint[] {
-    return rows.map((row) =>
-      MonthlyMetricPointSchema.parse({
-        month:
-          row.month instanceof Date
-            ? row.month.toISOString().slice(0, 7)
-            : String(row.month).slice(0, 7),
-        value: Number(row.value),
-      }),
-    );
+  private formatMonthKey(month: unknown): string {
+    return month instanceof Date
+      ? month.toISOString().slice(0, 7)
+      : String(month).slice(0, 7);
   }
 
-  async getUserMonthlyMergedPrs(
+  async getUserMonthlyAuthoredMetrics(
     repositoryId: number,
     username: string,
-  ): Promise<MonthlyMetricPoint[]> {
-    const rawData = await this.sql.unsafe(getUserMonthlyMergedPrs, [
+  ): Promise<{
+    prsMerged: MonthlyMetricPoint[];
+    linesModified: MonthlyMetricPoint[];
+  }> {
+    const rawData = await this.sql.unsafe(getUserMonthlyAuthoredMetrics, [
       repositoryId,
       username,
     ]);
-    return this.parseMonthlyMetricRows(rawData);
+    const prsMerged: MonthlyMetricPoint[] = [];
+    const linesModified: MonthlyMetricPoint[] = [];
+    for (const row of rawData) {
+      const month = this.formatMonthKey(row.month);
+      prsMerged.push(
+        MonthlyMetricPointSchema.parse({
+          month,
+          value: Number(row.prs_merged),
+        }),
+      );
+      linesModified.push(
+        MonthlyMetricPointSchema.parse({
+          month,
+          value: Number(row.lines_modified),
+        }),
+      );
+    }
+    return { prsMerged, linesModified };
   }
 
-  async getUserMonthlyLinesModified(
+  async getUserMonthlyReviewMetrics(
     repositoryId: number,
     username: string,
-  ): Promise<MonthlyMetricPoint[]> {
-    const rawData = await this.sql.unsafe(getUserMonthlyLinesModified, [
-      repositoryId,
-      username,
-    ]);
-    return this.parseMonthlyMetricRows(rawData);
-  }
-
-  async getUserMonthlyPrsReviewed(
-    repositoryId: number,
-    username: string,
-  ): Promise<MonthlyMetricPoint[]> {
-    const rawData = await getUserMonthlyPrsReviewed(
+  ): Promise<{
+    prsReviewed: MonthlyMetricPoint[];
+    prComments: MonthlyMetricPoint[];
+  }> {
+    const rawData = await getUserMonthlyReviewMetrics(
       this.sql,
       repositoryId,
       username,
     );
-    return this.parseMonthlyMetricRows(rawData);
-  }
-
-  async getUserMonthlyPrComments(
-    repositoryId: number,
-    username: string,
-  ): Promise<MonthlyMetricPoint[]> {
-    const rawData = await getUserMonthlyPrComments(
-      this.sql,
-      repositoryId,
-      username,
-    );
-    return this.parseMonthlyMetricRows(rawData);
+    const prsReviewed: MonthlyMetricPoint[] = [];
+    const prComments: MonthlyMetricPoint[] = [];
+    for (const row of rawData) {
+      const month = this.formatMonthKey(row.month);
+      const reviewed = Number(row.prs_reviewed);
+      const comments = Number(row.pr_comments);
+      if (reviewed > 0) {
+        prsReviewed.push(
+          MonthlyMetricPointSchema.parse({ month, value: reviewed }),
+        );
+      }
+      if (comments > 0) {
+        prComments.push(
+          MonthlyMetricPointSchema.parse({ month, value: comments }),
+        );
+      }
+    }
+    return { prsReviewed, prComments };
   }
 
   async getFileSystemPRs(

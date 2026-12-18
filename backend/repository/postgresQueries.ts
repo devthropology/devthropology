@@ -1828,10 +1828,11 @@ export const insertFileSystemNodes = (
 // User monthly metrics (computed on-the-fly)
 // ---------------------------------------------------------------------------
 
-export const getUserMonthlyMergedPrs = `
+export const getUserMonthlyAuthoredMetrics = `
 SELECT
   date_trunc('month', pr.merged_at)::date AS month,
-  COUNT(*)::bigint AS value
+  COUNT(*)::bigint AS prs_merged,
+  SUM(pr.additions + pr.deletions)::bigint AS lines_modified
 FROM issue i
 INNER JOIN "user" u ON u.user_id = i.user_id
 INNER JOIN pull_request pr ON pr.issue_id = i.issue_id
@@ -1844,147 +1845,98 @@ GROUP BY 1
 ORDER BY 1
 `;
 
-export const getUserMonthlyLinesModified = `
-SELECT
-  date_trunc('month', pr.merged_at)::date AS month,
-  SUM(pr.additions + pr.deletions)::bigint AS value
-FROM issue i
-INNER JOIN "user" u ON u.user_id = i.user_id
-INNER JOIN pull_request pr ON pr.issue_id = i.issue_id
-WHERE i.repository_id = $1
-  AND u.gh_login = $2
-  AND i.issue_type_id = 2
-  AND pr.merged_at IS NOT NULL
-  AND LOWER(pr.target_branch) IN ('main', 'master')
-GROUP BY 1
-ORDER BY 1
-`;
-
-export const getUserMonthlyPrsReviewed = (
+export const getUserMonthlyReviewMetrics = (
   sql: Sql,
   repositoryId: number,
   ghLogin: string,
 ) =>
   sql`
-    WITH review_interactions AS (
+    WITH target_user AS (
+      SELECT user_id
+      FROM "user"
+      WHERE gh_login = ${ghLogin}
+    ),
+    raw_events AS (
       SELECT
         pr.pull_request_id,
-        prr.submitted_at AS interaction_time
+        prr.submitted_at AS interaction_time,
+        TRUE AS is_review,
+        (prr.body <> '') AS is_comment
       FROM pull_request_review prr
+      INNER JOIN target_user tu ON tu.user_id = prr.user_id
       INNER JOIN pull_request pr ON pr.pull_request_id = prr.pull_request_id
       INNER JOIN issue i ON i.issue_id = pr.issue_id
-      INNER JOIN "user" u ON u.user_id = prr.user_id
       WHERE i.repository_id = ${repositoryId}
         AND i.issue_type_id = 2
         AND pr.merged_at IS NOT NULL
         AND LOWER(pr.target_branch) IN ('main', 'master')
-        AND u.gh_login = ${ghLogin}
         AND prr.user_id <> i.user_id
         AND (prr.body <> '' OR prr.state = 'APPROVED')
+        AND prr.submitted_at IS NOT NULL
 
       UNION ALL
 
       SELECT
         pr.pull_request_id,
-        prc.created_at AS interaction_time
+        prc.created_at AS interaction_time,
+        TRUE AS is_review,
+        TRUE AS is_comment
       FROM pull_request_comment prc
+      INNER JOIN target_user tu ON tu.user_id = prc.user_id
       INNER JOIN pull_request pr ON pr.pull_request_id = prc.pull_request_id
       INNER JOIN issue i ON i.issue_id = pr.issue_id
-      INNER JOIN "user" u ON u.user_id = prc.user_id
       WHERE i.repository_id = ${repositoryId}
         AND i.issue_type_id = 2
         AND pr.merged_at IS NOT NULL
         AND LOWER(pr.target_branch) IN ('main', 'master')
-        AND u.gh_login = ${ghLogin}
         AND prc.user_id <> i.user_id
+        AND prc.created_at IS NOT NULL
 
       UNION ALL
 
       SELECT
         pr.pull_request_id,
-        ic.created_at AS interaction_time
+        ic.created_at AS interaction_time,
+        TRUE AS is_review,
+        TRUE AS is_comment
       FROM issue_comment ic
+      INNER JOIN target_user tu ON tu.user_id = ic.user_id
       INNER JOIN issue i ON i.issue_id = ic.issue_id
       INNER JOIN pull_request pr ON pr.issue_id = i.issue_id
-      INNER JOIN "user" u ON u.user_id = ic.user_id
       WHERE i.repository_id = ${repositoryId}
         AND i.issue_type_id = 2
         AND pr.merged_at IS NOT NULL
         AND LOWER(pr.target_branch) IN ('main', 'master')
-        AND u.gh_login = ${ghLogin}
         AND ic.user_id <> i.user_id
+        AND ic.created_at IS NOT NULL
     ),
     pr_first_review AS (
       SELECT
         pull_request_id,
         date_trunc('month', MIN(interaction_time))::date AS month
-      FROM review_interactions
-      WHERE interaction_time IS NOT NULL
+      FROM raw_events
+      WHERE is_review
       GROUP BY pull_request_id
-    )
-    SELECT month, COUNT(*)::bigint AS value
-    FROM pr_first_review
-    GROUP BY month
-    ORDER BY month
-  `;
-
-export const getUserMonthlyPrComments = (
-  sql: Sql,
-  repositoryId: number,
-  ghLogin: string,
-) =>
-  sql`
-    WITH comment_events AS (
+    ),
+    reviews_by_month AS (
+      SELECT month, COUNT(*)::bigint AS prs_reviewed
+      FROM pr_first_review
+      GROUP BY month
+    ),
+    comments_by_month AS (
       SELECT
-        prc.created_at AS interaction_time
-      FROM pull_request_comment prc
-      INNER JOIN pull_request pr ON pr.pull_request_id = prc.pull_request_id
-      INNER JOIN issue i ON i.issue_id = pr.issue_id
-      INNER JOIN "user" u ON u.user_id = prc.user_id
-      WHERE i.repository_id = ${repositoryId}
-        AND i.issue_type_id = 2
-        AND pr.merged_at IS NOT NULL
-        AND LOWER(pr.target_branch) IN ('main', 'master')
-        AND u.gh_login = ${ghLogin}
-        AND prc.user_id <> i.user_id
-
-      UNION ALL
-
-      SELECT
-        ic.created_at AS interaction_time
-      FROM issue_comment ic
-      INNER JOIN issue i ON i.issue_id = ic.issue_id
-      INNER JOIN pull_request pr ON pr.issue_id = i.issue_id
-      INNER JOIN "user" u ON u.user_id = ic.user_id
-      WHERE i.repository_id = ${repositoryId}
-        AND i.issue_type_id = 2
-        AND pr.merged_at IS NOT NULL
-        AND LOWER(pr.target_branch) IN ('main', 'master')
-        AND u.gh_login = ${ghLogin}
-        AND ic.user_id <> i.user_id
-
-      UNION ALL
-
-      SELECT
-        prr.submitted_at AS interaction_time
-      FROM pull_request_review prr
-      INNER JOIN pull_request pr ON pr.pull_request_id = prr.pull_request_id
-      INNER JOIN issue i ON i.issue_id = pr.issue_id
-      INNER JOIN "user" u ON u.user_id = prr.user_id
-      WHERE i.repository_id = ${repositoryId}
-        AND i.issue_type_id = 2
-        AND pr.merged_at IS NOT NULL
-        AND LOWER(pr.target_branch) IN ('main', 'master')
-        AND u.gh_login = ${ghLogin}
-        AND prr.user_id <> i.user_id
-        AND prr.body <> ''
+        date_trunc('month', interaction_time)::date AS month,
+        COUNT(*)::bigint AS pr_comments
+      FROM raw_events
+      WHERE is_comment
+      GROUP BY 1
     )
     SELECT
-      date_trunc('month', interaction_time)::date AS month,
-      COUNT(*)::bigint AS value
-    FROM comment_events
-    WHERE interaction_time IS NOT NULL
-    GROUP BY 1
+      COALESCE(r.month, c.month) AS month,
+      COALESCE(r.prs_reviewed, 0)::bigint AS prs_reviewed,
+      COALESCE(c.pr_comments, 0)::bigint AS pr_comments
+    FROM reviews_by_month r
+    FULL OUTER JOIN comments_by_month c ON c.month = r.month
     ORDER BY 1
   `;
 

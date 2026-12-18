@@ -227,12 +227,10 @@ export class Service {
     repositoryId: number,
     username: string,
   ): Promise<UserMonthlyMetrics> {
-    const [prsMerged, linesModified, prsReviewed, prComments] =
+    const [{ prsMerged, linesModified }, { prsReviewed, prComments }] =
       await Promise.all([
-        this.repository.getUserMonthlyMergedPrs(repositoryId, username),
-        this.repository.getUserMonthlyLinesModified(repositoryId, username),
-        this.repository.getUserMonthlyPrsReviewed(repositoryId, username),
-        this.repository.getUserMonthlyPrComments(repositoryId, username),
+        this.repository.getUserMonthlyAuthoredMetrics(repositoryId, username),
+        this.repository.getUserMonthlyReviewMetrics(repositoryId, username),
       ]);
 
     // Collect all unique months across all metrics and sort them
