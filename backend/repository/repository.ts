@@ -119,22 +119,20 @@ export interface IRepository {
     repositoryId: number,
     path: string,
   ): Promise<ComputedFileSystemNode | null>;
-  getUserMonthlyMergedPrs(
+  getUserMonthlyAuthoredMetrics(
     repositoryId: number,
     username: string,
-  ): Promise<MonthlyMetricPoint[]>;
-  getUserMonthlyLinesModified(
+  ): Promise<{
+    prsMerged: MonthlyMetricPoint[];
+    linesModified: MonthlyMetricPoint[];
+  }>;
+  getUserMonthlyReviewMetrics(
     repositoryId: number,
     username: string,
-  ): Promise<MonthlyMetricPoint[]>;
-  getUserMonthlyPrsReviewed(
-    repositoryId: number,
-    username: string,
-  ): Promise<MonthlyMetricPoint[]>;
-  getUserMonthlyPrComments(
-    repositoryId: number,
-    username: string,
-  ): Promise<MonthlyMetricPoint[]>;
+  ): Promise<{
+    prsReviewed: MonthlyMetricPoint[];
+    prComments: MonthlyMetricPoint[];
+  }>;
   getFileSystemPRs(
     repositoryId: number,
     path: string,
