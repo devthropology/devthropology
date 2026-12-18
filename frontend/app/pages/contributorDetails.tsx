@@ -211,22 +211,19 @@ export async function loadContributorDetailData(
         return null;
       });
 
-    const [githubUser, userStats]: [GithubUser | null, UserStatsForUi | null] = await Promise.all([
-      githubUserPromise,
-      fetchJsonWithLogging<UserStatsForUi>("user stats", () =>
-        authenticatedFetch(
-          `${API_URL}/api/repository/${repositoryId}/users/${userName}`,
-          userToken,
-          { request },
-        ),
+    const userStats = await fetchJsonWithLogging<UserStatsForUi>("user stats", () =>
+      authenticatedFetch(
+        `${API_URL}/api/repository/${repositoryId}/users/${userName}`,
+        userToken,
+        { request },
       ),
-    ]);
-
-    if (githubUserStatus === 404) {
-      throw new Response("GitHub user not found", { status: 404, statusText: "Not Found" });
-    }
+    );
 
     if (!userStats) {
+      const githubUser = await githubUserPromise;
+      if (githubUserStatus === 404) {
+        throw new Response("GitHub user not found", { status: 404, statusText: "Not Found" });
+      }
       console.error(`${logContext} user stats unavailable`);
       return {
         userName,
@@ -240,6 +237,10 @@ export async function loadContributorDetailData(
     }
 
     if (!hasRepositoryActivity(userStats)) {
+      const githubUser = await githubUserPromise;
+      if (githubUserStatus === 404) {
+        throw new Response("GitHub user not found", { status: 404, statusText: "Not Found" });
+      }
       return {
         userName,
         githubUser,
@@ -251,11 +252,13 @@ export async function loadContributorDetailData(
       };
     }
 
-    const [pullStats, reviewStats, computedMetrics]: [
+    const [githubUser, pullStats, reviewStats, computedMetrics]: [
+      GithubUser | null,
       UserPullStats | null,
       UserReviewStats | null,
       ComputedUserMetrics | null,
     ] = await Promise.all([
+      githubUserPromise,
       fetchJsonWithLogging<UserPullStats>("pull stats", () =>
         authenticatedFetch(
           `${API_URL}/api/repository/${repositoryId}/users/${userName}/stats/pulls?limit=25`,
@@ -278,6 +281,10 @@ export async function loadContributorDetailData(
         ),
       ),
     ]);
+
+    if (githubUserStatus === 404) {
+      throw new Response("GitHub user not found", { status: 404, statusText: "Not Found" });
+    }
 
     return {
       userName,
