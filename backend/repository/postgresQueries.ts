@@ -141,33 +141,9 @@ export const getPullRequestNumbersDynamicWhere = `
 `;
 
 export const debugUserActivity = `
-SELECT
-    r.org || '/' || r."name" AS git_repo,
-    u.gh_login,
-    first_seen_timestamp,
-    i.gh_issue_id as first_seen_issue_id,
-    first_seen_activity_type,
-    i.title AS first_seen_title,
-    last_seen_timestamp,
-    i2.gh_issue_id as last_seen_issue_id,
-    last_seen_activity_type,
-    i2.title AS last_seen_title,
-    COALESCE(metrics.prs_merged, 0) AS prs_merged,
-    metrics.prs_merged_rank,
-    COALESCE(metrics.lines_modified, 0) AS lines_modified,
-    metrics.lines_modified_rank,
-    COALESCE(metrics.prs_reviewed, 0) AS prs_reviewed,
-    metrics.prs_reviewed_rank,
-    COALESCE(metrics.pr_comments, 0) AS pr_comments,
-    metrics.pr_comments_rank
-FROM
-    user_activity ua
-    JOIN "user" u USING (user_id)
-    JOIN repository r USING (repository_id)
-    JOIN issue i on i.issue_id = first_seen_issue_id
-    JOIN issue i2 on i2.issue_id = last_seen_issue_id
-    LEFT JOIN LATERAL (
-      SELECT
+WITH metrics AS (
+    SELECT
+        cum.user_id,
         MAX(CASE WHEN cum.metric_key = 'prs_merged' THEN cum.value END) AS prs_merged,
         MAX(CASE WHEN cum.metric_key = 'prs_merged' THEN cum.rank END) AS prs_merged_rank,
         MAX(CASE WHEN cum.metric_key = 'lines_modified' THEN cum.value END) AS lines_modified,
@@ -176,22 +152,61 @@ FROM
         MAX(CASE WHEN cum.metric_key = 'prs_reviewed' THEN cum.rank END) AS prs_reviewed_rank,
         MAX(CASE WHEN cum.metric_key = 'pr_comments_added' THEN cum.value END) AS pr_comments,
         MAX(CASE WHEN cum.metric_key = 'pr_comments_added' THEN cum.rank END) AS pr_comments_rank
-      FROM computed_user_metrics cum
-      WHERE cum.repository_id = ua.repository_id
-        AND cum.user_id = ua.user_id
-        AND cum.period = 'all'
-    ) metrics ON TRUE
+    FROM computed_user_metrics cum
+    WHERE cum.repository_id = $1
+      AND cum.period = 'all'
+    GROUP BY cum.user_id
+)
+SELECT
+    r.org || '/' || r."name" AS git_repo,
+    u.gh_login,
+    ua.first_seen_timestamp,
+    i.gh_issue_id AS first_seen_issue_id,
+    ua.first_seen_activity_type,
+    i.title AS first_seen_title,
+    ua.last_seen_timestamp,
+    i2.gh_issue_id AS last_seen_issue_id,
+    ua.last_seen_activity_type,
+    i2.title AS last_seen_title,
+    COALESCE(m.prs_merged, 0) AS prs_merged,
+    m.prs_merged_rank,
+    COALESCE(m.lines_modified, 0) AS lines_modified,
+    m.lines_modified_rank,
+    COALESCE(m.prs_reviewed, 0) AS prs_reviewed,
+    m.prs_reviewed_rank,
+    COALESCE(m.pr_comments, 0) AS pr_comments,
+    m.pr_comments_rank
+FROM
+    user_activity ua
+    JOIN "user" u USING (user_id)
+    JOIN repository r USING (repository_id)
+    JOIN issue i ON i.issue_id = ua.first_seen_issue_id
+    JOIN issue i2 ON i2.issue_id = ua.last_seen_issue_id
+    LEFT JOIN metrics m ON m.user_id = ua.user_id
 WHERE
     ua.repository_id = $1
-    ORDER BY
-    first_seen_timestamp;
+ORDER BY
+    ua.first_seen_timestamp;
+`;
+
+export const getRepositoryUserLogins = `
+SELECT DISTINCT
+    u.gh_login
+FROM
+    user_activity ua
+    JOIN "user" u USING (user_id)
+WHERE
+    ua.repository_id = $1
+    AND u.gh_login IS NOT NULL
+    AND BTRIM(u.gh_login) <> ''
+ORDER BY
+    u.gh_login ASC;
 `;
 
 export const getReviewStats = `
 WITH filtered_issues AS (
     SELECT
         i.issue_id,
-        i.gh_issue_id,
         i.created_at AS issue_created_at,
         i.user_id AS issue_author_id
     FROM
@@ -209,7 +224,7 @@ all_activity AS (
         prr.submitted_at AS action_time,
         fi.issue_created_at,
         fi.issue_author_id,
-        'REVIEW' AS type,
+        COALESCE(pr.additions, 0) + COALESCE(pr.deletions, 0) AS lines_changed,
         prr.state,
         CASE WHEN prr.body <> '' THEN 1 ELSE 0 END AS counts_as_comment
     FROM
@@ -226,7 +241,7 @@ all_activity AS (
         prc.created_at,
         fi.issue_created_at,
         fi.issue_author_id,
-        'PR_COMMENT' AS type,
+        COALESCE(pr.additions, 0) + COALESCE(pr.deletions, 0) AS lines_changed,
         NULL AS state,
         1 AS counts_as_comment
     FROM
@@ -242,14 +257,13 @@ all_activity AS (
         ic.created_at,
         fi.issue_created_at,
         fi.issue_author_id,
-        'ISSUE_COMMENT' AS type,
+        COALESCE(pr.additions, 0) + COALESCE(pr.deletions, 0) AS lines_changed,
         NULL AS state,
         1 AS counts_as_comment
     FROM
         issue_comment ic
-        JOIN issue i ON i.issue_id = ic.issue_id
-        JOIN pull_request pr ON pr.issue_id = i.issue_id
-        JOIN filtered_issues fi ON pr.issue_id = fi.issue_id
+        JOIN filtered_issues fi ON ic.issue_id = fi.issue_id
+        JOIN pull_request pr ON pr.issue_id = fi.issue_id
     WHERE
         fi.issue_author_id <> ic.user_id
 ),
@@ -270,8 +284,6 @@ author_interaction_ranks AS (
     SELECT
         ra.reviewer_id,
         u.gh_login AS author_name,
-        COUNT(DISTINCT ra.pull_request_id) AS unique_prs,
-        COUNT(*) AS total_interactions,
         ROW_NUMBER() OVER (PARTITION BY ra.reviewer_id ORDER BY COUNT(DISTINCT ra.pull_request_id) DESC,
             COUNT(*) DESC,
             u.gh_login ASC) AS rn_main,
@@ -284,17 +296,7 @@ author_interaction_ranks AS (
         ra.reviewer_id,
         u.gh_login
 ),
--- 4. Calculate Time Metrics (rn_global here is now the TRUE global rank)
-first_responder_times AS (
-    SELECT
-        reviewer_id,
-        EXTRACT(EPOCH FROM (action_time - issue_created_at)) / 3600.0 AS time_in_hours
-    FROM
-        ranked_activity
-    WHERE
-        rn_global = 1
-),
--- 5. Main Aggregation
+-- 4. Main Aggregation
 reviewer_aggregates AS (
     SELECT
         ra.reviewer_id,
@@ -314,22 +316,23 @@ reviewer_aggregates AS (
 time_aggregates AS (
     SELECT
         reviewer_id,
-        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY time_in_hours) AS median_time,
-        AVG(time_in_hours) AS average_time
+        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (action_time - issue_created_at)) / 3600.0) AS median_time,
+        AVG(EXTRACT(EPOCH FROM (action_time - issue_created_at)) / 3600.0) AS average_time
     FROM
-        first_responder_times
+        ranked_activity
+    WHERE
+        rn_global = 1
     GROUP BY
         reviewer_id
 ),
--- 6. Calculate LOC Metrics per reviewer (across distinct reviewed PRs)
+-- 5. Calculate LOC Metrics per reviewer (across distinct reviewed PRs)
 reviewer_pr_loc AS (
     SELECT DISTINCT
-        ra.reviewer_id,
-        ra.pull_request_id,
-        COALESCE(pr.additions, 0) + COALESCE(pr.deletions, 0) AS lines_changed
+        reviewer_id,
+        pull_request_id,
+        lines_changed
     FROM
-        ranked_activity ra
-        JOIN pull_request pr ON pr.pull_request_id = ra.pull_request_id
+        ranked_activity
 ),
 loc_aggregates AS (
     SELECT

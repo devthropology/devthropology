@@ -54,6 +54,7 @@ import {
 import {
   createTempUserActivityTable,
   debugUserActivity,
+  getRepositoryUserLogins,
   deleteOldFileSystem,
   deleteOldUserActivity,
   dropTempUserActivityTable,
@@ -926,6 +927,17 @@ export class PostgresRepository implements IRepository {
   ): Promise<UserActivityOverview[]> {
     const rawData = await this.sql.unsafe(debugUserActivity, [repositoryId]);
     return z.array(UserActivityOverviewSchema).parse(rawData);
+  }
+
+  async getRepositoryUserLogins(repositoryId: number): Promise<string[]> {
+    const rawData = await this.sql.unsafe(getRepositoryUserLogins, [
+      repositoryId,
+    ]);
+    return z
+      .array(z.object({ gh_login: z.string() }))
+      .parse(rawData)
+      .map((row) => row.gh_login.trim())
+      .filter(Boolean);
   }
 
   private async getPullRequest(issueId: number): Promise<DbRow | undefined> {

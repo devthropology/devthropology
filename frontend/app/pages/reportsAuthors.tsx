@@ -8,7 +8,6 @@ import {
   useSearchParams,
 } from "react-router";
 import { createColumns } from "../components/author-stats/columns";
-import type { UserActivityOverview } from "../routes/types";
 import type { AuthorStats, AuthorStatsResponse } from "../../../shared/models/authorStats";
 import type { Team } from "../../../shared/models/team";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -153,7 +152,7 @@ export async function loadAuthorReportsData(
   const usersPromise = (async () => {
     try {
       const response = await authenticatedFetch(
-        `${API_URL}/api/repository/${repositoryId}/reports/users/activity`,
+        `${API_URL}/api/repository/${repositoryId}/reports/users/logins`,
         userToken,
         { request },
       );
@@ -161,9 +160,9 @@ export async function loadAuthorReportsData(
         console.error("Failed to fetch user list");
         return [] as string[];
       }
-      const data: UserActivityOverview[] = await response.json();
+      const data: string[] = await response.json();
       const logins = data
-        .map((entry) => entry.gh_login?.trim())
+        .map((entry) => entry?.trim())
         .filter((login): login is string => Boolean(login));
       return Array.from(new Set(logins)).sort((a, b) => a.localeCompare(b));
     } catch (error) {

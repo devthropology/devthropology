@@ -63,6 +63,7 @@ export interface IRepository {
   getUserActivityOverview(
     repositoryId: number,
   ): Promise<UserActivityOverview[]>;
+  getRepositoryUserLogins(repositoryId: number): Promise<string[]>;
   getDailyMergeMetrics(
     startDate: Date,
     endDate: Date,

@@ -2054,6 +2054,27 @@ app.get(
   },
 );
 
+app.get(
+  "/api/repository/:repositoryId/reports/users/logins",
+  authAndAuthzMiddleware,
+  cacheMiddleware,
+  async (c: Context) => {
+    try {
+      const repositoryId = resolveRepositoryIdParam(c);
+
+      if (repositoryId === null) {
+        return c.json({ error: "Invalid repository ID" }, 400);
+      }
+
+      const logins = await service.getRepositoryUserLogins(repositoryId);
+      return c.json(logins);
+    } catch (error) {
+      console.error(error);
+      return c.json({ error: "Failed to fetch repository user logins" }, 500);
+    }
+  },
+);
+
 // Repository-scoped dashboard endpoint
 app.get(
   "/api/repository/:repositoryId/dashboard",
