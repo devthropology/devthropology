@@ -124,6 +124,13 @@ export function EnhancedDateRangePicker({
   const [startDraftMatches, setStartDraftMatches] = React.useState(false);
   const [endDraftMatches, setEndDraftMatches] = React.useState(false);
   const draftValid = startDraftMatches && endDraftMatches && isValidDateRange(internalValue);
+  // A filter change can replace onChange while an edit is pending. Use the
+  // latest callback without restarting the debounce on every parent render.
+  const onChangeRef = React.useRef(onChange);
+  useDraftLayoutEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+
   const debouncedOnChange = React.useCallback(
     (range: DateRange) => {
       if (debounceTimeoutRef.current) {
@@ -132,15 +139,15 @@ export function EnhancedDateRangePicker({
       pendingRangeRef.current = range;
       if (debounceMs === 0) {
         pendingRangeRef.current = null;
-        onChange(range);
+        onChangeRef.current(range);
         return;
       }
       debounceTimeoutRef.current = setTimeout(() => {
         pendingRangeRef.current = null;
-        onChange(range);
+        onChangeRef.current(range);
       }, debounceMs);
     },
-    [onChange, debounceMs],
+    [debounceMs],
   );
 
   useDraftLayoutEffect(() => {
