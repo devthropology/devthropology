@@ -137,27 +137,35 @@ for (const report of ["authors", "reviewers"] as const) {
     await screen.findByRole("link", { name: "charlie" });
     fireEvent.click(await screen.findByRole("button", { name: `Filter ${report}` }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("option", { name: "alice" }));
-    await waitFor(() => expect(charlie()).toBeNull());
+    await waitFor(() => {
+      expect(router.state.location.search).toContain("users=alice");
+      expect(charlie()).toBeNull();
+    });
     expect(screen.getByRole("link", { name: "alice" })).toBeTruthy();
-    expect(router.state.location.search).toContain("users=alice");
     expect(
       (screen.getByRole("button", { name: "Filter teams" }) as HTMLButtonElement).disabled,
     ).toBe(true);
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Clear all" }));
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-    await waitFor(() => expect(charlie()).toBeTruthy());
-    expect(router.state.location.search).not.toContain("users=");
+    await waitFor(() => {
+      expect(router.state.location.search).not.toContain("users=");
+      expect(charlie()).toBeTruthy();
+    });
     expect(loader).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Filter teams" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("option", { name: /Core/ }));
     expect(
       (screen.getByRole("button", { name: `Filter ${report}` }) as HTMLButtonElement).disabled,
     ).toBe(true);
-    await waitFor(() => expect(router.state.location.search).toContain("teams=core"), {
-      timeout: 2000,
-    });
+    await waitFor(
+      () => {
+        expect(router.state.location.search).toContain("teams=core");
+        expect(screen.getByRole("link", { name: "alice" })).toBeTruthy();
+        expect(charlie()).toBeNull();
+      },
+      { timeout: 2000 },
+    );
     expect(loader).toHaveBeenCalledTimes(2);
-    expect(charlie()).toBeNull();
     const toggle = screen.getByRole("switch", { name: "Show Tiers" });
     await waitFor(() => expect((toggle as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(toggle);
