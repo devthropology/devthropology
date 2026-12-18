@@ -1316,248 +1316,198 @@ export const getUserIssueReviews = (
 ) =>
   sql`
 WITH
--- 1. Find all actions by the user (filter early for efficiency)
-user_actions AS (
-    -- Top-level comments (issue_comment)
+-- 1. Pre-aggregate user actions per PR/issue before joining pull_request and issue
+pr_direct_actions AS (
     SELECT
-        pr.pull_request_id,
-        ic.created_at AS action_time,
-        i.issue_id,
-        i.user_id AS author_user_id
-    FROM
-        public.issue_comment ic
-        JOIN public.issue i ON ic.issue_id = i.issue_id
-        JOIN public.pull_request pr ON i.issue_id = pr.issue_id
-    WHERE
-        ic.user_id = ${userId} -- User of interest
-        AND i.repository_id = ${repositoryId} -- Input: repository_id
-        AND i.user_id != ${userId} -- Not authored by user
+        pull_request_id,
+        MAX(created_at) AS max_t,
+        MIN(created_at) AS min_t
+    FROM public.pull_request_comment
+    WHERE user_id = ${userId}
+    GROUP BY pull_request_id
     UNION ALL
-    -- Inline comments (pull_request_comment)
     SELECT
-        pr.pull_request_id,
-        prc.created_at AS action_time,
-        i.issue_id,
-        i.user_id AS author_user_id
-    FROM
-        public.pull_request_comment prc
-        JOIN public.pull_request pr ON prc.pull_request_id = pr.pull_request_id
-        JOIN public.issue i ON pr.issue_id = i.issue_id
-    WHERE
-        prc.user_id = ${userId}
-        AND i.repository_id = ${repositoryId}
-        AND i.user_id != ${userId}
-    UNION ALL
-    -- Formal reviews (pull_request_review) - only submitted to match all_interactions
-    SELECT
-        pr.pull_request_id,
-        prr.submitted_at AS action_time,
-        i.issue_id,
-        i.user_id AS author_user_id
-    FROM
-        public.pull_request_review prr
-        JOIN public.pull_request pr ON prr.pull_request_id = pr.pull_request_id
-        JOIN public.issue i ON pr.issue_id = i.issue_id
-    WHERE
-        prr.user_id = ${userId}
-        AND i.repository_id = ${repositoryId}
-        AND i.user_id != ${userId}
-        AND prr.submitted_at IS NOT NULL -- Only submitted reviews
+        pull_request_id,
+        MAX(submitted_at) AS max_t,
+        MIN(submitted_at) AS min_t
+    FROM public.pull_request_review
+    WHERE user_id = ${userId}
+      AND submitted_at IS NOT NULL
+    GROUP BY pull_request_id
 ),
--- Aggregate to get unique PRs with latest action time, ordered by recency
-reviewed_prs AS (
+pr_direct_agg AS (
+    SELECT
+        pull_request_id,
+        MAX(max_t) AS max_t,
+        MIN(min_t) AS min_t
+    FROM pr_direct_actions
+    GROUP BY pull_request_id
+),
+issue_comment_agg AS (
+    SELECT
+        issue_id,
+        MAX(created_at) AS max_t,
+        MIN(created_at) AS min_t
+    FROM public.issue_comment
+    WHERE user_id = ${userId}
+    GROUP BY issue_id
+),
+user_pr_bounds AS (
+    SELECT
+        pr.pull_request_id,
+        i.issue_id,
+        i.user_id AS author_user_id,
+        a.max_t,
+        a.min_t
+    FROM pr_direct_agg a
+    JOIN public.pull_request pr ON pr.pull_request_id = a.pull_request_id
+    JOIN public.issue i ON i.issue_id = pr.issue_id
+    WHERE i.repository_id = ${repositoryId}
+      AND i.user_id != ${userId}
+    UNION ALL
+    SELECT
+        pr.pull_request_id,
+        i.issue_id,
+        i.user_id AS author_user_id,
+        a.max_t,
+        a.min_t
+    FROM issue_comment_agg a
+    JOIN public.issue i ON i.issue_id = a.issue_id
+    JOIN public.pull_request pr ON pr.issue_id = i.issue_id
+    WHERE i.repository_id = ${repositoryId}
+      AND i.user_id != ${userId}
+),
+-- Aggregate to get unique PRs with latest/first action time, ordered by recency
+reviewed_prs AS MATERIALIZED (
     SELECT
         pull_request_id,
         issue_id,
         author_user_id,
-        MAX(action_time) AS latest_action_by_user
-    FROM
-        user_actions
-    GROUP BY
-        pull_request_id,
-        issue_id,
-        author_user_id
-    ORDER BY
-        latest_action_by_user DESC
+        MAX(max_t) AS latest_action_by_user,
+        MIN(min_t) AS first_interaction_time
+    FROM user_pr_bounds
+    GROUP BY pull_request_id, issue_id, author_user_id
+    ORDER BY latest_action_by_user DESC
     LIMIT ${limit}
     OFFSET ${offset}
 ),
--- 2. Gather all interactions for these PRs (now small, only limited PRs) - for comment counts (excludes reviews without body)
-all_interactions AS (
-    -- Top-level PR comments (from issue_comment)
-    SELECT
-        rpr.pull_request_id,
-        ic.user_id,
-        u.gh_login,
-        u.gh_type,
-        rpr.author_user_id,
-        ic.created_at AS interaction_time
-    FROM
-        reviewed_prs rpr
-        JOIN public.issue_comment ic ON ic.issue_id = rpr.issue_id
-        JOIN public."user" u ON ic.user_id = u.user_id
-UNION ALL
--- Inline code comments (from pull_request_comment)
-SELECT
-    rpr.pull_request_id,
-    prc.user_id,
-    u.gh_login,
-    u.gh_type,
-    rpr.author_user_id,
-    prc.created_at
-FROM
-    reviewed_prs rpr
-    JOIN public.pull_request_comment prc ON prc.pull_request_id = rpr.pull_request_id
-    JOIN public."user" u ON prc.user_id = u.user_id
-UNION ALL
--- Formal review submission comments (from pull_request_review)
-SELECT
-    rpr.pull_request_id,
-    prr.user_id,
-    u.gh_login,
-    u.gh_type,
-    rpr.author_user_id,
-    prr.submitted_at
-FROM
-    reviewed_prs rpr
-    JOIN public.pull_request_review prr ON prr.pull_request_id = rpr.pull_request_id
-    JOIN public."user" u ON prr.user_id = u.user_id
-    WHERE
-        prr.body IS NOT NULL
-        AND prr.body <> ''
-        AND prr.submitted_at IS NOT NULL
-),
--- NEW: All review actions (includes formal reviews even without body) - for accurate first review times
+-- 2. Gather all review actions once for the limited PRs
 all_review_actions AS (
-    -- Top-level comments
     SELECT
         rpr.pull_request_id,
         ic.created_at AS action_time,
         ic.user_id,
         u.gh_login,
         u.gh_type,
-        rpr.author_user_id
-    FROM
-        reviewed_prs rpr
-        JOIN public.issue_comment ic ON ic.issue_id = rpr.issue_id
-        JOIN public."user" u ON ic.user_id = u.user_id
-UNION ALL
--- Inline comments
-SELECT
-    rpr.pull_request_id,
-    prc.created_at,
-    prc.user_id,
-    u.gh_login,
-    u.gh_type,
-    rpr.author_user_id
-FROM
-    reviewed_prs rpr
+        rpr.author_user_id,
+        TRUE AS counts_as_comment
+    FROM reviewed_prs rpr
+    JOIN public.issue_comment ic ON ic.issue_id = rpr.issue_id
+    JOIN public."user" u ON ic.user_id = u.user_id
+    UNION ALL
+    SELECT
+        rpr.pull_request_id,
+        prc.created_at AS action_time,
+        prc.user_id,
+        u.gh_login,
+        u.gh_type,
+        rpr.author_user_id,
+        TRUE AS counts_as_comment
+    FROM reviewed_prs rpr
     JOIN public.pull_request_comment prc ON prc.pull_request_id = rpr.pull_request_id
     JOIN public."user" u ON prc.user_id = u.user_id
-UNION ALL
--- Formal reviews (all submitted, even without body)
-SELECT
-    rpr.pull_request_id,
-    prr.submitted_at,
-    prr.user_id,
-    u.gh_login,
-    u.gh_type,
-    rpr.author_user_id
-FROM
-    reviewed_prs rpr
+    UNION ALL
+    SELECT
+        rpr.pull_request_id,
+        prr.submitted_at AS action_time,
+        prr.user_id,
+        u.gh_login,
+        u.gh_type,
+        rpr.author_user_id,
+        (prr.body IS NOT NULL AND prr.body <> '') AS counts_as_comment
+    FROM reviewed_prs rpr
     JOIN public.pull_request_review prr ON prr.pull_request_id = rpr.pull_request_id
     JOIN public."user" u ON prr.user_id = u.user_id
-    WHERE
-        prr.submitted_at IS NOT NULL
+    WHERE prr.submitted_at IS NOT NULL
 ),
--- 3. Calculate the new requested comment count breakdown
-comment_counts AS (
+-- 3. Compute comment counts and first overall review time in one pass
+action_summary AS (
     SELECT
         pull_request_id,
-        COUNT(*) FILTER (WHERE user_id = author_user_id) AS author_comments,
-        COUNT(*) FILTER (WHERE user_id = ${userId}) AS user_of_interest_comments,
-            COUNT(*) FILTER (WHERE user_id != author_user_id
-                AND user_id != ${userId}
-                AND NOT COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%')) AS other_user_comments,
-            COUNT(*) FILTER (WHERE COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%')) AS bot_comments FROM all_interactions
-        GROUP BY
-            pull_request_id),
-        -- 4. Calculate stats specific to the user-of-interest's contribution (now based on user_actions to include reviews without body)
-        user_review_stats AS (
-            SELECT
-                pull_request_id,
-                MIN(action_time) AS first_interaction_time,
-                -- Get the user's latest formal review state (e.g., 'APPROVED')
-                (
-                    SELECT
-                        state
-                    FROM public.pull_request_review
-                    WHERE
-                        pull_request_id = ua.pull_request_id
-                        AND user_id = ${userId}
-                        AND submitted_at IS NOT NULL ORDER BY submitted_at DESC LIMIT 1) AS latest_review_state
-            FROM
-                user_actions ua
-            GROUP BY
-                pull_request_id),
-            -- 5. Determine the absolute first review time for each PR to see if our user was first (now includes reviews without body)
-            first_review_info AS (
-                SELECT
-                    pull_request_id,
-                    MIN(action_time) AS first_overall_review_time
-                FROM
-                    all_review_actions
-                WHERE
-                    user_id != author_user_id
-                    AND NOT COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%')
-                GROUP BY
-                    pull_request_id)
-                -- Final SELECT to assemble the report
-                SELECT
-                    i.gh_issue_id,
-                    i.title,
-                    author.gh_login AS author_login,
-                    i.created_at,
-                    -- PR Size & Status
-                    CASE WHEN pr.merged_at IS NOT NULL THEN
-                        'Merged'
-                    WHEN i.state = 'closed' THEN
-                        'Closed'
-                    ELSE
-                        'Open'
-                    END AS status,
-                    pr.additions,
-                    pr.deletions,
-                    pr.changed_files,
-                    COALESCE(prrr.rounds, 0) AS rounds_of_review,
-                    -- User's Specific Contribution
-                    CASE WHEN urs.latest_review_state = 'APPROVED' THEN
-                        'approved'
-                    WHEN urs.latest_review_state = 'CHANGES_REQUESTED' THEN
-                        'requested_changes'
-                    WHEN urs.latest_review_state = 'DISMISSED' THEN
-                        'dismissed'
-                    ELSE
-                        'commented'
-                    END AS review_status,
-                    (urs.first_interaction_time = fri.first_overall_review_time) AS was_first_reviewer,
-                    EXTRACT(EPOCH FROM (urs.first_interaction_time - i.created_at)) / 3600 AS time_to_first_review,
-                    -- Comment Breakdown
-                    COALESCE(cc.author_comments, 0) AS author_comments,
-                    COALESCE(cc.user_of_interest_comments, 0) AS reviewer_comments,
-                    COALESCE(cc.other_user_comments, 0) AS other_user_comments,
-                    COALESCE(cc.bot_comments, 0) AS bot_comments
-                FROM
-                    reviewed_prs rpr
-                    JOIN public.issue i ON rpr.issue_id = i.issue_id
-                    JOIN public.pull_request pr ON rpr.pull_request_id = pr.pull_request_id
-                    JOIN public."user" author ON rpr.author_user_id = author.user_id
-                    LEFT JOIN public.pull_request_round_of_review prrr ON rpr.pull_request_id = prrr.pull_request_id
-                    LEFT JOIN comment_counts cc ON rpr.pull_request_id = cc.pull_request_id
-                    LEFT JOIN user_review_stats urs ON rpr.pull_request_id = urs.pull_request_id
-                    LEFT JOIN first_review_info fri ON rpr.pull_request_id = fri.pull_request_id
-                ORDER BY
-                    rpr.latest_action_by_user DESC
+        COUNT(*) FILTER (WHERE counts_as_comment AND user_id = author_user_id) AS author_comments,
+        COUNT(*) FILTER (WHERE counts_as_comment AND user_id = ${userId}) AS user_of_interest_comments,
+        COUNT(*) FILTER (
+            WHERE counts_as_comment
+              AND user_id != author_user_id
+              AND user_id != ${userId}
+              AND NOT COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%')
+        ) AS other_user_comments,
+        COUNT(*) FILTER (
+            WHERE counts_as_comment
+              AND COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%')
+        ) AS bot_comments,
+        MIN(action_time) FILTER (
+            WHERE user_id != author_user_id
+              AND NOT COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%')
+        ) AS first_overall_review_time
+    FROM all_review_actions
+    GROUP BY pull_request_id
+),
+-- 4. Get the user's latest formal review state only for the limited PRs
+latest_user_review AS (
+    SELECT DISTINCT ON (rpr.pull_request_id)
+        rpr.pull_request_id,
+        prr.state AS latest_review_state
+    FROM reviewed_prs rpr
+    JOIN public.pull_request_review prr ON prr.pull_request_id = rpr.pull_request_id
+    WHERE prr.user_id = ${userId}
+      AND prr.submitted_at IS NOT NULL
+    ORDER BY rpr.pull_request_id, prr.submitted_at DESC
+)
+SELECT
+    i.gh_issue_id,
+    i.title,
+    author.gh_login AS author_login,
+    i.created_at,
+    -- PR Size & Status
+    CASE WHEN pr.merged_at IS NOT NULL THEN
+        'Merged'
+    WHEN i.state = 'closed' THEN
+        'Closed'
+    ELSE
+        'Open'
+    END AS status,
+    pr.additions,
+    pr.deletions,
+    pr.changed_files,
+    COALESCE(prrr.rounds, 0) AS rounds_of_review,
+    -- User's Specific Contribution
+    CASE WHEN lur.latest_review_state = 'APPROVED' THEN
+        'approved'
+    WHEN lur.latest_review_state = 'CHANGES_REQUESTED' THEN
+        'requested_changes'
+    WHEN lur.latest_review_state = 'DISMISSED' THEN
+        'dismissed'
+    ELSE
+        'commented'
+    END AS review_status,
+    (rpr.first_interaction_time = asum.first_overall_review_time) AS was_first_reviewer,
+    EXTRACT(EPOCH FROM (rpr.first_interaction_time - i.created_at)) / 3600 AS time_to_first_review,
+    -- Comment Breakdown
+    COALESCE(asum.author_comments, 0) AS author_comments,
+    COALESCE(asum.user_of_interest_comments, 0) AS reviewer_comments,
+    COALESCE(asum.other_user_comments, 0) AS other_user_comments,
+    COALESCE(asum.bot_comments, 0) AS bot_comments
+FROM
+    reviewed_prs rpr
+    JOIN public.issue i ON rpr.issue_id = i.issue_id
+    JOIN public.pull_request pr ON rpr.pull_request_id = pr.pull_request_id
+    JOIN public."user" author ON rpr.author_user_id = author.user_id
+    LEFT JOIN public.pull_request_round_of_review prrr ON rpr.pull_request_id = prrr.pull_request_id
+    LEFT JOIN action_summary asum ON rpr.pull_request_id = asum.pull_request_id
+    LEFT JOIN latest_user_review lur ON rpr.pull_request_id = lur.pull_request_id
+ORDER BY
+    rpr.latest_action_by_user DESC
 `;
 
 export const getRenamedFilesForBackfill = `
