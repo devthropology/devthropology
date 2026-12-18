@@ -12,7 +12,7 @@ export function RouteLoadingOverlay() {
   const navigation = useNavigation();
   const isRouteChange =
     navigation.state === "loading" && navigation.location?.pathname !== location.pathname;
-  const show = useSpinDelay(isRouteChange, { delay: 150, minDuration: 250 });
+  const show = useSpinDelay(isRouteChange);
 
   if (!show) return null;
 
