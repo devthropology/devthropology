@@ -579,14 +579,15 @@ export const getAuthorStats = `
 WITH all_prs AS (
     SELECT
         i.issue_id,
-        i.title,
         pr.pull_request_id,
-        i.gh_issue_id,
         i.created_at AS issue_created_at,
         i.user_id AS issue_author_id,
         i.repository_id,
         EXTRACT(EPOCH FROM (pr.merged_at - i.created_at)) / 3600 AS time_to_merge_hours,
-        pr.merged_at
+        pr.merged_at,
+        pr.additions,
+        pr.deletions,
+        pr.changed_files
     FROM
         issue i
         LEFT JOIN pull_request pr ON pr.issue_id = i.issue_id
@@ -595,22 +596,13 @@ WITH all_prs AS (
         AND i.created_at >= $2
         AND i.created_at < $3
 ),
-merged_prs AS (
+merged_prs AS MATERIALIZED (
     SELECT
         *
     FROM
         all_prs
     WHERE
         merged_at IS NOT NULL
-),
-active_days AS (
-    SELECT
-        mp.issue_author_id,
-        COUNT(DISTINCT mp.issue_created_at::date) AS active_days
-    FROM
-        merged_prs mp
-    GROUP BY
-        mp.issue_author_id
 ),
 open_prs_count AS (
     SELECT
@@ -621,31 +613,24 @@ open_prs_count AS (
     GROUP BY
         issue_author_id
 ),
-merged_prs_count AS (
+merged_pr_stats AS (
     SELECT
         issue_author_id,
-        COUNT(*) AS merged_prs_count
+        COUNT(DISTINCT issue_created_at::date) AS active_days,
+        COUNT(*) AS merged_prs_count,
+        COUNT(*)::float / COUNT(DISTINCT issue_created_at::date) AS avg_pr_per_active_day,
+        AVG(time_to_merge_hours) AS avg_time_to_merge,
+        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY time_to_merge_hours) AS median_time_to_merge,
+        SUM(additions) AS total_additions,
+        SUM(deletions) AS total_deletions,
+        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY changed_files) AS median_files_changed,
+        AVG(changed_files) AS avg_files_changed,
+        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY additions + deletions) AS median_lines_changed,
+        AVG(additions + deletions) AS avg_lines_changed
     FROM
         merged_prs
     GROUP BY
         issue_author_id
-),
-time_to_merge_avg AS (
-    SELECT
-        issue_author_id,
-        AVG(time_to_merge_hours) AS avg_time_to_merge
-    FROM
-        merged_prs
-    GROUP BY
-        issue_author_id
-),
-time_merge_prs_median AS (
-    SELECT
-        issue_author_id,
-        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY time_to_merge_hours) AS median_time_to_merge
-    FROM
-        merged_prs GROUP BY
-            issue_author_id
 ),
 avg_rounds_of_review AS (
     SELECT
@@ -653,22 +638,13 @@ avg_rounds_of_review AS (
         AVG(prrr.rounds) AS avg_rounds_of_review
     FROM
         merged_prs mp
-        JOIN pull_request_round_of_review prrr ON mp.pull_request_id = prrr.pull_request_id GROUP BY
-            mp.issue_author_id
-),
-avg_pr_per_active_day AS (
-    SELECT
-        issue_author_id,
-        COUNT(*)::float / COUNT(DISTINCT issue_created_at::date) AS avg_pr_per_active_day
-    FROM
-        merged_prs GROUP BY
-            issue_author_id
+        JOIN pull_request_round_of_review prrr ON mp.pull_request_id = prrr.pull_request_id
+    GROUP BY
+        mp.issue_author_id
 ),
 reviews_and_comments AS (
     SELECT
         mp.issue_id,
-        mp.gh_issue_id,
-        prr.pull_request_id,
         prr.user_id AS commenter_id,
         prr.submitted_at AS action_time
     FROM
@@ -681,27 +657,21 @@ reviews_and_comments AS (
     UNION ALL
     SELECT
         mp.issue_id,
-        mp.gh_issue_id,
-        prc.pull_request_id,
-        prc.user_id,
-        prc.created_at
+        prc.user_id AS commenter_id,
+        prc.created_at AS action_time
     FROM
         pull_request_comment prc
         JOIN merged_prs mp ON prc.pull_request_id = mp.pull_request_id
-UNION ALL
-SELECT
-    mp.issue_id,
-    mp.gh_issue_id,
-    pr.pull_request_id,
-    ic.user_id,
-    ic.created_at
-FROM
-    issue_comment ic
-    JOIN issue i ON i.issue_id = ic.issue_id
-    JOIN pull_request pr ON pr.issue_id = i.issue_id
-    JOIN merged_prs mp ON pr.issue_id = mp.issue_id
+    UNION ALL
+    SELECT
+        mp.issue_id,
+        ic.user_id AS commenter_id,
+        ic.created_at AS action_time
+    FROM
+        issue_comment ic
+        JOIN merged_prs mp ON ic.issue_id = mp.issue_id
 ),
-comments_by_pr AS (
+pr_review_metrics AS (
     SELECT
         mp.issue_author_id,
         mp.issue_id,
@@ -710,66 +680,7 @@ comments_by_pr AS (
                 NULL -- Ignore bot comments
             ELSE
                 rac.issue_id
-            END) AS num_comments -- Only count human (non-bot, non-author) comments
-FROM
-    merged_prs mp
-        LEFT JOIN reviews_and_comments rac ON mp.issue_id = rac.issue_id
-            AND (rac.commenter_id IS NULL
-                OR rac.commenter_id != mp.issue_author_id) -- Existing: Exclude author self-comments
-        LEFT JOIN "user" cu ON rac.commenter_id = cu.user_id -- New: Join to check if commenter is a bot
-        GROUP BY
-            mp.issue_id,
-            mp.issue_author_id
-),
-avg_comments_per_pr AS (
-    SELECT
-        issue_author_id,
-        AVG(num_comments) AS avg_comments_per_pr
-FROM
-    comments_by_pr GROUP BY
-        issue_author_id
-),
-median_comments_per_pr AS (
-    SELECT
-        issue_author_id,
-        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY num_comments) AS median_comments_per_pr
-FROM
-    comments_by_pr GROUP BY
-        issue_author_id
-),
-total_comments_merged_prs AS (
-    SELECT
-        issue_author_id,
-        SUM(num_comments) AS total_comments_merged
-FROM
-    comments_by_pr GROUP BY
-        issue_author_id
-),
-total_code_changes AS (
-    SELECT
-        mp.issue_author_id,
-        SUM(pr.additions) AS total_additions,
-    SUM(pr.deletions) AS total_deletions
-FROM
-    merged_prs mp
-    JOIN pull_request pr ON mp.issue_id = pr.issue_id GROUP BY
-        mp.issue_author_id
-),
-unique_files_touched AS (
-    SELECT
-        mp.issue_author_id,
-        COUNT(DISTINCT (mp.repository_id, prf.filename)) AS num_unique_files_touched
-FROM
-    merged_prs mp
-    JOIN pull_request_file prf ON mp.pull_request_id = prf.pull_request_id GROUP BY
-        mp.issue_author_id
-),
-time_to_first_review AS (
-    SELECT
-        mp.issue_id,
-        mp.gh_issue_id,
-        mp.issue_created_at,
-        mp.issue_author_id,
+            END) AS num_comments, -- Only count human (non-bot, non-author) comments
         EXTRACT(EPOCH FROM (MIN(
                     CASE WHEN COALESCE(cu.gh_type = 'Bot', cu.gh_login LIKE '%[bot]') THEN
                         NULL
@@ -778,159 +689,104 @@ time_to_first_review AS (
                     END) - mp.issue_created_at)) / 3600 AS time_to_first_review_hours
     FROM
         merged_prs mp
-        LEFT JOIN reviews_and_comments rac ON mp.pull_request_id = rac.pull_request_id
+        LEFT JOIN reviews_and_comments rac ON mp.issue_id = rac.issue_id
             AND (rac.commenter_id IS NULL
-                OR rac.commenter_id != mp.issue_author_id)
-        LEFT JOIN "user" cu ON rac.commenter_id = cu.user_id -- New join to check commenter details for bot exclusion
-        GROUP BY
-            mp.issue_id,
-            mp.gh_issue_id,
-            mp.issue_created_at,
-            mp.issue_author_id
+                OR rac.commenter_id != mp.issue_author_id) -- Exclude author self-comments
+        LEFT JOIN "user" cu ON rac.commenter_id = cu.user_id
+    GROUP BY
+        mp.issue_id,
+        mp.issue_author_id,
+        mp.issue_created_at
 ),
-time_to_first_review_avg AS (
+review_stats AS (
     SELECT
         issue_author_id,
-        AVG(time_to_first_review_hours) AS time_to_first_review_avg
-    FROM
-        time_to_first_review GROUP BY
-            issue_author_id
-),
-time_to_first_review_median AS (
-    SELECT
-        issue_author_id,
+        SUM(num_comments) AS total_comments_merged,
+        AVG(num_comments) AS avg_comments_per_pr,
+        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY num_comments) AS median_comments_per_pr,
+        AVG(time_to_first_review_hours) AS time_to_first_review_avg,
         PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY time_to_first_review_hours) AS time_to_first_review_median
     FROM
-        time_to_first_review GROUP BY
-            issue_author_id
+        pr_review_metrics
+    GROUP BY
+        issue_author_id
+),
+pr_files AS MATERIALIZED (
+    SELECT
+        mp.issue_author_id,
+        mp.repository_id,
+        prf.filename
+    FROM
+        merged_prs mp
+        JOIN pull_request_file prf ON mp.pull_request_id = prf.pull_request_id
+),
+unique_files_touched AS (
+    SELECT
+        issue_author_id,
+        COUNT(DISTINCT (repository_id, filename)) AS num_unique_files_touched
+    FROM
+        pr_files
+    GROUP BY
+        issue_author_id
 ),
 top_touched_package AS (
     SELECT
         issue_author_id,
-        package,
+        package AS top_touched_package,
         ROW_NUMBER() OVER (PARTITION BY issue_author_id ORDER BY COUNT(*) DESC, package ASC) AS rn
     FROM (
         SELECT
-            mp.issue_author_id,
+            pf.issue_author_id,
             CASE WHEN cardinality($1::bigint[]) > 1
                 THEN r.org || '/' || r.name || ':'
                 ELSE ''
-            END || CASE WHEN STRPOS(prf.filename, '/') > 0 THEN
-                SUBSTRING(prf.filename FROM 1 FOR STRPOS(prf.filename, '/') - 1)
+            END || CASE WHEN STRPOS(pf.filename, '/') > 0 THEN
+                SUBSTRING(pf.filename FROM 1 FOR STRPOS(pf.filename, '/') - 1)
             ELSE
                 ''
             END AS package
         FROM
-            merged_prs mp
-            JOIN pull_request_file prf ON mp.pull_request_id = prf.pull_request_id
-            JOIN repository r ON r.repository_id = mp.repository_id) AS packages GROUP BY
-            issue_author_id,
-            package
-),
-final_top_touched_package AS (
-    SELECT
+            pr_files pf
+            JOIN repository r ON r.repository_id = pf.repository_id) AS packages
+    GROUP BY
         issue_author_id,
-        package AS top_touched_package
-    FROM
-        top_touched_package
-    WHERE
-        rn = 1
-),
-files_changed AS (
-    SELECT
-        mp.issue_author_id,
-        pr.changed_files
-    FROM
-        merged_prs mp
-        JOIN pull_request pr ON mp.issue_id = pr.issue_id
-),
-median_files_changed AS (
-    SELECT
-        issue_author_id,
-        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY changed_files) AS median_files_changed
-    FROM
-        files_changed GROUP BY
-            issue_author_id
-),
-avg_files_changed AS (
-    SELECT
-        issue_author_id,
-        AVG(changed_files) AS avg_files_changed
-    FROM
-        files_changed GROUP BY
-            issue_author_id
-),
-lines_changed AS (
-    SELECT
-        mp.issue_author_id,
-        (pr.additions + pr.deletions) AS lines
-    FROM
-        merged_prs mp
-        JOIN pull_request pr ON mp.issue_id = pr.issue_id
-),
-median_lines_changed AS (
-    SELECT
-        issue_author_id,
-        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY lines) AS median_lines_changed
-    FROM
-        lines_changed GROUP BY
-            issue_author_id
-),
-avg_lines_changed AS (
-    SELECT
-        issue_author_id,
-        AVG(lines) AS avg_lines_changed
-    FROM
-        lines_changed GROUP BY
-            issue_author_id
+        package
 )
-    SELECT
-        u.gh_login AS author,
-        ad.active_days,
-        npo.open_prs_count,
-        tmp.merged_prs_count,
-        ROUND(apad.avg_pr_per_active_day::numeric, 2) AS avg_pr_per_active_day,
-    ROUND(ttm.avg_time_to_merge::numeric, 2) AS avg_time_to_merge,
-    ROUND(m.median_time_to_merge::numeric, 2) AS median_time_to_merge,
-    ROUND(atfa.time_to_first_review_avg::numeric, 2) AS avg_time_to_first_review,
-    ROUND(mtfa.time_to_first_review_median::numeric, 2) AS median_time_to_first_review,
+SELECT
+    u.gh_login AS author,
+    mps.active_days,
+    npo.open_prs_count,
+    mps.merged_prs_count,
+    ROUND(mps.avg_pr_per_active_day::numeric, 2) AS avg_pr_per_active_day,
+    ROUND(mps.avg_time_to_merge::numeric, 2) AS avg_time_to_merge,
+    ROUND(mps.median_time_to_merge::numeric, 2) AS median_time_to_merge,
+    ROUND(rs.time_to_first_review_avg::numeric, 2) AS avg_time_to_first_review,
+    ROUND(rs.time_to_first_review_median::numeric, 2) AS median_time_to_first_review,
     ROUND(arr.avg_rounds_of_review::numeric, 2) AS avg_rounds_of_review,
-    COALESCE(tcmp.total_comments_merged, 0) AS total_comments_merged,
-    ROUND(cs.avg_comments_per_pr::numeric, 2) AS avg_comments_per_pr,
-    mc.median_comments_per_pr,
-    ROUND(mfc.median_files_changed::numeric, 2) AS median_files_changed,
-    ROUND(afc.avg_files_changed::numeric, 2) AS avg_files_changed,
-    ROUND(mlc.median_lines_changed::numeric, 2) AS median_lines_changed,
-    ROUND(alc.avg_lines_changed::numeric, 2) AS avg_lines_changed,
-    tcc.total_additions,
-    tcc.total_deletions,
+    COALESCE(rs.total_comments_merged, 0) AS total_comments_merged,
+    ROUND(rs.avg_comments_per_pr::numeric, 2) AS avg_comments_per_pr,
+    rs.median_comments_per_pr,
+    ROUND(mps.median_files_changed::numeric, 2) AS median_files_changed,
+    ROUND(mps.avg_files_changed::numeric, 2) AS avg_files_changed,
+    ROUND(mps.median_lines_changed::numeric, 2) AS median_lines_changed,
+    ROUND(mps.avg_lines_changed::numeric, 2) AS avg_lines_changed,
+    mps.total_additions,
+    mps.total_deletions,
     uft.num_unique_files_touched AS unique_files_touched_count,
     ftp.top_touched_package
 FROM
-    active_days ad
-    JOIN "user" u ON u.user_id = ad.issue_author_id
+    merged_pr_stats mps
+    JOIN "user" u ON u.user_id = mps.issue_author_id
     LEFT JOIN open_prs_count npo ON u.user_id = npo.issue_author_id
-    LEFT JOIN merged_prs_count tmp ON u.user_id = tmp.issue_author_id
-    LEFT JOIN time_to_merge_avg ttm ON u.user_id = ttm.issue_author_id
-    LEFT JOIN time_merge_prs_median m ON u.user_id = m.issue_author_id
     LEFT JOIN avg_rounds_of_review arr ON u.user_id = arr.issue_author_id
-    LEFT JOIN avg_pr_per_active_day apad ON u.user_id = apad.issue_author_id
-    LEFT JOIN total_comments_merged_prs tcmp ON u.user_id = tcmp.issue_author_id
-    LEFT JOIN avg_comments_per_pr cs ON u.user_id = cs.issue_author_id
-    LEFT JOIN median_comments_per_pr mc ON u.user_id = mc.issue_author_id
-    LEFT JOIN total_code_changes tcc ON u.user_id = tcc.issue_author_id
+    LEFT JOIN review_stats rs ON u.user_id = rs.issue_author_id
     LEFT JOIN unique_files_touched uft ON u.user_id = uft.issue_author_id
-    LEFT JOIN time_to_first_review_avg atfa ON u.user_id = atfa.issue_author_id
-    LEFT JOIN time_to_first_review_median mtfa ON u.user_id = mtfa.issue_author_id
-    LEFT JOIN final_top_touched_package ftp ON u.user_id = ftp.issue_author_id
-    LEFT JOIN median_files_changed mfc ON u.user_id = mfc.issue_author_id
-    LEFT JOIN median_lines_changed mlc ON u.user_id = mlc.issue_author_id
-    LEFT JOIN avg_files_changed afc ON u.user_id = afc.issue_author_id
-    LEFT JOIN avg_lines_changed alc ON u.user_id = alc.issue_author_id
+    LEFT JOIN top_touched_package ftp ON u.user_id = ftp.issue_author_id
+        AND ftp.rn = 1
 WHERE
     ($4::text[] IS NULL OR u.gh_login = ANY($4::text[]))
 ORDER BY
-    merged_prs_count DESC,
+    mps.merged_prs_count DESC,
     u.gh_login ASC
 `;
 
