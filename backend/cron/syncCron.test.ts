@@ -28,7 +28,7 @@ function buildRepository(
 }
 
 test.each([false, true])(
-  "cron resumes only primary rate limits (secondary=%s)",
+  "cron uses the sibling throttle to retry the first failed issue only on primary exhaustion (secondary=%s)",
   async (secondary) => {
     const repository = { ...buildRepository(10, 1), batch_size: 3 };
     const metadata = SyncCronRepository.prototype;
@@ -52,7 +52,8 @@ test.each([false, true])(
         processedCount: 1,
         hitRateLimit: true,
         nextStartIssueNumber: 41,
-        interruption: new RateExceededError(Date.now() + 60_000, secondary),
+        interruption: new Error("Could not fetch issue #41"),
+        rateLimit: new RateExceededError(Date.now() + 60_000, secondary),
       })
       .mockResolvedValueOnce({
         requestedCount: 2,

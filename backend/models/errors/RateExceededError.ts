@@ -16,6 +16,20 @@ export class RateExceededError extends Error {
     this.retryAt = retryAt;
   }
 
+  // A short Retry-After may have elapsed while other requests were draining.
+  // It still rules out rotating keys for this run.
+  static fromSettled(
+    results: readonly PromiseSettledResult<unknown>[],
+  ): RateExceededError | undefined {
+    let primary: RateExceededError | undefined;
+    for (const result of results) {
+      if (result.status !== "rejected" || !(result.reason instanceof RateExceededError)) continue;
+      if (result.reason.secondary) return result.reason;
+      primary ??= result.reason;
+    }
+    return primary;
+  }
+
   static async fromResponse(response: Response): Promise<RateExceededError | undefined> {
     if (response.status !== 403 && response.status !== 429) return;
     const headers = response.headers;

@@ -227,6 +227,44 @@ test("waits for both fetches and writes in order before starting the odd final b
   expect(archive.uploadPending).toHaveBeenCalledTimes(1);
 });
 
+test.each([false, true])(
+  "a sibling throttle survives an earlier fetch failure (secondary=%s)",
+  async (secondary) => {
+    const { api, repo, backfiller } = setup();
+    const limit = new RateExceededError(Date.now() + 1_000, secondary);
+    vi.mocked(api.getFullIssue)
+      .mockRejectedValueOnce(new Error("GitHub unavailable"))
+      .mockRejectedValueOnce(limit);
+    // The shared request guard no longer blocks, but the rejected fetch still matters to cron.
+    const now = vi.spyOn(Date, "now").mockReturnValue(limit.retryAt + 1);
+    try {
+      const progress = await backfiller.syncPullRequests({
+        mode: "LATEST_PULL_REQUESTS",
+        count: 3,
+      });
+      expect(progress.interruption?.message).toContain("fetch issue #42");
+      expect(progress.nextStartIssueNumber).toBe(42);
+      expect(progress.rateLimit).toBe(limit);
+      expect(progress.hitRateLimit).toBe(true);
+      expect(api.getFullIssue).toHaveBeenCalledTimes(2);
+      expect(repo.insertIssue).not.toHaveBeenCalled();
+    } finally {
+      now.mockRestore();
+    }
+  },
+);
+
+test("a secondary throttle wins over primary exhaustion without changing the first failure", async () => {
+  const { api, backfiller } = setup();
+  const primary = new RateExceededError(Date.now() + 60_000);
+  const secondary = new RateExceededError(Date.now() + 1_000, true);
+  vi.mocked(api.getFullIssue).mockRejectedValueOnce(primary).mockRejectedValueOnce(secondary);
+  const progress = await backfiller.syncPullRequests({ mode: "LATEST_PULL_REQUESTS", count: 2 });
+  expect(progress.interruption).toBe(primary);
+  expect(progress.rateLimit).toBe(secondary);
+  expect(progress.nextStartIssueNumber).toBe(42);
+});
+
 test.each([42, 41])(
   "stops at throttled #%i without skipping a gap or probing quota again",
   async (blocked) => {

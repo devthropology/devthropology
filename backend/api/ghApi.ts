@@ -40,6 +40,9 @@ export interface FetchedIssue {
   responses: EndpointResponse[];
 }
 
+// A local block can come from another issue. Prefer this issue's own HTTP errors.
+class BlockedRequestError extends RateExceededError {}
+
 export class GhApi {
   baseUrl = "https://api.github.com";
   owner: string;
@@ -94,9 +97,12 @@ export class GhApi {
     const [ghCommits, files, reviews, issueComments, prComments] = await Promise.all(
       components,
     ).catch(async (error) => {
-      // Don't let sibling pagination outlive this issue or overlap the next batch.
-      await Promise.allSettled(components);
-      throw this.getActiveRateLimit() ?? error;
+      const results = await Promise.allSettled(components);
+      const failures = results.filter(
+        (result): result is PromiseRejectedResult =>
+          result.status === "rejected" && !(result.reason instanceof BlockedRequestError),
+      );
+      throw RateExceededError.fromSettled(failures) ?? failures[0]?.reason ?? error;
     });
 
     let foundCommitWithNoAuthor = false;
@@ -320,7 +326,10 @@ export class GhApi {
     const response = await fetch(url, { ...options, headers });
     if (response.status === 403 || response.status === 429) {
       const limit = await RateExceededError.fromResponse(response);
-      if (limit) throw this.recordRateLimit(limit);
+      if (limit) {
+        this.recordRateLimit(limit);
+        throw limit;
+      }
     } else if (response.ok && response.headers.get("x-ratelimit-remaining") === "0") {
       // Keep the last successful response, but don't start another request on this key.
       const reset = Number(response.headers.get("x-ratelimit-reset")) * 1000;
@@ -329,16 +338,13 @@ export class GhApi {
     return response;
   }
 
-  private recordRateLimit(limit: RateExceededError): RateExceededError {
-    // Multiple in-flight responses can arrive with different retry hints.
+  private recordRateLimit(limit: RateExceededError): void {
+    // Merge deadlines for blocking future requests, not for reporting individual failures.
     const previous = this.getActiveRateLimit();
-    this.throttle = previous
-      ? new RateExceededError(
-          Math.max(previous.retryAt, limit.retryAt),
-          previous.secondary || limit.secondary,
-        )
-      : limit;
-    return this.throttle;
+    this.throttle = new BlockedRequestError(
+      Math.max(previous?.retryAt ?? 0, limit.retryAt),
+      previous?.secondary || limit.secondary,
+    );
   }
 
   /** Legacy static headers only. Use API methods for provider-backed requests. */

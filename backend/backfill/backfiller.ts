@@ -51,7 +51,8 @@ export type PullRequestSyncOptions = { count: number } & (
 export interface BackfillProgress {
   requestedCount: number;
   processedCount: number;
-  hitRateLimit: boolean;
+  readonly hitRateLimit: boolean;
+  rateLimit?: RateExceededError;
   nextStartIssueNumber: number | null;
   interruption?: Error;
 }
@@ -409,7 +410,9 @@ export class Backfiller {
     const progress: BackfillProgress = {
       requestedCount: options.count,
       processedCount: 0,
-      hitRateLimit: false,
+      get hitRateLimit() {
+        return this.rateLimit !== undefined;
+      },
       nextStartIssueNumber: null,
     };
 
@@ -444,13 +447,14 @@ export class Backfiller {
           progress.processedCount++;
         } catch (error) {
           if (error instanceof GithubArchiveError) throw error;
-          // A sibling's secondary throttle must also stop cron from switching keys.
-          const activeLimit = this.api.getActiveRateLimit();
-          let limit = error instanceof RateExceededError ? error : undefined;
-          if (activeLimit?.secondary) limit = activeLimit;
+          // Cron needs the whole batch's throttle, but the first gap determines
+          // the error shown to the user and the issue to retry.
+          progress.rateLimit = RateExceededError.fromSettled(results);
           const action = result.status === "rejected" ? "fetch" : "insert";
-          progress.interruption = limit ?? new Error(`Could not ${action} issue #${number}`);
-          progress.hitRateLimit = limit !== undefined;
+          progress.interruption =
+            error instanceof RateExceededError
+              ? error
+              : new Error(`Could not ${action} issue #${number}`);
           progress.nextStartIssueNumber = number;
           this.logError(`Stopping at issue #${number}:`, error);
           break;
@@ -486,7 +490,7 @@ export class Backfiller {
         this.logError("Unable to read final GitHub quota:", error);
         if (error instanceof RateExceededError && error.secondary) {
           progress.interruption = error;
-          progress.hitRateLimit = true;
+          progress.rateLimit = error;
         }
       }
     }

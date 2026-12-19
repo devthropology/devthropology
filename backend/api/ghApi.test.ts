@@ -273,6 +273,49 @@ test("concurrent PR fetches keep each raw response and page with its own issue",
   }
 });
 
+test.each([500, 403])("another issue's 429 does not replace a component's %i", async (status) => {
+  const api = new GhApi(owner, repo, "", undefined);
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = String(input);
+    if (url === issueUrl) return Response.json(closedPullRequestIssue());
+    if (url === pullUrl) return Response.json(closedPullRequest());
+    if (url.includes("/files?")) {
+      started.resolve();
+      await release.promise;
+      // The next page will be blocked locally by #41, not rejected by GitHub.
+      return Response.json(
+        Array(100).fill({ filename: "x", status: "added", additions: 1, deletions: 0, changes: 1 }),
+      );
+    }
+    if (url.includes("/commits?")) {
+      await release.promise;
+      return Response.json({}, { status, headers: { "x-ratelimit-remaining": "0" } });
+    }
+    if (url.endsWith("/issues/41")) {
+      return Response.json({}, { status: 429, headers: { "Retry-After": "60" } });
+    }
+    return Response.json([]);
+  });
+  try {
+    const first = api.getFullIssue(issueNumber);
+    await started.promise;
+    await expect(api.getFullIssue(41)).rejects.toMatchObject({ secondary: true });
+    release.resolve();
+    if (status === 500) {
+      await expect(first).rejects.toBeInstanceOf(GithubResponseStatusError);
+    } else {
+      await expect(first).rejects.toMatchObject({ secondary: false });
+    }
+    expect(fetch).toHaveBeenCalledTimes(6);
+    expect(api.getActiveRateLimit()?.secondary).toBe(true);
+  } finally {
+    release.resolve();
+    fetch.mockRestore();
+  }
+});
+
 test("a failed component waits for sibling requests and throttling stops further pages", async () => {
   const api = new GhApi(owner, repo, "", undefined);
   const release = Promise.withResolvers<void>();

@@ -113,7 +113,7 @@ async function runRepositorySync(
 
       if (progress.interruption) {
         nextStartIssueNumber = progress.nextStartIssueNumber;
-        throw progress.interruption;
+        throw progress.rateLimit ?? progress.interruption;
       }
 
       outcomeCode = "COMPLETE";
