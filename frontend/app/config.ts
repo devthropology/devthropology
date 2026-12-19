@@ -1,22 +1,8 @@
 import { MAX_DEBUG_SLEEP_MS, parseDurationMs } from "../../shared/util/debugSleep";
 import { captureException } from "./utils/sentry";
 
-// Check if we're in development by checking the NODE_ENV
-const isDevelopment = process.env.NODE_ENV === "development";
-
-const devBackendApiUrl = import.meta.env.VITE_BACKEND_API_URL;
-const devBackendPort = import.meta.env.VITE_BACKEND_PORT;
-const devBackendUrlFromPort = devBackendPort ? `http://localhost:${devBackendPort}` : undefined;
-
-// Self-hosted SSR reads runtime settings; browser calls use the same-origin proxy.
-export const API_URL = import.meta.env.SELF_HOSTED
-  ? import.meta.env.SSR
-    ? process.env.VITE_BACKEND_API_URL ||
-      `http://localhost:${process.env.VITE_BACKEND_PORT || "8000"}`
-    : window.location.origin
-  : isDevelopment
-    ? devBackendApiUrl || devBackendUrlFromPort || "http://localhost:8000"
-    : import.meta.env.VITE_BACKEND_API_URL;
+// Vite resolves the same public API base for browser requests and SSR.
+export const API_URL: string = import.meta.env.VITE_BACKEND_API_URL;
 
 const DEFAULT_TIMEOUT_MS = 7000;
 // Keep safe GETs alive long enough for Railway's sleeping Postgres service to wake.

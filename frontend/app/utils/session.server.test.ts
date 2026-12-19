@@ -14,6 +14,14 @@ describe("getSessionSecrets", () => {
   describe("in production", () => {
     afterEach(() => vi.unstubAllEnvs());
 
+    it("sets the Secure attribute on production session cookies", async () => {
+      vi.stubEnv("PROD", true);
+      vi.stubEnv("SESSION_SECRET", "test-only-signing-key");
+      vi.resetModules();
+      const { getSession, commitSession } = await import("./session.server");
+      expect(await commitSession(await getSession())).toMatch(/; Secure(?:;|$)/);
+    });
+
     it("requires a secret", () => {
       vi.stubEnv("PROD", true);
       expect(() => getSessionSecrets({ SESSION_SECRET: " , " })).toThrow(

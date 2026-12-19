@@ -27,20 +27,6 @@ function parseEnvInt(name: string, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-function parseEnvIntWithFallbacks(names: string[], fallback: number): number {
-  for (const name of names) {
-    const raw = env[name];
-    if (!raw) continue;
-
-    const parsed = Number.parseInt(raw, 10);
-    if (Number.isFinite(parsed) && parsed > 0) {
-      return parsed;
-    }
-  }
-
-  return fallback;
-}
-
 function resolvePoolOptions(): PoolOptions {
   return {
     max: parseEnvInt("PG_POOL_MAX", DEFAULT_OPTIONS.max),
@@ -51,20 +37,12 @@ function resolvePoolOptions(): PoolOptions {
 }
 
 function resolveReportPoolOptions(): PoolOptions {
+  const defaults = resolvePoolOptions();
   return {
-    max: parseEnvIntWithFallbacks(["PG_REPORT_POOL_MAX", "PG_POOL_MAX"], DEFAULT_OPTIONS.max),
-    idle_timeout: parseEnvIntWithFallbacks(
-      ["PG_REPORT_POOL_IDLE_TIMEOUT", "PG_POOL_IDLE_TIMEOUT"],
-      DEFAULT_OPTIONS.idle_timeout,
-    ),
-    max_lifetime: parseEnvIntWithFallbacks(
-      ["PG_REPORT_POOL_MAX_LIFETIME", "PG_POOL_MAX_LIFETIME"],
-      DEFAULT_OPTIONS.max_lifetime,
-    ),
-    connect_timeout: parseEnvIntWithFallbacks(
-      ["PG_REPORT_CONNECT_TIMEOUT", "PG_CONNECT_TIMEOUT"],
-      DEFAULT_OPTIONS.connect_timeout,
-    ),
+    max: parseEnvInt("PG_REPORT_POOL_MAX", defaults.max),
+    idle_timeout: parseEnvInt("PG_REPORT_POOL_IDLE_TIMEOUT", defaults.idle_timeout),
+    max_lifetime: parseEnvInt("PG_REPORT_POOL_MAX_LIFETIME", defaults.max_lifetime),
+    connect_timeout: parseEnvInt("PG_REPORT_CONNECT_TIMEOUT", defaults.connect_timeout),
   };
 }
 

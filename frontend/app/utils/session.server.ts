@@ -13,14 +13,6 @@ type SessionFlashData = {
 
 const DEFAULT_LOGIN_REDIRECT_PATH = "/app";
 
-if (
-  import.meta.env.SELF_HOSTED &&
-  process.env.ALLOW_INSECURE_LOCAL_HTTP === "true" &&
-  !["localhost", "127.0.0.1", "::1"].includes(process.env.HOST || "")
-) {
-  throw new Error("ALLOW_INSECURE_LOCAL_HTTP requires a loopback FRONTEND_HOST");
-}
-
 const DEV_SESSION_SECRET = "dev-only-insecure-session-secret";
 
 // Comma-separated; the first secret signs, all secrets verify (for rotation).
@@ -56,9 +48,7 @@ function getSessionStorage(): SessionStorage {
       path: "/",
       sameSite: "lax",
       secrets: getSessionSecrets(),
-      secure:
-        import.meta.env.PROD &&
-        !(import.meta.env.SELF_HOSTED && process.env.ALLOW_INSECURE_LOCAL_HTTP === "true"),
+      secure: import.meta.env.PROD,
     },
   });
   return sessionStorage;

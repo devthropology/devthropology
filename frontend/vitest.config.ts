@@ -14,6 +14,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    env: { VITE_BACKEND_API_URL: "http://localhost:8000" },
     include: ["app/**/*.test.{ts,tsx}"],
   },
 });

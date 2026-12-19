@@ -1,4 +1,5 @@
 import type { CaptureContext } from "@sentry/core";
+import { SENTRY_DSN } from "../sentry.config";
 
 type SentryCaptureModule = {
   captureException: (error: unknown, context?: CaptureContext) => string;
@@ -63,7 +64,7 @@ function loadSentryModule(): Promise<SentryCaptureModule> {
 }
 
 export function captureException(error: unknown, context?: CaptureContext): void {
-  if (isIgnorableRouteError(error)) {
+  if ((!import.meta.env.SSR && !SENTRY_DSN) || isIgnorableRouteError(error)) {
     return;
   }
 
