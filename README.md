@@ -3,7 +3,7 @@
 PR-based GitHub analytics focused on people metrics, velocity, and knowledge
 risk.
 
-Pipeline: GitHub PR data &rarr; Postgres &rarr; Remix UI dashboards and reports.
+Pipeline: GitHub PR data &rarr; Postgres &rarr; React Router dashboards and reports.
 
 ## Repository layout
 
@@ -62,6 +62,27 @@ Backfill all PRs in repo:
 ```
 pnpm cli backfill -r yourorg/yourrepo -u yourusername -a
 ```
+
+## Local development
+
+Use `.env.example` as a template for the root `.env`. Set `POSTGRES_PASSWORD`
+(not `POSTGRES_PASSWORD_TEST`) to match the password in `DATABASE_URL_PG` and
+`DATABASE_URL_PG_DBMATE`. Start local Postgres with `docker compose up -d postgres`.
+Before migrating or creating users, check that both URLs point to `localhost:5433`.
+
+For a new local login, use `pnpm cli auth create-user -u <username> -p <one-off-password> -r user`
+with a disposable password, then start or restart the API to refresh its auth cache.
+
+Start the API first, then the frontend in a second terminal. Keep the port
+suffixes paired; if either is busy, increment both (e.g. 8002/3002).
+
+```sh
+BACKEND_PORT=8001 pnpm run dev
+VITE_BACKEND_PORT=8001 VITE_FRONTEND_PORT=3001 pnpm run startFe
+```
+
+Check http://localhost:8001/healthz and open http://localhost:3001/app.
+If set, `VITE_BACKEND_API_URL` takes precedence over `VITE_BACKEND_PORT`.
 
 ## Connect GitHub repositories (GitHub App)
 
@@ -193,8 +214,8 @@ Use repository-relative paths:
 devthropology related-files path/to/file.ts
 ```
 
-See `AGENTS.md` for full dev commands, port configuration, testing, and coding
-conventions.
+See [Local development](#local-development) for dev ports and [AGENTS.md](AGENTS.md)
+for coding and verification guidelines.
 
 ## Contributing
 
