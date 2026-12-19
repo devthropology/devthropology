@@ -1601,29 +1601,32 @@ file_stats AS (
         AND pr.merged_at IS NOT NULL -- Only count merged PRs
         AND pr.target_branch IN ('master', 'main')
 ),
+extension_stats AS (
+    SELECT
+        -- A leading dot alone isn't an extension: ignore .env but keep local in .env.local.
+        LOWER(SUBSTRING(prf.filename FROM '[^./][.]+([^./]+)$')) COLLATE "C" AS extension,
+        COUNT(*) FILTER (WHERE prf.status = 'added') - COUNT(*) FILTER (WHERE prf.status = 'removed') AS net_file_count,
+        SUM(prf.additions - prf.deletions) AS net_loc
+    FROM
+        issue i
+        JOIN pull_request pr ON i.issue_id = pr.issue_id
+        JOIN pull_request_file prf ON pr.pull_request_id = prf.pull_request_id
+    WHERE
+        i.repository_id = ${repositoryId}
+        AND pr.merged_at IS NOT NULL
+        AND pr.target_branch IN ('master', 'main')
+    GROUP BY extension
+),
 file_types AS (
     SELECT
         COALESCE(
             jsonb_agg(jsonb_build_object('extension', extension, 'count', net_file_count)
-            ORDER BY net_file_count DESC), '[]'::jsonb) AS top_file_types_by_count
+            ORDER BY net_file_count DESC, extension), '[]'::jsonb) AS top_file_types_by_count
     FROM (
-        SELECT
-            LOWER(SUBSTRING(prf.filename FROM '\.([^.\/]+)$')) AS extension,
-            -- Calculate the net change per extension
-            COUNT(*) FILTER (WHERE prf.status = 'added') - COUNT(*) FILTER (WHERE prf.status = 'removed') AS net_file_count
-        FROM
-            issue i
-            JOIN pull_request pr ON i.issue_id = pr.issue_id
-            JOIN pull_request_file prf ON pr.pull_request_id = prf.pull_request_id
-        WHERE
-            i.repository_id = ${repositoryId}
-            AND prf.filename ~ '\.[^.\/]+$' -- Has an extension
-            AND pr.merged_at IS NOT NULL
-            AND pr.target_branch IN ('master', 'main')
-        GROUP BY
-            extension
-        ORDER BY
-            net_file_count DESC
+        SELECT extension, net_file_count
+        FROM extension_stats
+        WHERE extension IS NOT NULL
+        ORDER BY net_file_count DESC, extension
         LIMIT 10
     ) ext_counts
 ),
@@ -1631,26 +1634,14 @@ file_types_by_loc AS (
     SELECT
         COALESCE(
             jsonb_agg(jsonb_build_object('extension', extension, 'loc', net_loc)
-            ORDER BY net_loc DESC), '[]'::jsonb) AS top_file_types_by_loc
+            ORDER BY net_loc DESC, extension), '[]'::jsonb) AS top_file_types_by_loc
     FROM (
-        SELECT
-            LOWER(SUBSTRING(prf.filename FROM '\.([^.\/]+)$')) AS extension,
-            -- The net change in LOC is additions minus deletions for all statuses
-            SUM(prf.additions - prf.deletions) AS net_loc
-        FROM
-            issue i
-            JOIN pull_request pr ON i.issue_id = pr.issue_id
-            JOIN pull_request_file prf ON pr.pull_request_id = prf.pull_request_id
-        WHERE
-            i.repository_id = ${repositoryId}
-            AND prf.filename ~ '\.[^.\/]+$' -- Has an extension
-            AND pr.merged_at IS NOT NULL
-            AND pr.target_branch IN ('master', 'main')
-        GROUP BY
-            extension
-        ORDER BY
-            net_loc DESC
-        LIMIT 10) loc_counts
+        SELECT extension, net_loc
+        FROM extension_stats
+        WHERE extension IS NOT NULL
+        ORDER BY net_loc DESC, extension
+        LIMIT 10
+    ) loc_counts
 ),
 median_author_age_3mo AS (
     SELECT

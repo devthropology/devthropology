@@ -18643,7 +18643,7 @@ exports[`Service Layer Tests > getRepositoryOverview > returns overview snapshot
   "repositoryOrg": "tailscale",
   "topFileTypes": [
     {
-      "percentage": 81,
+      "percentage": 82,
       "type": "GO",
     },
     {
@@ -18660,7 +18660,7 @@ exports[`Service Layer Tests > getRepositoryOverview > returns overview snapshot
     },
     {
       "percentage": 1,
-      "type": "OCKERFILE",
+      "type": "DO",
     },
   ],
   "topFileTypesByLoc": [
