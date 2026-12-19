@@ -1,12 +1,16 @@
 import { useCallback, useMemo, useState } from "react";
-import type { DateRange } from "react-day-picker";
 import { EnhancedDateRangePicker } from "../components/ui/EnhancedDateRangePicker";
 import { Form, useNavigation, useRouteLoaderData } from "react-router";
 import { Layers, Loader2, Search } from "lucide-react";
 import { z } from "zod";
 import { API_URL, authenticatedFetch } from "../config";
 import { requireUserSession } from "../utils/session.server";
-import { formatDateForQuery, getDefaultDateRange, parseDateParam } from "../utils/dateRange";
+import {
+  type DateRange,
+  formatDateForQuery,
+  getDefaultDateRange,
+  parseDateParam,
+} from "../utils/dateRange";
 import {
   CombinedReportSelectionSchema as SelectionSchema,
   MAX_REPORT_REPOSITORIES,
