@@ -20,10 +20,7 @@ export type AgentContextRouteDeps = {
 
 type Middleware = (c: Context, next: Next) => Promise<Response | void>;
 
-export function registerAgentContextRoutes(
-  app: Hono,
-  deps: AgentContextRouteDeps,
-) {
+export function registerAgentContextRoutes(app: Hono, deps: AgentContextRouteDeps) {
   app.post(
     "/api/agent-context/:owner/:repo/related-files",
     deps.authAndAuthzMiddleware,
@@ -55,11 +52,7 @@ export function registerAgentContextRoutes(
         );
       }
 
-      const repositoryMetadata = await findRepositoryByOwnerAndName(
-        repository,
-        owner,
-        repo,
-      );
+      const repositoryMetadata = await findRepositoryByOwnerAndName(repository, owner, repo);
       if (!repositoryMetadata) {
         return c.json({ error: "Repository not found" }, 404);
       }

@@ -31,8 +31,7 @@ export class Stopwatch {
   print(
     name: string,
     logger: (...args: unknown[]) => void = console.log,
-    formatDuration: (durationMs: number) => string = (durationMs) =>
-      prettyMilliseconds(durationMs),
+    formatDuration: (durationMs: number) => string = (durationMs) => prettyMilliseconds(durationMs),
   ): void {
     if (this.currentOperation !== null) {
       this.end(this.currentOperation);
@@ -51,9 +50,7 @@ export class Stopwatch {
 
     const spacesBetween = longestKeyLength + 4; // add 2 more spaces for better readability
     this.durations.forEach((value, key) => {
-      const msg = `  ${key}${" ".repeat(spacesBetween - key.length)}${formatDuration(
-        value,
-      )}`;
+      const msg = `  ${key}${" ".repeat(spacesBetween - key.length)}${formatDuration(value)}`;
       lines.push(msg);
     });
 

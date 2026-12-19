@@ -6,10 +6,7 @@ export const CombinedReportSelectionSchema = z
   .object({
     workspaceId: z.string().min(1),
     // Public repository refs; the backend resolves and authorizes these IDs.
-    repositoryIds: z
-      .array(z.string().min(1).max(64))
-      .min(1)
-      .max(MAX_REPORT_REPOSITORIES),
+    repositoryIds: z.array(z.string().min(1).max(64)).min(1).max(MAX_REPORT_REPOSITORIES),
     report: z.enum(["authors", "reviewers"]),
     startDate: z.iso.date(),
     endDate: z.iso.date(),
@@ -18,6 +15,4 @@ export const CombinedReportSelectionSchema = z
     message: "Start date must be on or before end date.",
   });
 
-export type CombinedReportSelection = z.infer<
-  typeof CombinedReportSelectionSchema
->;
+export type CombinedReportSelection = z.infer<typeof CombinedReportSelectionSchema>;

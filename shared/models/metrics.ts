@@ -1,13 +1,6 @@
 import { z } from "zod";
 
-export const MetricCategoryEnum = z.enum([
-  "elite",
-  "high",
-  "average",
-  "low",
-  "at-risk",
-  "unknown",
-]);
+export const MetricCategoryEnum = z.enum(["elite", "high", "average", "low", "at-risk", "unknown"]);
 export type MetricCategory = z.infer<typeof MetricCategoryEnum>;
 
 export const MetricDirectionEnum = z.enum(["higher", "lower"]);

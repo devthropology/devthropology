@@ -1,10 +1,10 @@
 {
   "name": "@devthropology/backend",
   "private": true,
-  "type": "module",
   "bin": {
     "devthropology": "./cli/devthropology.mjs"
   },
+  "type": "module",
   "scripts": {
     "start": "node --import tsx main.ts",
     "dev": "node --import tsx --watch main.ts",

@@ -5,14 +5,8 @@ import type { SqlClient } from "./sqlClient.ts";
 
 test("workspace repository normalizes Postgres string repository IDs to numbers", async () => {
   const sql = (() =>
-    Promise.resolve([
-      { repository_id: "16" },
-      { repository_id: 17 },
-    ])) as unknown as SqlClient;
+    Promise.resolve([{ repository_id: "16" }, { repository_id: 17 }])) as unknown as SqlClient;
   const repository = new PostgresWorkspaceRepository(sql);
 
-  assertEquals(
-    await repository.getWorkspaceRepositories("workspace-id"),
-    [16, 17],
-  );
+  assertEquals(await repository.getWorkspaceRepositories("workspace-id"), [16, 17]);
 });

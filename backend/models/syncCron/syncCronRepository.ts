@@ -7,26 +7,17 @@ export const SyncCronRepositoryRecordSchema = z.object({
   active: z.coerce.boolean(),
   inserted_at: z
     .union([z.string(), z.date()])
-    .transform((value) =>
-      value instanceof Date ? value.toISOString() : value,
-    ),
+    .transform((value) => (value instanceof Date ? value.toISOString() : value)),
   updated_at: z
     .union([z.string(), z.date()])
-    .transform((value) =>
-      value instanceof Date ? value.toISOString() : value,
-    ),
+    .transform((value) => (value instanceof Date ? value.toISOString() : value)),
 });
 
-export type SyncCronRepositoryRecord = z.infer<
-  typeof SyncCronRepositoryRecordSchema
->;
+export type SyncCronRepositoryRecord = z.infer<typeof SyncCronRepositoryRecordSchema>;
 
-export const SyncCronRepositoryWithDetailsSchema =
-  SyncCronRepositoryRecordSchema.extend({
-    org: z.string(),
-    name: z.string(),
-  });
+export const SyncCronRepositoryWithDetailsSchema = SyncCronRepositoryRecordSchema.extend({
+  org: z.string(),
+  name: z.string(),
+});
 
-export type SyncCronRepositoryWithDetails = z.infer<
-  typeof SyncCronRepositoryWithDetailsSchema
->;
+export type SyncCronRepositoryWithDetails = z.infer<typeof SyncCronRepositoryWithDetailsSchema>;

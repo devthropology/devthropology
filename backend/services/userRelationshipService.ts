@@ -25,11 +25,7 @@ export class UserRelationshipService {
     period: RelationshipPeriod,
     options?: { ghLogin?: string; minWeight?: number },
   ): Promise<RelationshipGraph> {
-    return await this.repository.getRelationshipGraph(
-      repositoryId,
-      period,
-      options,
-    );
+    return await this.repository.getRelationshipGraph(repositoryId, period, options);
   }
 
   /**
@@ -39,10 +35,7 @@ export class UserRelationshipService {
    * 2. Compute weighted edges via pure function
    * 3. Persist: delete old rows + insert new ones in a transaction
    */
-  async recomputeForRepository(
-    repositoryId: number,
-    period: RelationshipPeriod,
-  ): Promise<void> {
+  async recomputeForRepository(repositoryId: number, period: RelationshipPeriod): Promise<void> {
     const intervalText = PERIOD_INTERVAL_MAP[period];
 
     // 1. Fetch raw events in parallel

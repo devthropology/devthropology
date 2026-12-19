@@ -23,11 +23,7 @@ test("GitHub provisioning is unique, passwordless, workspace-isolated, and visib
       passwordPepper: "test",
       pbkdf2Iterations: 1,
     });
-    const existing = await auth.createUser(
-      `\t${login.toUpperCase()}\u00a0`,
-      "password",
-      "user",
-    );
+    const existing = await auth.createUser(`\t${login.toUpperCase()}\u00a0`, "password", "user");
     createdIds.push(existing.userId);
     const otherInstance = new AuthenticationIdentityService(authRepository, {
       passwordPepper: "test",
@@ -61,16 +57,9 @@ test("GitHub provisioning is unique, passwordless, workspace-isolated, and visib
 
     // Stable identity survives login renames and authenticates across instances.
     const renamed = await repository.provision(githubId, "renamed-login");
-    assertEquals(
-      renamed?.userId,
-      account.userId,
-      "A login rename must preserve account identity",
-    );
+    assertEquals(renamed?.userId, account.userId, "A login rename must preserve account identity");
     assertEquals(renamed?.token, account.token);
-    assertEquals(
-      (await otherInstance.validateToken(account.token))?.userId,
-      account.userId,
-    );
+    assertEquals((await otherInstance.validateToken(account.token))?.userId, account.userId);
     assertEquals(await otherInstance.validateToken("not-a-uuid"), null);
 
     // GitHub accounts remain passwordless and existing password login works.
@@ -78,10 +67,7 @@ test("GitHub provisioning is unique, passwordless, workspace-isolated, and visib
       passwordPepper: "test",
       pbkdf2Iterations: 1,
     });
-    assertEquals(
-      await afterRestart.authenticateWithPassword(account.username, "password"),
-      null,
-    );
+    assertEquals(await afterRestart.authenticateWithPassword(account.username, "password"), null);
     assertEquals(
       (await auth.authenticateWithPassword(login, "password"))?.user.userId,
       existing.userId,
@@ -95,18 +81,9 @@ test("GitHub provisioning is unique, passwordless, workspace-isolated, and visib
     const memberships =
       await sql`SELECT workspace_role FROM workspace_member WHERE auth_user_id = ${account.userId}`;
     assertEquals(memberships[0].workspace_role, "owner");
-    assertEquals(
-      await workspaces.getAccessibleRepositoryIds(account.userId),
-      [],
-    );
-    assertEquals(
-      await workspaces.isUserInWorkspace(existing.userId, owned[0].workspaceId),
-      false,
-    );
-    assertEquals(
-      await workspaces.canUserAccessRepository(account.userId, 1),
-      false,
-    );
+    assertEquals(await workspaces.getAccessibleRepositoryIds(account.userId), []);
+    assertEquals(await workspaces.isUserInWorkspace(existing.userId, owned[0].workspaceId), false);
+    assertEquals(await workspaces.canUserAccessRepository(account.userId, 1), false);
 
     // Deactivation rejects token validation and repeat login.
     await sql`UPDATE auth_users SET is_active = FALSE WHERE auth_user_id = ${account.userId}`;
@@ -126,9 +103,7 @@ test("GitHub provisioning is unique, passwordless, workspace-isolated, and visib
     }
     await sql`DELETE FROM github_identity WHERE github_user_id = ${githubId}`;
     if (createdIds.length) {
-      await sql`DELETE FROM auth_users WHERE auth_user_id IN ${sql(
-        createdIds,
-      )}`;
+      await sql`DELETE FROM auth_users WHERE auth_user_id IN ${sql(createdIds)}`;
     }
     await sql.end();
   }
@@ -141,28 +116,17 @@ test("Normalized username uniqueness rejects password creation from a stale cach
   const login = `stale-${githubId}`;
   let userId: string | undefined;
   try {
-    const staleService = new AuthenticationIdentityService(
-      new PostgresAuthRepository(sql),
-      {
-        passwordPepper: "test",
-        pbkdf2Iterations: 1,
-      },
-    );
+    const staleService = new AuthenticationIdentityService(new PostgresAuthRepository(sql), {
+      passwordPepper: "test",
+      pbkdf2Iterations: 1,
+    });
     await staleService.initialize();
-    const account = await new GithubLoginRepository(sql).provision(
-      githubId,
-      login,
-    );
+    const account = await new GithubLoginRepository(sql).provision(githubId, login);
     assert(account);
     userId = account.userId;
     assertEquals(account.username, login);
     await assertRejects(
-      () =>
-        staleService.createUser(
-          `\t${login.toUpperCase()}\u00a0`,
-          "password",
-          "user",
-        ),
+      () => staleService.createUser(`\t${login.toUpperCase()}\u00a0`, "password", "user"),
       { code: "23505" },
     );
     const rows =

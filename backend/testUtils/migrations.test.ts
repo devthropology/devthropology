@@ -8,8 +8,7 @@ test("database fixtures run native dbmate migrations without a runtime task subp
   await runMigrations(connectionString);
   const sql = createSqlClient(connectionString);
   try {
-    const [row] =
-      await sql`SELECT to_regclass('public.auth_users')::text AS name`;
+    const [row] = await sql`SELECT to_regclass('public.auth_users')::text AS name`;
     strictEqual(row.name, "auth_users");
     // Re-running an already migrated database must also succeed.
     await runMigrations(connectionString);

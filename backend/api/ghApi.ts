@@ -4,11 +4,7 @@ import { InvalidPullError } from "../models/errors/InvalidPullError.ts";
 import { RateExceededError } from "../models/errors/RateExceededError.ts";
 import { GithubUserFetchError } from "../models/errors/GithubUserFetchError.ts";
 import { PullRequest, PullRequestSchema } from "../models/gh/pullRequest.ts";
-import {
-  Commit,
-  NullableCommit,
-  NullableCommitSchema,
-} from "../models/gh/commit.ts";
+import { Commit, NullableCommit, NullableCommitSchema } from "../models/gh/commit.ts";
 import { RateLimit, RateLimitSchema } from "../models/gh/rateLimit.ts";
 import { Review, ReviewSchema } from "../models/gh/review.ts";
 import {
@@ -19,26 +15,16 @@ import {
 } from "../models/gh/comment.ts";
 import { PullRequestNumberSchema } from "../models/gh/pullRequestNumber.ts";
 import { State } from "../models/gh/state.ts";
-import {
-  PullRequestSearch,
-  PullRequestSearchSchema,
-} from "../models/gh/pullRequestSearch.ts";
+import { PullRequestSearch, PullRequestSearchSchema } from "../models/gh/pullRequestSearch.ts";
 import { File, FileSchema } from "../models/gh/file.ts";
-import {
-  BasicIssue,
-  BasicIssueSchema,
-  HydratedIssue,
-} from "../models/gh/issue.ts";
+import { BasicIssue, BasicIssueSchema, HydratedIssue } from "../models/gh/issue.ts";
 import { NotFound } from "../models/errors/notFound.ts";
 import { IssueType } from "../models/gh/issueType.ts";
 import { HydratedPullRequest } from "../models/gh/hydratedPullRequest.ts";
 import { JsonValue } from "../test/mock_fetch.ts";
 import { IssueMoved } from "../models/errors/IssueMoved.ts";
 import { IssueDeleted } from "../models/errors/IssueDeleted.ts";
-import {
-  GhUserProfile,
-  GhUserProfileSchema,
-} from "../models/gh/userProfile.ts";
+import { GhUserProfile, GhUserProfileSchema } from "../models/gh/userProfile.ts";
 import { GhTeam, GhTeamSchema } from "../models/gh/team.ts";
 import { User, UserSchema } from "../models/gh/user.ts";
 import {
@@ -83,9 +69,7 @@ export class GhApi {
 
     const issue = await this.getIssue(number);
 
-    const type: IssueType = issue.pull_request
-      ? IssueType.PULL_REQUEST
-      : IssueType.ISSUE;
+    const type: IssueType = issue.pull_request ? IssueType.PULL_REQUEST : IssueType.ISSUE;
 
     if (type == IssueType.ISSUE || issue.state == State.OPEN) {
       return {
@@ -103,25 +87,15 @@ export class GhApi {
     let files: File[] = [];
 
     const promises = [];
-    promises.push(
-      this.getPullRequestCommits(number).then((data) => (ghCommits = data)),
-    );
-    promises.push(
-      this.getPullRequestFiles(number).then((data) => (files = data)),
-    );
-    promises.push(
-      this.getPullRequestReviews(number).then((data) => (reviews = data)),
-    );
+    promises.push(this.getPullRequestCommits(number).then((data) => (ghCommits = data)));
+    promises.push(this.getPullRequestFiles(number).then((data) => (files = data)));
+    promises.push(this.getPullRequestReviews(number).then((data) => (reviews = data)));
 
     if (pullRequest.comments !== 0) {
-      promises.push(
-        this.getIssueComments(number).then((data) => (issueComments = data)),
-      );
+      promises.push(this.getIssueComments(number).then((data) => (issueComments = data)));
     }
     if (pullRequest.review_comments !== 0) {
-      promises.push(
-        this.getPullRequestComments(number).then((data) => (prComments = data)),
-      );
+      promises.push(this.getPullRequestComments(number).then((data) => (prComments = data)));
     }
     await Promise.all(promises);
 
@@ -210,10 +184,7 @@ export class GhApi {
   }
 
   async getOrgTeams(org: string): Promise<GhTeam[]> {
-    return await this.fetchCollection(
-      `${this.baseUrl}/orgs/${org}/teams`,
-      GhTeamSchema,
-    );
+    return await this.fetchCollection(`${this.baseUrl}/orgs/${org}/teams`, GhTeamSchema);
   }
 
   async getTeamMembers(org: string, teamSlug: string): Promise<User[]> {
@@ -276,10 +247,7 @@ export class GhApi {
     });
   }
 
-  private async getPullRequest(
-    number: number,
-    issueClosedAt: Date | null,
-  ): Promise<PullRequest> {
+  private async getPullRequest(number: number, issueClosedAt: Date | null): Promise<PullRequest> {
     const url = `${this.baseUrl}/repos/${this.owner}/${this.repo}/pulls/${number}`;
     const response = await this.request(url);
     if (response.status === 404) {
@@ -303,17 +271,10 @@ export class GhApi {
   }
 
   private async getIssueComments(number: number): Promise<IssueComment[]> {
-    return await this.fetchAndParse(
-      "comments",
-      GhIssueCommentSchema,
-      number,
-      "issues",
-    );
+    return await this.fetchAndParse("comments", GhIssueCommentSchema, number, "issues");
   }
 
-  private async getPullRequestCommits(
-    number: number,
-  ): Promise<NullableCommit[]> {
+  private async getPullRequestCommits(number: number): Promise<NullableCommit[]> {
     return await this.fetchAndParse("commits", NullableCommitSchema, number);
   }
 
@@ -357,26 +318,11 @@ export class GhApi {
       const jsonValue = await response.json();
 
       if (!Array.isArray(jsonValue)) {
-        this._recordEndpointResponse(
-          number,
-          url,
-          jsonValue as JsonValue,
-          response.status,
-        );
-        throw new GithubResponseShapeError(
-          "array",
-          url,
-          response.status,
-          jsonValue as JsonValue,
-        );
+        this._recordEndpointResponse(number, url, jsonValue as JsonValue, response.status);
+        throw new GithubResponseShapeError("array", url, response.status, jsonValue as JsonValue);
       }
 
-      this._recordEndpointResponse(
-        number,
-        url,
-        jsonValue as JsonValue,
-        response.status,
-      );
+      this._recordEndpointResponse(number, url, jsonValue as JsonValue, response.status);
 
       if (jsonValue.length === 0) {
         break;
@@ -424,12 +370,7 @@ export class GhApi {
       const jsonValue = await response.json();
       if (!Array.isArray(jsonValue)) {
         // Collection requests are not issue-scoped, so endpoint response recording is intentionally omitted here.
-        throw new GithubResponseShapeError(
-          "array",
-          url,
-          response.status,
-          jsonValue as JsonValue,
-        );
+        throw new GithubResponseShapeError("array", url, response.status, jsonValue as JsonValue);
       }
 
       if (jsonValue.length === 0) {
@@ -479,14 +420,10 @@ export class GhApi {
       }
 
       oldestSeenPr = schema.items.reduce((oldest, item) => {
-        return new Date(item.created_at) < new Date(oldest.created_at)
-          ? item
-          : oldest;
+        return new Date(item.created_at) < new Date(oldest.created_at) ? item : oldest;
       }).created_at;
     }
-    return searchResults.flatMap((result) =>
-      result.items.map((item) => item.number),
-    );
+    return searchResults.flatMap((result) => result.items.map((item) => item.number));
   }
 
   async getRateLimit(): Promise<RateLimit> {
@@ -495,19 +432,14 @@ export class GhApi {
     const json = await response.json();
     return RateLimitSchema.parse(json);
   }
-  private async request(
-    url: string,
-    options: RequestInit = {},
-  ): Promise<Response> {
+  private async request(url: string, options: RequestInit = {}): Promise<Response> {
     const headers = new Headers(this.getHeaders().headers);
     if (this.credentials) {
       // An injected provider replaces legacy credentials, never falls back to them.
       headers.delete("Authorization");
       const authorization = await this.credentials.getAuthorizationHeader();
       if (!authorization?.trim()) {
-        throw new Error(
-          "GitHub credential provider returned no authorization.",
-        );
+        throw new Error("GitHub credential provider returned no authorization.");
       }
       headers.set("Authorization", authorization);
     }
@@ -527,10 +459,7 @@ export class GhApi {
       headers: {
         Accept: "application/vnd.github+json",
         Authorization:
-          "Basic " +
-          Buffer.from(`${this.username}:${this.token}`, "utf8").toString(
-            "base64",
-          ),
+          "Basic " + Buffer.from(`${this.username}:${this.token}`, "utf8").toString("base64"),
       },
     };
   }

@@ -1,7 +1,4 @@
-import {
-  deepStrictEqual as assertEquals,
-  ok as assert,
-} from "node:assert/strict";
+import { deepStrictEqual as assertEquals, ok as assert } from "node:assert/strict";
 import { describe, it } from "vitest";
 import { getTestDatabase } from "../testUtils/testDatabase.ts";
 import { PostgresWorkspaceRepository } from "../repository/postgresWorkspaceRepository.ts";
@@ -28,20 +25,12 @@ describe("AuthorizationService", () => {
     };
 
     // Superuser can access any repository ID (even non-existent ones)
-    const canAccess = await authzService.canAccessRepositoryById(
-      superuser,
-      999999,
-    );
+    const canAccess = await authzService.canAccessRepositoryById(superuser, 999999);
     assertEquals(canAccess, true, "superuser should bypass all access checks");
 
     // Superuser gets null for accessible repos (meaning "all")
-    const accessibleIds =
-      await authzService.getAccessibleRepositoryIds(superuser);
-    assertEquals(
-      accessibleIds,
-      null,
-      "superuser should get null (meaning all repos)",
-    );
+    const accessibleIds = await authzService.getAccessibleRepositoryIds(superuser);
+    assertEquals(accessibleIds, null, "superuser should get null (meaning all repos)");
   });
 
   it("rethrows transient workspace database errors", async () => {
@@ -82,11 +71,7 @@ describe("AuthorizationService", () => {
     await identityService.initialize();
 
     const demoUsername = `demo-${crypto.randomUUID().slice(0, 8)}`;
-    const createdUser = await identityService.createUser(
-      demoUsername,
-      "TestPass123!",
-      "demo",
-    );
+    const createdUser = await identityService.createUser(demoUsername, "TestPass123!", "demo");
 
     const demoUser: AuthUser = {
       userId: createdUser.userId,
@@ -95,61 +80,35 @@ describe("AuthorizationService", () => {
     };
 
     // First, demo user has no workspace membership, so no access
-    const accessibleBefore =
-      await authzService.getAccessibleRepositoryIds(demoUser);
-    assertEquals(
-      accessibleBefore?.length,
-      0,
-      "demo user with no membership should have no access",
-    );
+    const accessibleBefore = await authzService.getAccessibleRepositoryIds(demoUser);
+    assertEquals(accessibleBefore?.length, 0, "demo user with no membership should have no access");
 
     // Get the demo workspace
     const demoWorkspace = await workspaceRepo.getDemoWorkspace();
     assert(demoWorkspace, "demo workspace should exist");
 
     // Add demo user to demo workspace
-    await workspaceRepo.addUserToWorkspace(
-      demoWorkspace.workspaceId,
-      createdUser.userId,
-      "member",
-    );
+    await workspaceRepo.addUserToWorkspace(demoWorkspace.workspaceId, createdUser.userId, "member");
 
-    const insertedRepo = await sql<
-      { repository_id: number }[]
-    >`INSERT INTO repository (org, name)
+    const insertedRepo = await sql<{ repository_id: number }[]>`INSERT INTO repository (org, name)
       VALUES (${`demo-org-${crypto.randomUUID().slice(0, 8)}`}, ${`demo-repo-${crypto
         .randomUUID()
         .slice(0, 8)}`})
       RETURNING repository_id`;
     const demoRepoId = Number(insertedRepo[0].repository_id);
 
-    await workspaceRepo.addRepositoryToWorkspace(
-      demoWorkspace.workspaceId,
-      demoRepoId,
-      null,
-    );
+    await workspaceRepo.addRepositoryToWorkspace(demoWorkspace.workspaceId, demoRepoId, null);
 
     // Now demo user should have access to demo workspace repos
-    const accessibleAfter =
-      await authzService.getAccessibleRepositoryIds(demoUser);
+    const accessibleAfter = await authzService.getAccessibleRepositoryIds(demoUser);
     assert(accessibleAfter !== null, "should return array, not null");
     assert(accessibleAfter.includes(demoRepoId), "demo repo should be visible");
 
-    const canAccessDemoRepo = await authzService.canAccessRepositoryById(
-      demoUser,
-      demoRepoId,
-    );
+    const canAccessDemoRepo = await authzService.canAccessRepositoryById(demoUser, demoRepoId);
     assertEquals(canAccessDemoRepo, true, "demo user should access demo repo");
 
-    const canAccessUnknownRepo = await authzService.canAccessRepositoryById(
-      demoUser,
-      999999,
-    );
-    assertEquals(
-      canAccessUnknownRepo,
-      false,
-      "demo user should not access random repo",
-    );
+    const canAccessUnknownRepo = await authzService.canAccessRepositoryById(demoUser, 999999);
+    assertEquals(canAccessUnknownRepo, false, "demo user should not access random repo");
   });
 
   it("user can access repos in workspaces they belong to", async () => {
@@ -166,11 +125,7 @@ describe("AuthorizationService", () => {
     await identityService.initialize();
 
     const username = `user-${crypto.randomUUID().slice(0, 8)}`;
-    const createdUser = await identityService.createUser(
-      username,
-      "TestPass123!",
-      "user",
-    );
+    const createdUser = await identityService.createUser(username, "TestPass123!", "user");
 
     const user: AuthUser = {
       userId: createdUser.userId,
@@ -187,23 +142,15 @@ describe("AuthorizationService", () => {
     );
 
     // Add user as owner
-    await workspaceRepo.addUserToWorkspace(
-      workspace.workspaceId,
-      createdUser.userId,
-      "owner",
-    );
+    await workspaceRepo.addUserToWorkspace(workspace.workspaceId, createdUser.userId, "owner");
 
     // User should have access to their workspace's repos (none yet)
-    const accessibleBefore =
-      await authzService.getAccessibleRepositoryIds(user);
+    const accessibleBefore = await authzService.getAccessibleRepositoryIds(user);
     assert(accessibleBefore !== null, "should return array");
 
     // Get user's workspaces
     const userWorkspaces = await authzService.getUserWorkspaces(user);
-    assert(
-      userWorkspaces.length >= 1,
-      "user should be in at least one workspace",
-    );
+    assert(userWorkspaces.length >= 1, "user should be in at least one workspace");
     assertEquals(userWorkspaces[0].name, "Test User Workspace");
   });
 
@@ -222,16 +169,8 @@ describe("AuthorizationService", () => {
 
     const usernameA = `user-a-${crypto.randomUUID().slice(0, 8)}`;
     const usernameB = `user-b-${crypto.randomUUID().slice(0, 8)}`;
-    const createdUserA = await identityService.createUser(
-      usernameA,
-      "TestPass123!",
-      "user",
-    );
-    const createdUserB = await identityService.createUser(
-      usernameB,
-      "TestPass123!",
-      "user",
-    );
+    const createdUserA = await identityService.createUser(usernameA, "TestPass123!", "user");
+    const createdUserB = await identityService.createUser(usernameB, "TestPass123!", "user");
 
     const userA: AuthUser = {
       userId: createdUserA.userId,
@@ -251,11 +190,7 @@ describe("AuthorizationService", () => {
       "user",
       null,
     );
-    await workspaceRepo.addUserToWorkspace(
-      workspaceA.workspaceId,
-      createdUserA.userId,
-      "owner",
-    );
+    await workspaceRepo.addUserToWorkspace(workspaceA.workspaceId, createdUserA.userId, "owner");
 
     // Create workspace for user B (use null for created_by)
     const workspaceB = await workspaceRepo.createWorkspace(
@@ -264,22 +199,14 @@ describe("AuthorizationService", () => {
       "user",
       null,
     );
-    await workspaceRepo.addUserToWorkspace(
-      workspaceB.workspaceId,
-      createdUserB.userId,
-      "owner",
-    );
+    await workspaceRepo.addUserToWorkspace(workspaceB.workspaceId, createdUserB.userId, "owner");
 
-    const insertedRepoA = await sql<
-      { repository_id: number }[]
-    >`INSERT INTO repository (org, name)
+    const insertedRepoA = await sql<{ repository_id: number }[]>`INSERT INTO repository (org, name)
       VALUES (${`org-a-${crypto.randomUUID().slice(0, 8)}`}, ${`repo-a-${crypto
         .randomUUID()
         .slice(0, 8)}`})
       RETURNING repository_id`;
-    const insertedRepoB = await sql<
-      { repository_id: number }[]
-    >`INSERT INTO repository (org, name)
+    const insertedRepoB = await sql<{ repository_id: number }[]>`INSERT INTO repository (org, name)
       VALUES (${`org-b-${crypto.randomUUID().slice(0, 8)}`}, ${`repo-b-${crypto
         .randomUUID()
         .slice(0, 8)}`})
@@ -287,16 +214,8 @@ describe("AuthorizationService", () => {
     const repoAId = insertedRepoA[0].repository_id;
     const repoBId = insertedRepoB[0].repository_id;
 
-    await workspaceRepo.addRepositoryToWorkspace(
-      workspaceA.workspaceId,
-      repoAId,
-      null,
-    );
-    await workspaceRepo.addRepositoryToWorkspace(
-      workspaceB.workspaceId,
-      repoBId,
-      null,
-    );
+    await workspaceRepo.addRepositoryToWorkspace(workspaceA.workspaceId, repoAId, null);
+    await workspaceRepo.addRepositoryToWorkspace(workspaceB.workspaceId, repoBId, null);
 
     // User A should only see their workspace
     const userAWorkspaces = await authzService.getUserWorkspaces(userA);
@@ -307,22 +226,10 @@ describe("AuthorizationService", () => {
     assertEquals(userAWorkspaces[0].name, "User A Workspace");
     assertEquals(userBWorkspaces[0].name, "User B Workspace");
 
-    const userARepoA = await authzService.canAccessRepositoryById(
-      userA,
-      repoAId,
-    );
-    const userARepoB = await authzService.canAccessRepositoryById(
-      userA,
-      repoBId,
-    );
-    const userBRepoA = await authzService.canAccessRepositoryById(
-      userB,
-      repoAId,
-    );
-    const userBRepoB = await authzService.canAccessRepositoryById(
-      userB,
-      repoBId,
-    );
+    const userARepoA = await authzService.canAccessRepositoryById(userA, repoAId);
+    const userARepoB = await authzService.canAccessRepositoryById(userA, repoBId);
+    const userBRepoA = await authzService.canAccessRepositoryById(userB, repoAId);
+    const userBRepoB = await authzService.canAccessRepositoryById(userB, repoBId);
 
     assertEquals(userARepoA, true, "user A should access repo A");
     assertEquals(userARepoB, false, "user A should not access repo B");
@@ -344,32 +251,16 @@ describe("AuthorizationService", () => {
     const user: AuthUser = { userId: "2", username: "user", role: "user" };
     const demo: AuthUser = { userId: "3", username: "demo", role: "demo" };
 
-    assertEquals(
-      authzService.canImportRepositories(superuser),
-      true,
-      "superuser can import",
-    );
-    assertEquals(
-      authzService.canImportRepositories(user),
-      true,
-      "user can import",
-    );
-    assertEquals(
-      authzService.canImportRepositories(demo),
-      false,
-      "demo cannot import",
-    );
+    assertEquals(authzService.canImportRepositories(superuser), true, "superuser can import");
+    assertEquals(authzService.canImportRepositories(user), true, "user can import");
+    assertEquals(authzService.canImportRepositories(demo), false, "demo cannot import");
   });
 
   it("service without workspace repository denies access by default", async () => {
     // Create service without workspace repository
     const authzService = new AuthorizationService();
 
-    assertEquals(
-      authzService.isInitialized(),
-      false,
-      "should not be initialized",
-    );
+    assertEquals(authzService.isInitialized(), false, "should not be initialized");
 
     const user: AuthUser = { userId: "1", username: "test", role: "user" };
 
@@ -379,11 +270,7 @@ describe("AuthorizationService", () => {
 
     // Should return empty array when not initialized
     const accessible = await authzService.getAccessibleRepositoryIds(user);
-    assertEquals(
-      accessible?.length,
-      0,
-      "should return empty when not initialized",
-    );
+    assertEquals(accessible?.length, 0, "should return empty when not initialized");
 
     // But superuser still bypasses
     const superuser: AuthUser = {
@@ -391,10 +278,7 @@ describe("AuthorizationService", () => {
       username: "super",
       role: "superuser",
     };
-    const superuserCanAccess = await authzService.canAccessRepositoryById(
-      superuser,
-      1,
-    );
+    const superuserCanAccess = await authzService.canAccessRepositoryById(superuser, 1);
     assertEquals(superuserCanAccess, true, "superuser still bypasses");
   });
 });

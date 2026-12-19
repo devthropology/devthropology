@@ -60,9 +60,7 @@ export class PostgresComputedUserMetricsRepository implements ComputedUserMetric
     }
   }
 
-  async recomputePullRequestMetricsForRepository(
-    repositoryId: number,
-  ): Promise<void> {
+  async recomputePullRequestMetricsForRepository(repositoryId: number): Promise<void> {
     await this.sql.begin(async (tx: Sql) => {
       await tx`
         DELETE FROM computed_pull_request_metrics cprm
@@ -132,10 +130,7 @@ export class PostgresComputedUserMetricsRepository implements ComputedUserMetric
     });
   }
 
-  async getMetricsForUser(
-    repositoryId: number,
-    ghLogin: string,
-  ): Promise<ComputedUserMetrics> {
+  async getMetricsForUser(repositoryId: number, ghLogin: string): Promise<ComputedUserMetrics> {
     const rows = await this.sql<RawComputedUserMetricsRow[]>`
       SELECT 
         cum.computed_user_metrics_id,
@@ -210,20 +205,14 @@ export class PostgresComputedUserMetricsRepository implements ComputedUserMetric
     return ComputedUserMetricsSchema.parse({ metrics: metricsMap });
   }
 
-  private async deleteMetricsForRepository(
-    tx: Sql,
-    repositoryId: number,
-  ): Promise<void> {
+  private async deleteMetricsForRepository(tx: Sql, repositoryId: number): Promise<void> {
     await tx`
       DELETE FROM computed_user_metrics 
       WHERE repository_id = ${repositoryId}
     `;
   }
 
-  private async computeMergedPrsMetrics(
-    tx: Sql,
-    repositoryId: number,
-  ): Promise<void> {
+  private async computeMergedPrsMetrics(tx: Sql, repositoryId: number): Promise<void> {
     for (const periodOption of METRIC_PERIOD_CONFIG) {
       await this.insertMergedPrsMetrics(tx, repositoryId, periodOption);
     }
@@ -236,9 +225,7 @@ export class PostgresComputedUserMetricsRepository implements ComputedUserMetric
   ): Promise<void> {
     const { period, intervalText } = options;
     const intervalClause =
-      intervalText === null
-        ? tx``
-        : tx`AND pr.merged_at >= NOW() - ( ${intervalText}::interval )`;
+      intervalText === null ? tx`` : tx`AND pr.merged_at >= NOW() - ( ${intervalText}::interval )`;
 
     await tx`
       WITH merged AS (
@@ -302,10 +289,7 @@ export class PostgresComputedUserMetricsRepository implements ComputedUserMetric
     `;
   }
 
-  private async computeLinesModifiedMetrics(
-    tx: Sql,
-    repositoryId: number,
-  ): Promise<void> {
+  private async computeLinesModifiedMetrics(tx: Sql, repositoryId: number): Promise<void> {
     for (const periodOption of METRIC_PERIOD_CONFIG) {
       await this.insertLinesModifiedMetrics(tx, repositoryId, periodOption);
     }
@@ -318,9 +302,7 @@ export class PostgresComputedUserMetricsRepository implements ComputedUserMetric
   ): Promise<void> {
     const { period, intervalText } = options;
     const intervalClause =
-      intervalText === null
-        ? tx``
-        : tx`AND pr.merged_at >= NOW() - ( ${intervalText}::interval )`;
+      intervalText === null ? tx`` : tx`AND pr.merged_at >= NOW() - ( ${intervalText}::interval )`;
 
     await tx`
       WITH contribution_totals AS (
@@ -384,10 +366,7 @@ export class PostgresComputedUserMetricsRepository implements ComputedUserMetric
     `;
   }
 
-  private async computePrsReviewedMetrics(
-    tx: Sql,
-    repositoryId: number,
-  ): Promise<void> {
+  private async computePrsReviewedMetrics(tx: Sql, repositoryId: number): Promise<void> {
     for (const periodOption of METRIC_PERIOD_CONFIG) {
       await this.insertPrsReviewedMetrics(tx, repositoryId, periodOption);
     }
@@ -499,10 +478,7 @@ export class PostgresComputedUserMetricsRepository implements ComputedUserMetric
     `;
   }
 
-  private async computePrCommentsAddedMetrics(
-    tx: Sql,
-    repositoryId: number,
-  ): Promise<void> {
+  private async computePrCommentsAddedMetrics(tx: Sql, repositoryId: number): Promise<void> {
     for (const periodOption of METRIC_PERIOD_CONFIG) {
       await this.insertPrCommentsAddedMetrics(tx, repositoryId, periodOption);
     }
@@ -618,9 +594,7 @@ export class PostgresComputedUserMetricsRepository implements ComputedUserMetric
 
   private mapRow(row: RawComputedUserMetricsRow): ComputedUserMetricRecord {
     const insertedAt =
-      row.inserted_at instanceof Date
-        ? row.inserted_at
-        : new Date(row.inserted_at);
+      row.inserted_at instanceof Date ? row.inserted_at : new Date(row.inserted_at);
 
     return ComputedUserMetricRecordSchema.parse({
       computedUserMetricsId: Number(row.computed_user_metrics_id),

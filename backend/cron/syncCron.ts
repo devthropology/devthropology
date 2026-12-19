@@ -22,9 +22,7 @@ export interface SyncCronRunSummary {
   apiKeysUsed: number;
 }
 
-export async function runSyncCron(
-  sql: SqlClient,
-): Promise<SyncCronRunSummary[]> {
+export async function runSyncCron(sql: SqlClient): Promise<SyncCronRunSummary[]> {
   const syncCronRepository = new SyncCronRepository(sql);
   const repositories = await syncCronRepository.getActiveRepositories();
 
@@ -38,17 +36,10 @@ export async function runSyncCron(
   const exhaustedApiKeys = new Set<number>();
   const summaries: SyncCronRunSummary[] = [];
 
-  console.log(
-    `Starting sync cron for ${repositoriesToRun.length} repositories.`,
-  );
+  console.log(`Starting sync cron for ${repositoriesToRun.length} repositories.`);
 
   for (const repository of repositoriesToRun) {
-    const summary = await runRepositorySync(
-      repository,
-      sql,
-      syncCronRepository,
-      exhaustedApiKeys,
-    );
+    const summary = await runRepositorySync(repository, sql, syncCronRepository, exhaustedApiKeys);
     summaries.push(summary);
 
     if (summary.outcomeCode === "PARTIAL_RATE_LIMIT") {
@@ -72,22 +63,16 @@ export function orderRepositoriesForRun(
   }
 
   const currentIndex = repositories.findIndex(
-    (repository) =>
-      repository.sync_cron_repository_id === latestRun.sync_cron_repository_id,
+    (repository) => repository.sync_cron_repository_id === latestRun.sync_cron_repository_id,
   );
   if (currentIndex === -1) {
     return repositories;
   }
 
   const startIndex =
-    latestRun.outcome_code === "COMPLETE"
-      ? (currentIndex + 1) % repositories.length
-      : currentIndex;
+    latestRun.outcome_code === "COMPLETE" ? (currentIndex + 1) % repositories.length : currentIndex;
 
-  return [
-    ...repositories.slice(startIndex),
-    ...repositories.slice(0, startIndex),
-  ];
+  return [...repositories.slice(startIndex), ...repositories.slice(0, startIndex)];
 }
 
 async function runRepositorySync(
@@ -120,17 +105,13 @@ async function runRepositorySync(
     try {
       console.log(
         `Running sync for ${repository.org}/${repository.name} with key ${apiKey.sync_api_key_id} for ${remainingCount} PRs${
-          nextStartIssueNumber === null
-            ? ""
-            : ` starting at issue ${nextStartIssueNumber}`
+          nextStartIssueNumber === null ? "" : ` starting at issue ${nextStartIssueNumber}`
         }`,
       );
 
       const progress: BackfillProgress =
         nextStartIssueNumber === null
-          ? await context.backfiller.backfillFromLatestPullRequestsWithResult(
-              remainingCount,
-            )
+          ? await context.backfiller.backfillFromLatestPullRequestsWithResult(remainingCount)
           : await context.backfiller.backfillFromLatestPullRequestsStartingAt(
               nextStartIssueNumber,
               remainingCount,
@@ -155,10 +136,7 @@ async function runRepositorySync(
       }
 
       outcomeCode = "PARTIAL_ERROR";
-      console.error(
-        `Error during sync for ${repository.org}/${repository.name}:`,
-        error,
-      );
+      console.error(`Error during sync for ${repository.org}/${repository.name}:`, error);
       break;
     } finally {
       await Promise.all([
@@ -194,11 +172,7 @@ function pickNextApiKey(
   allowedApiKeys: SyncApiKey[],
   exhaustedApiKeys: Set<number>,
 ): SyncApiKey | null {
-  return (
-    allowedApiKeys.find(
-      (apiKey) => !exhaustedApiKeys.has(apiKey.sync_api_key_id),
-    ) ?? null
-  );
+  return allowedApiKeys.find((apiKey) => !exhaustedApiKeys.has(apiKey.sync_api_key_id)) ?? null;
 }
 
 function buildBackfiller(
@@ -212,20 +186,10 @@ function buildBackfiller(
   userRelationshipRepository: PostgresUserRelationshipRepository;
 } {
   const repo = new PostgresRepository(repository.org, repository.name, sql);
-  const computedUserMetricsRepository =
-    new PostgresComputedUserMetricsRepository(sql);
-  const userRelationshipRepository = new PostgresUserRelationshipRepository(
-    sql,
-  );
-  const userRelationshipService = new UserRelationshipService(
-    userRelationshipRepository,
-  );
-  const ghApi = new GhApi(
-    repository.org,
-    repository.name,
-    apiKey.gh_username,
-    apiKey.api_key,
-  );
+  const computedUserMetricsRepository = new PostgresComputedUserMetricsRepository(sql);
+  const userRelationshipRepository = new PostgresUserRelationshipRepository(sql);
+  const userRelationshipService = new UserRelationshipService(userRelationshipRepository);
+  const ghApi = new GhApi(repository.org, repository.name, apiKey.gh_username, apiKey.api_key);
   const backfiller = new Backfiller(ghApi, repo, {
     archive: githubArchiveFromEnv({
       owner: repository.org,

@@ -33,9 +33,7 @@ export class AgentContextService {
     const missingPaths: string[] = [];
 
     const nodes = await Promise.all(
-      inputPaths.map((path) =>
-        this.repository.getFileSystemNodeByPath(repositoryId, path),
-      ),
+      inputPaths.map((path) => this.repository.getFileSystemNodeByPath(repositoryId, path)),
     );
 
     const files = nodes.map((computedNode, index) => {
@@ -47,9 +45,7 @@ export class AgentContextService {
 
       const node = computedNode.node_data as FileSystemNode;
       const relatedFiles = (node.related_entities ?? [])
-        .filter(
-          (entity) => entity.type === "file" && !inputSet.has(entity.path),
-        )
+        .filter((entity) => entity.type === "file" && !inputSet.has(entity.path))
         .sort((a, b) => {
           if (a.cochange_pct !== b.cochange_pct) {
             return b.cochange_pct - a.cochange_pct;

@@ -1,8 +1,5 @@
 import { env } from "node:process";
-import {
-  deepStrictEqual as assertEquals,
-  ok as assert,
-} from "node:assert/strict";
+import { deepStrictEqual as assertEquals, ok as assert } from "node:assert/strict";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createApp } from "./main.ts";
@@ -25,15 +22,10 @@ const ApiRepositoryDetailsSchema = z.object({
   last_sync_at: z.string().nullable().optional(),
 });
 
-async function getUserIdsByLogin(
-  connectionString: string,
-  logins: string[],
-): Promise<number[]> {
+async function getUserIdsByLogin(connectionString: string, logins: string[]): Promise<number[]> {
   const sql = createSqlClient(connectionString);
   try {
-    const rows = await sql.unsafe<
-      { user_id: number | string; gh_login: string }[]
-    >(
+    const rows = await sql.unsafe<{ user_id: number | string; gh_login: string }[]>(
       `
         SELECT user_id, gh_login
         FROM "user"
@@ -79,15 +71,9 @@ function restoreEnv(key: string, value: string | undefined) {
 describe("Backend E2E Tests", () => {
   describe("API Endpoints - HTTP Layer Tests", () => {
     it("GET /robots.txt blocks crawlers without auth", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
-      const authRepo = new PostgresAuthRepository(
-        createSqlClient(connectionString),
-      );
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
+      const authRepo = new PostgresAuthRepository(createSqlClient(connectionString));
       try {
         const identityService = new AuthenticationIdentityService(authRepo, {
           passwordPepper: "test-pepper",
@@ -102,10 +88,7 @@ describe("Backend E2E Tests", () => {
         const response = await app.request("/robots.txt");
 
         assertEquals(response.status, 200);
-        assertEquals(
-          response.headers.get("content-type"),
-          "text/plain; charset=UTF-8",
-        );
+        assertEquals(response.headers.get("content-type"), "text/plain; charset=UTF-8");
         assertEquals(await response.text(), "User-agent: *\nDisallow: /\n");
       } finally {
         await authRepo.close();
@@ -113,15 +96,9 @@ describe("Backend E2E Tests", () => {
     });
 
     it("GET /api/repository - returns repositories with auth", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
-      const authRepo = new PostgresAuthRepository(
-        createSqlClient(connectionString),
-      );
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
+      const authRepo = new PostgresAuthRepository(createSqlClient(connectionString));
       try {
         const identityService = new AuthenticationIdentityService(authRepo, {
           passwordPepper: "test-pepper",
@@ -140,15 +117,8 @@ describe("Backend E2E Tests", () => {
 
         // Use superuser role to bypass authz checks (test is for HTTP layer, not authz)
         const adminUsername = `superuser-${crypto.randomUUID()}@example.com`;
-        await identityService.createUser(
-          adminUsername,
-          "hunter2!",
-          "superuser",
-        );
-        const login = await identityService.authenticateWithPassword(
-          adminUsername,
-          "hunter2!",
-        );
+        await identityService.createUser(adminUsername, "hunter2!", "superuser");
+        const login = await identityService.authenticateWithPassword(adminUsername, "hunter2!");
         if (!login) {
           throw new Error("Expected login to succeed");
         }
@@ -178,15 +148,9 @@ describe("Backend E2E Tests", () => {
     });
 
     it("repository-scoped endpoints accept both numeric and encoded repository refs", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
-      const authRepo = new PostgresAuthRepository(
-        createSqlClient(connectionString),
-      );
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
+      const authRepo = new PostgresAuthRepository(createSqlClient(connectionString));
       try {
         const identityService = new AuthenticationIdentityService(authRepo, {
           passwordPepper: "test-pepper",
@@ -203,15 +167,8 @@ describe("Backend E2E Tests", () => {
         });
 
         const adminUsername = `superuser-${crypto.randomUUID()}@example.com`;
-        await identityService.createUser(
-          adminUsername,
-          "hunter2!",
-          "superuser",
-        );
-        const login = await identityService.authenticateWithPassword(
-          adminUsername,
-          "hunter2!",
-        );
+        await identityService.createUser(adminUsername, "hunter2!", "superuser");
+        const login = await identityService.authenticateWithPassword(adminUsername, "hunter2!");
         if (!login) {
           throw new Error("Expected login to succeed");
         }
@@ -241,15 +198,9 @@ describe("Backend E2E Tests", () => {
     });
 
     it("GET /api/repository - returns 401 without auth", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
-      const authRepo = new PostgresAuthRepository(
-        createSqlClient(connectionString),
-      );
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
+      const authRepo = new PostgresAuthRepository(createSqlClient(connectionString));
       try {
         const identityService = new AuthenticationIdentityService(authRepo, {
           passwordPepper: "test-pepper",
@@ -277,15 +228,9 @@ describe("Backend E2E Tests", () => {
     });
 
     it("GET /api/repository - returns 401 with invalid token", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
-      const authRepo = new PostgresAuthRepository(
-        createSqlClient(connectionString),
-      );
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
+      const authRepo = new PostgresAuthRepository(createSqlClient(connectionString));
       try {
         const identityService = new AuthenticationIdentityService(authRepo, {
           passwordPepper: "test-pepper",
@@ -323,15 +268,9 @@ describe("Backend E2E Tests", () => {
     });
 
     it("POST /api/auth/demo-login returns 404 when disabled", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
-      const authRepo = new PostgresAuthRepository(
-        createSqlClient(connectionString),
-      );
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
+      const authRepo = new PostgresAuthRepository(createSqlClient(connectionString));
       const previousEnabled = env.ENABLE_DEMO_LOGIN;
       try {
         env.ENABLE_DEMO_LOGIN = "false";
@@ -362,15 +301,9 @@ describe("Backend E2E Tests", () => {
     });
 
     it("POST /api/auth/demo-login returns 404 when enabled but not configured", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
-      const authRepo = new PostgresAuthRepository(
-        createSqlClient(connectionString),
-      );
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
+      const authRepo = new PostgresAuthRepository(createSqlClient(connectionString));
       const previousEnabled = env.ENABLE_DEMO_LOGIN;
       const previousUsername = env.DEMO_USERNAME;
       const previousPassword = env.DEMO_PASSWORD;
@@ -407,15 +340,9 @@ describe("Backend E2E Tests", () => {
     });
 
     it("POST /api/auth/demo-login returns a real login response when enabled", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
-      const authRepo = new PostgresAuthRepository(
-        createSqlClient(connectionString),
-      );
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
+      const authRepo = new PostgresAuthRepository(createSqlClient(connectionString));
       const previousEnabled = env.ENABLE_DEMO_LOGIN;
       const previousUsername = env.DEMO_USERNAME;
       const previousPassword = env.DEMO_PASSWORD;
@@ -460,15 +387,9 @@ describe("Backend E2E Tests", () => {
     });
 
     it("POST /api/auth/users - honors the requested role", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
-      const authRepo = new PostgresAuthRepository(
-        createSqlClient(connectionString),
-      );
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
+      const authRepo = new PostgresAuthRepository(createSqlClient(connectionString));
       try {
         const identityService = new AuthenticationIdentityService(authRepo, {
           passwordPepper: "test-pepper",
@@ -487,11 +408,7 @@ describe("Backend E2E Tests", () => {
 
         const adminUsername = `superuser-${crypto.randomUUID()}@example.com`;
         const adminPassword = "hunter2!";
-        await identityService.createUser(
-          adminUsername,
-          adminPassword,
-          "superuser",
-        );
+        await identityService.createUser(adminUsername, adminPassword, "superuser");
         const adminLogin = await identityService.authenticateWithPassword(
           adminUsername,
           adminPassword,
@@ -522,11 +439,7 @@ describe("Backend E2E Tests", () => {
 
         // Legacy admin accounts must not inherit superuser-only user creation.
         const legacyUsername = `admin-${crypto.randomUUID()}@example.com`;
-        await identityService.createUser(
-          legacyUsername,
-          adminPassword,
-          "admin",
-        );
+        await identityService.createUser(legacyUsername, adminPassword, "admin");
         const legacyLogin = await identityService.authenticateWithPassword(
           legacyUsername,
           adminPassword,
@@ -554,18 +467,13 @@ describe("Backend E2E Tests", () => {
 
   describe("Workspace API Endpoints", () => {
     it("GitHub signup authenticates API requests immediately without granting unrelated repository access", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
       const sql = createSqlClient(connectionString);
       const workspaceRepo = new PostgresWorkspaceRepository(sql);
-      const identityService = new AuthenticationIdentityService(
-        new PostgresAuthRepository(sql),
-        { passwordPepper: "test" },
-      );
+      const identityService = new AuthenticationIdentityService(new PostgresAuthRepository(sql), {
+        passwordPepper: "test",
+      });
       const githubId = crypto.randomUUID();
       let userId: string | undefined;
       try {
@@ -579,10 +487,7 @@ describe("Backend E2E Tests", () => {
           authzService: new AuthorizationService(workspaceRepo),
         });
         // Provision after the API instance has loaded its authentication cache.
-        const account = await new GithubLoginRepository(sql).provision(
-          githubId,
-          `api-${githubId}`,
-        );
+        const account = await new GithubLoginRepository(sql).provision(githubId, `api-${githubId}`);
         assert(account);
         userId = account.userId;
         const headers = { Authorization: `Bearer ${account.token}` };
@@ -599,9 +504,7 @@ describe("Backend E2E Tests", () => {
         const unrelated = (await repository.getRepositoryDetails())[0];
         assert(unrelated);
         const denied = await app.request(
-          `/api/repository/${encodeRepositoryId(
-            unrelated.repository_id,
-          )}/overview`,
+          `/api/repository/${encodeRepositoryId(unrelated.repository_id)}/overview`,
           { headers },
         );
         assertEquals(denied.status, 403);
@@ -616,12 +519,8 @@ describe("Backend E2E Tests", () => {
     });
 
     it("GET /api/workspaces - superuser sees all workspaces", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
       const sql = createSqlClient(connectionString);
       const authRepo = new PostgresAuthRepository(sql);
       const workspaceRepo = new PostgresWorkspaceRepository(sql);
@@ -644,15 +543,8 @@ describe("Backend E2E Tests", () => {
 
         // Create a superuser
         const superUsername = `super-${crypto.randomUUID()}@example.com`;
-        await identityService.createUser(
-          superUsername,
-          "hunter2!",
-          "superuser",
-        );
-        const login = await identityService.authenticateWithPassword(
-          superUsername,
-          "hunter2!",
-        );
+        await identityService.createUser(superUsername, "hunter2!", "superuser");
+        const login = await identityService.authenticateWithPassword(superUsername, "hunter2!");
         if (!login) throw new Error("Expected login to succeed");
 
         // Create a test workspace
@@ -672,22 +564,15 @@ describe("Backend E2E Tests", () => {
         assertEquals(response.status, 200);
         const workspaces = await response.json();
         assert(Array.isArray(workspaces), "Should return array");
-        assert(
-          workspaces.length >= 1,
-          "Superuser should see at least one workspace",
-        );
+        assert(workspaces.length >= 1, "Superuser should see at least one workspace");
       } finally {
         await authRepo.close();
       }
     });
 
     it("GET /api/workspaces - user sees only their workspaces", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
       const sql = createSqlClient(connectionString);
       const authRepo = new PostgresAuthRepository(sql);
       const workspaceRepo = new PostgresWorkspaceRepository(sql);
@@ -710,15 +595,8 @@ describe("Backend E2E Tests", () => {
 
         // Create a regular user
         const userUsername = `user-${crypto.randomUUID()}@example.com`;
-        const createdUser = await identityService.createUser(
-          userUsername,
-          "hunter2!",
-          "user",
-        );
-        const login = await identityService.authenticateWithPassword(
-          userUsername,
-          "hunter2!",
-        );
+        const createdUser = await identityService.createUser(userUsername, "hunter2!", "user");
+        const login = await identityService.authenticateWithPassword(userUsername, "hunter2!");
         if (!login) throw new Error("Expected login to succeed");
 
         // User has no workspaces initially
@@ -727,11 +605,7 @@ describe("Backend E2E Tests", () => {
         });
         assertEquals(response1.status, 200);
         const workspaces1 = await response1.json();
-        assertEquals(
-          workspaces1.length,
-          0,
-          "User should see no workspaces initially",
-        );
+        assertEquals(workspaces1.length, 0, "User should see no workspaces initially");
 
         // Create a workspace and add the user
         const workspace = await workspaceRepo.createWorkspace(
@@ -740,11 +614,7 @@ describe("Backend E2E Tests", () => {
           "user",
           null,
         );
-        await workspaceRepo.addUserToWorkspace(
-          workspace.workspaceId,
-          createdUser.userId,
-          "owner",
-        );
+        await workspaceRepo.addUserToWorkspace(workspace.workspaceId, createdUser.userId, "owner");
 
         // Now user should see one workspace
         const response2 = await app.request("/api/workspaces", {
@@ -756,10 +626,9 @@ describe("Backend E2E Tests", () => {
         assertEquals(workspaces2[0].name, "User Workspace");
         assertEquals(workspaces2[0].repositoryIds, undefined);
 
-        const groupedResponse = await app.request(
-          "/api/workspaces?includeRepositories=1",
-          { headers: { Authorization: `Bearer ${login.token}` } },
-        );
+        const groupedResponse = await app.request("/api/workspaces?includeRepositories=1", {
+          headers: { Authorization: `Bearer ${login.token}` },
+        });
         assertEquals(groupedResponse.status, 200);
         const grouped = await groupedResponse.json();
         assertEquals(grouped.length, 1);
@@ -771,12 +640,8 @@ describe("Backend E2E Tests", () => {
     });
 
     it("GET /api/workspaces - demo user sees empty array", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
       const sql = createSqlClient(connectionString);
       const authRepo = new PostgresAuthRepository(sql);
       const workspaceRepo = new PostgresWorkspaceRepository(sql);
@@ -800,10 +665,7 @@ describe("Backend E2E Tests", () => {
         // Create a demo user
         const demoUsername = `demo-${crypto.randomUUID()}@example.com`;
         await identityService.createUser(demoUsername, "hunter2!", "demo");
-        const login = await identityService.authenticateWithPassword(
-          demoUsername,
-          "hunter2!",
-        );
+        const login = await identityService.authenticateWithPassword(demoUsername, "hunter2!");
         if (!login) throw new Error("Expected login to succeed");
 
         const response = await app.request("/api/workspaces", {
@@ -819,12 +681,8 @@ describe("Backend E2E Tests", () => {
     });
 
     it("POST /api/workspaces - user can create only user workspaces as owner", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
       const sql = createSqlClient(connectionString);
       const authRepo = new PostgresAuthRepository(sql);
       const workspaceRepo = new PostgresWorkspaceRepository(sql);
@@ -847,15 +705,8 @@ describe("Backend E2E Tests", () => {
 
         // Create a regular user
         const userUsername = `user-${crypto.randomUUID()}@example.com`;
-        const createdUser = await identityService.createUser(
-          userUsername,
-          "hunter2!",
-          "user",
-        );
-        const login = await identityService.authenticateWithPassword(
-          userUsername,
-          "hunter2!",
-        );
+        const createdUser = await identityService.createUser(userUsername, "hunter2!", "user");
+        const login = await identityService.authenticateWithPassword(userUsername, "hunter2!");
         if (!login) throw new Error("Expected login to succeed");
 
         const response = await app.request("/api/workspaces", {
@@ -879,11 +730,7 @@ describe("Backend E2E Tests", () => {
           createdUser.userId,
           workspace.workspaceId,
         );
-        assertEquals(
-          isInWorkspace,
-          true,
-          "Creator should be added to their workspace",
-        );
+        assertEquals(isInWorkspace, true, "Creator should be added to their workspace");
         const membership = await sql<{ role: string }[]>`
           SELECT workspace_role AS role FROM workspace_member
           WHERE workspace_id = ${workspace.workspaceId}
@@ -896,12 +743,8 @@ describe("Backend E2E Tests", () => {
     });
 
     it("POST /api/workspaces - demo user cannot create workspace", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
       const sql = createSqlClient(connectionString);
       const authRepo = new PostgresAuthRepository(sql);
       const workspaceRepo = new PostgresWorkspaceRepository(sql);
@@ -925,10 +768,7 @@ describe("Backend E2E Tests", () => {
         // Create a demo user
         const demoUsername = `demo-${crypto.randomUUID()}@example.com`;
         await identityService.createUser(demoUsername, "hunter2!", "demo");
-        const login = await identityService.authenticateWithPassword(
-          demoUsername,
-          "hunter2!",
-        );
+        const login = await identityService.authenticateWithPassword(demoUsername, "hunter2!");
         if (!login) throw new Error("Expected login to succeed");
 
         const response = await app.request("/api/workspaces", {
@@ -949,12 +789,8 @@ describe("Backend E2E Tests", () => {
     });
 
     it("POST /api/repository - requires workspaceId", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
       const sql = createSqlClient(connectionString);
       const authRepo = new PostgresAuthRepository(sql);
       const workspaceRepo = new PostgresWorkspaceRepository(sql);
@@ -977,15 +813,8 @@ describe("Backend E2E Tests", () => {
 
         // Create a superuser
         const superUsername = `super-${crypto.randomUUID()}@example.com`;
-        await identityService.createUser(
-          superUsername,
-          "hunter2!",
-          "superuser",
-        );
-        const login = await identityService.authenticateWithPassword(
-          superUsername,
-          "hunter2!",
-        );
+        await identityService.createUser(superUsername, "hunter2!", "superuser");
+        const login = await identityService.authenticateWithPassword(superUsername, "hunter2!");
         if (!login) throw new Error("Expected login to succeed");
 
         // Try to create repo without workspaceId
@@ -1007,12 +836,8 @@ describe("Backend E2E Tests", () => {
     });
 
     it("manual management endpoints reject ordinary users", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
       const sql = createSqlClient(connectionString);
       const authRepo = new PostgresAuthRepository(sql);
       const workspaceRepo = new PostgresWorkspaceRepository(sql);
@@ -1036,10 +861,7 @@ describe("Backend E2E Tests", () => {
         // Create a user
         const userUsername = `user-${crypto.randomUUID()}@example.com`;
         await identityService.createUser(userUsername, "hunter2!", "user");
-        const login = await identityService.authenticateWithPassword(
-          userUsername,
-          "hunter2!",
-        );
+        const login = await identityService.authenticateWithPassword(userUsername, "hunter2!");
         if (!login) throw new Error("Expected login to succeed");
 
         // Create a workspace that the user is NOT a member of
@@ -1087,18 +909,10 @@ describe("Backend E2E Tests", () => {
     });
 
     it("POST/PATCH team endpoints manage manual teams", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
-      const authRepo = new PostgresAuthRepository(
-        createSqlClient(connectionString),
-      );
-      const teamRepo = new PostgresTeamRepository(
-        createSqlClient(connectionString),
-      );
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
+      const authRepo = new PostgresAuthRepository(createSqlClient(connectionString));
+      const teamRepo = new PostgresTeamRepository(createSqlClient(connectionString));
 
       try {
         const identityService = new AuthenticationIdentityService(authRepo, {
@@ -1117,15 +931,8 @@ describe("Backend E2E Tests", () => {
         });
 
         const adminUsername = `superuser-${crypto.randomUUID()}@example.com`;
-        await identityService.createUser(
-          adminUsername,
-          "hunter2!",
-          "superuser",
-        );
-        const login = await identityService.authenticateWithPassword(
-          adminUsername,
-          "hunter2!",
-        );
+        await identityService.createUser(adminUsername, "hunter2!", "superuser");
+        const login = await identityService.authenticateWithPassword(adminUsername, "hunter2!");
         if (!login) {
           throw new Error("Expected login to succeed");
         }
@@ -1137,20 +944,17 @@ describe("Backend E2E Tests", () => {
           "bradfitz",
         ]);
 
-        const createResponse = await app.request(
-          `/api/repository/${repositoryRef}/teams`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Cookie: `auth-token=${login.token}`,
-            },
-            body: JSON.stringify({
-              name: `API Team ${crypto.randomUUID().slice(0, 8)}`,
-              userIds: initialUserIds,
-            }),
+        const createResponse = await app.request(`/api/repository/${repositoryRef}/teams`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `auth-token=${login.token}`,
           },
-        );
+          body: JSON.stringify({
+            name: `API Team ${crypto.randomUUID().slice(0, 8)}`,
+            userIds: initialUserIds,
+          }),
+        });
 
         assertEquals(createResponse.status, 201);
         const created = await createResponse.json();
@@ -1203,25 +1007,17 @@ describe("Backend E2E Tests", () => {
     });
 
     it("GET /api/repository/:repositoryId/teams returns snapshot", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
-      const authRepo = new PostgresAuthRepository(
-        createSqlClient(connectionString),
-      );
-      const teamRepo = new PostgresTeamRepository(
-        createSqlClient(connectionString),
-      );
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
+      const authRepo = new PostgresAuthRepository(createSqlClient(connectionString));
+      const teamRepo = new PostgresTeamRepository(createSqlClient(connectionString));
       const sql = createSqlClient(connectionString);
 
       try {
-        await sql.unsafe(
-          `DELETE FROM teams WHERE repository_id = $1 AND name = $2`,
-          [1, "Snapshot Team"],
-        );
+        await sql.unsafe(`DELETE FROM teams WHERE repository_id = $1 AND name = $2`, [
+          1,
+          "Snapshot Team",
+        ]);
 
         const userIds = await getUserIdsByLogin(connectionString, [
           "danderson",
@@ -1246,27 +1042,17 @@ describe("Backend E2E Tests", () => {
         });
 
         const adminUsername = `superuser-${crypto.randomUUID()}@example.com`;
-        await identityService.createUser(
-          adminUsername,
-          "hunter2!",
-          "superuser",
-        );
-        const login = await identityService.authenticateWithPassword(
-          adminUsername,
-          "hunter2!",
-        );
+        await identityService.createUser(adminUsername, "hunter2!", "superuser");
+        const login = await identityService.authenticateWithPassword(adminUsername, "hunter2!");
         if (!login) {
           throw new Error("Expected login to succeed");
         }
 
-        const response = await app.request(
-          `/api/repository/${encodeRepositoryId(1)}/teams`,
-          {
-            headers: {
-              Cookie: `auth-token=${login.token}`,
-            },
+        const response = await app.request(`/api/repository/${encodeRepositoryId(1)}/teams`, {
+          headers: {
+            Cookie: `auth-token=${login.token}`,
           },
-        );
+        });
 
         assertEquals(response.status, 200);
         const teams = await response.json();
@@ -1282,36 +1068,24 @@ describe("Backend E2E Tests", () => {
     });
 
     it("GET /api/repository/:repositoryId/teams/:teamId/members returns snapshot", async () => {
-      const {
-        repository,
-        ghApi,
-        connectionString,
-        computedUserMetricsRepository,
-      } = await getTestDatabase();
-      const authRepo = new PostgresAuthRepository(
-        createSqlClient(connectionString),
-      );
-      const teamRepo = new PostgresTeamRepository(
-        createSqlClient(connectionString),
-      );
+      const { repository, ghApi, connectionString, computedUserMetricsRepository } =
+        await getTestDatabase();
+      const authRepo = new PostgresAuthRepository(createSqlClient(connectionString));
+      const teamRepo = new PostgresTeamRepository(createSqlClient(connectionString));
       const sql = createSqlClient(connectionString);
 
       try {
-        await sql.unsafe(
-          `DELETE FROM teams WHERE repository_id = $1 AND name = $2`,
-          [1, "Snapshot Members Team"],
-        );
+        await sql.unsafe(`DELETE FROM teams WHERE repository_id = $1 AND name = $2`, [
+          1,
+          "Snapshot Members Team",
+        ]);
 
         const userIds = await getUserIdsByLogin(connectionString, [
           "danderson",
           "crawshaw",
           "bradfitz",
         ]);
-        const team = await teamRepo.createManualTeam(
-          1,
-          "Snapshot Members Team",
-          userIds,
-        );
+        const team = await teamRepo.createManualTeam(1, "Snapshot Members Team", userIds);
 
         const identityService = new AuthenticationIdentityService(authRepo, {
           passwordPepper: "test-pepper",
@@ -1329,23 +1103,14 @@ describe("Backend E2E Tests", () => {
         });
 
         const adminUsername = `superuser-${crypto.randomUUID()}@example.com`;
-        await identityService.createUser(
-          adminUsername,
-          "hunter2!",
-          "superuser",
-        );
-        const login = await identityService.authenticateWithPassword(
-          adminUsername,
-          "hunter2!",
-        );
+        await identityService.createUser(adminUsername, "hunter2!", "superuser");
+        const login = await identityService.authenticateWithPassword(adminUsername, "hunter2!");
         if (!login) {
           throw new Error("Expected login to succeed");
         }
 
         const response = await app.request(
-          `/api/repository/${encodeRepositoryId(
-            1,
-          )}/teams/${team.teamId}/members`,
+          `/api/repository/${encodeRepositoryId(1)}/teams/${team.teamId}/members`,
           {
             headers: {
               Cookie: `auth-token=${login.token}`,
@@ -1356,9 +1121,7 @@ describe("Backend E2E Tests", () => {
         assertEquals(response.status, 200);
         const members = await response.json();
         expect(
-          members.map((member: Record<string, unknown>) =>
-            sanitizeTeamMemberSnapshot(member),
-          ),
+          members.map((member: Record<string, unknown>) => sanitizeTeamMemberSnapshot(member)),
         ).toMatchSnapshot();
       } finally {
         await sql.end();

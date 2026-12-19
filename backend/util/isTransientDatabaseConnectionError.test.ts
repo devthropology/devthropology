@@ -21,19 +21,13 @@ test("detects transient network, driver, and PostgreSQL error codes", () => {
     "08006",
   ]) {
     assertEquals(isTransientDatabaseConnectionError({ code }), true, code);
-    assertEquals(
-      isTransientDatabaseConnectionError({ cause: { code } }),
-      true,
-      `nested ${code}`,
-    );
+    assertEquals(isTransientDatabaseConnectionError({ cause: { code } }), true, `nested ${code}`);
   }
 });
 
 test("detects postgres startup messages", () => {
   assertEquals(
-    isTransientDatabaseConnectionError(
-      "the database system is not yet accepting connections",
-    ),
+    isTransientDatabaseConnectionError("the database system is not yet accepting connections"),
     true,
   );
 });
@@ -49,8 +43,5 @@ test("detects nested transient connection errors", () => {
 });
 
 test("ignores non-transient errors", () => {
-  assertEquals(
-    isTransientDatabaseConnectionError({ message: "relation does not exist" }),
-    false,
-  );
+  assertEquals(isTransientDatabaseConnectionError({ message: "relation does not exist" }), false);
 });

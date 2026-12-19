@@ -8,9 +8,7 @@ export const SyncJobSchema = z.object({
   duration_seconds: z.union([z.coerce.number(), z.null()]),
   started_at: z
     .union([z.string(), z.date()])
-    .transform((value) =>
-      value instanceof Date ? value.toISOString() : value,
-    ),
+    .transform((value) => (value instanceof Date ? value.toISOString() : value)),
   completed_at: z.union([z.string(), z.date(), z.null()]).transform((value) => {
     if (value === null) {
       return null;
@@ -19,9 +17,7 @@ export const SyncJobSchema = z.object({
   }),
   inserted_at: z
     .union([z.string(), z.date()])
-    .transform((value) =>
-      value instanceof Date ? value.toISOString() : value,
-    ),
+    .transform((value) => (value instanceof Date ? value.toISOString() : value)),
 });
 
 export type SyncJob = z.infer<typeof SyncJobSchema>;

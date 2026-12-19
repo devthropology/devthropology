@@ -37,15 +37,10 @@ function fixture() {
     },
     fetcher: (input, init) => {
       calls++;
-      assertEquals(
-        String(input),
-        "https://api.github.com/app/installations/456/access_tokens",
-      );
+      assertEquals(String(input), "https://api.github.com/app/installations/456/access_tokens");
       assertEquals(init?.method, "POST");
       assertEquals(JSON.parse(String(init?.body)), { repository_ids: [789] });
-      assert(
-        new Headers(init?.headers).get("Authorization")?.startsWith("Bearer "),
-      );
+      assert(new Headers(init?.headers).get("Authorization")?.startsWith("Bearer "));
       return Promise.resolve(
         Response.json(
           response ?? {
@@ -73,9 +68,7 @@ function fixture() {
 test("installation credentials cache and share initial mint and renewal", async () => {
   const f = fixture();
   assertEquals(
-    await Promise.all(
-      Array.from({ length: 5 }, () => f.credentials.getAuthorizationHeader()),
-    ),
+    await Promise.all(Array.from({ length: 5 }, () => f.credentials.getAuthorizationHeader())),
     Array(5).fill("Bearer token-1"),
   );
   assertEquals(f.calls(), 1);
@@ -112,10 +105,7 @@ test("failed renewal cannot reuse stale token and can recover on next request", 
   await f.credentials.getAuthorizationHeader();
   f.advance(3_600_000);
   f.respond({ message: "denied" }, 403);
-  await assertRejects(
-    () => f.credentials.getAuthorizationHeader(),
-    ConnectionError,
-  );
+  await assertRejects(() => f.credentials.getAuthorizationHeader(), ConnectionError);
   f.respond(undefined);
   assertEquals(await f.credentials.getAuthorizationHeader(), "Bearer token-3");
 });
@@ -141,10 +131,7 @@ function fakeSql(connections: unknown[], owned: unknown[]): SqlClient {
 }
 
 test("sync resolver preserves legacy and fails closed for unauthorized/unverified connections", async () => {
-  assertEquals(
-    await resolveGithubSyncCredentials(fakeSql([], []), user, 16),
-    undefined,
-  );
+  assertEquals(await resolveGithubSyncCredentials(fakeSql([], []), user, 16), undefined);
   for (const [connections, owned] of [
     [[connection], []],
     [[{ ...connection, accountLogin: null }], [{ workspaceId: "workspace" }]],
@@ -180,11 +167,7 @@ test("sync resolver rejects corrupt repository identity as server error, not aut
         ),
       (error: unknown) => {
         assert(error instanceof Error);
-        assert(
-          error.message.includes(
-            "Saved GitHub repository identity is invalid.",
-          ),
-        );
+        assert(error.message.includes("Saved GitHub repository identity is invalid."));
         assert(!(error instanceof ConnectionError));
         return true;
       },

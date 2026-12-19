@@ -64,10 +64,7 @@ export function createCli(actions: CliActions): Command {
       if (env.GH_TOKEN === undefined) command.error("GH_TOKEN is required");
       command.setOptionValue("ghToken", env.GH_TOKEN);
     })
-    .addHelpText(
-      "after",
-      "\nEnvironment:\n  GH_TOKEN  GitHub API token (required)",
-    )
+    .addHelpText("after", "\nEnvironment:\n  GH_TOKEN  GitHub API token (required)")
     .requiredOption("-r, --repo <repo>", "Repository name including org")
     .requiredOption("-u, --username <username>", "YOUR username")
     .option(
@@ -77,9 +74,7 @@ export function createCli(actions: CliActions): Command {
     .option("-a, --all", "backfill data for all users")
     .option("--allLastSeen", "backfill from last seen (also accepts -als)")
     .argument("[users...]")
-    .action((users: string[], options: BackfillOptions) =>
-      actions.backfill(options, users),
-    );
+    .action((users: string[], options: BackfillOptions) => actions.backfill(options, users));
 
   root
     .command("auth")
@@ -89,20 +84,14 @@ export function createCli(actions: CliActions): Command {
     .requiredOption("-u, --username <username>", "Username to create")
     .requiredOption("-p, --password <password>", "Password for the user")
     .option("-r, --role <role>", "Role for the user", "admin")
-    .option(
-      "--print-token",
-      "Print bearer token after creation (local/dev use only)",
-    )
+    .option("--print-token", "Print bearer token after creation (local/dev use only)")
     .action((options: CreateUserOptions) => actions.createUser(options));
 
   root
     .command("backfill-enhanced-pr-stats")
     .description("Backfill enhanced PR stats from stored PostgreSQL data")
     .option("-r, --repo <repo>", "Repository name including org")
-    .option(
-      "--all-repositories",
-      "Run sequentially for every repository in the database",
-    )
+    .option("--all-repositories", "Run sequentially for every repository in the database")
     .option(
       "-d, --databaseUrl <url>",
       "PostgreSQL connection string (defaults to env DATABASE_URL_PG)",

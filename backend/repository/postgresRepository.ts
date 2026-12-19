@@ -39,10 +39,7 @@ import {
   MonthlyMetricPoint,
   MonthlyMetricPointSchema,
 } from "../../shared/models/userMonthlyMetrics.ts";
-import {
-  FileSystemPR,
-  FileSystemPRSchema,
-} from "../../shared/models/fileSystemTree.ts";
+import { FileSystemPR, FileSystemPRSchema } from "../../shared/models/fileSystemTree.ts";
 import { type GithubUserProfileSnapshot } from "../../shared/models/githubUser.ts";
 import { PullRequestEnhancedStats } from "../../shared/models/pullRequestEnhancedStats.ts";
 import { State } from "../models/gh/state.ts";
@@ -130,18 +127,13 @@ function buildBulkInsert(
     })
     .join(",");
 
-  const query = `INSERT INTO ${table} (${columns.join(
-    ", ",
-  )}) VALUES ${placeholders}`;
+  const query = `INSERT INTO ${table} (${columns.join(", ")}) VALUES ${placeholders}`;
   return { query, values };
 }
 
 export class PostgresRepository implements IRepository {
   private sql: SqlClient;
-  private readonly userCache = new Map<
-    number,
-    { dbId: number; type: string | null }
-  >();
+  private readonly userCache = new Map<number, { dbId: number; type: string | null }>();
   private org: string;
   private repo: string;
   private repoId: number | null = null;
@@ -184,8 +176,7 @@ export class PostgresRepository implements IRepository {
   }
 
   async getRepositoryId(org: string, repo: string): Promise<number> {
-    const existingQuery =
-      "SELECT repository_id FROM repository WHERE org = $1 AND name = $2";
+    const existingQuery = "SELECT repository_id FROM repository WHERE org = $1 AND name = $2";
     const existingResult = await this.sql.unsafe(existingQuery, [org, repo]);
 
     if (existingResult.length > 0) {
@@ -199,9 +190,7 @@ export class PostgresRepository implements IRepository {
   }
 
   async getOrCreateUsers(users: User[]): Promise<Map<number, number>> {
-    const uncachedIds = users
-      .filter((user) => !this.userCache.has(user.id))
-      .map((user) => user.id);
+    const uncachedIds = users.filter((user) => !this.userCache.has(user.id)).map((user) => user.id);
     if (uncachedIds.length > 0) {
       const rows = await this.sql.unsafe(getAllUsers, [uncachedIds]);
       for (const row of rows) {
@@ -216,11 +205,7 @@ export class PostgresRepository implements IRepository {
     for (const user of users) {
       let cached = this.userCache.get(user.id);
       if (!cached) {
-        const [row] = await this.sql.unsafe(insertUser, [
-          user.id,
-          user.login,
-          user.type ?? null,
-        ]);
+        const [row] = await this.sql.unsafe(insertUser, [user.id, user.login, user.type ?? null]);
         cached = { dbId: Number(row.user_id), type: row.gh_type };
         this.userCache.set(user.id, cached);
       } else if (user.type != null && user.type !== cached.type) {
@@ -246,10 +231,7 @@ export class PostgresRepository implements IRepository {
   }
 
   // Additional methods to implement interface
-  async insertIssue(
-    issue: HydratedIssue,
-    stats: PullRequestEnhancedStats | number,
-  ): Promise<void> {
+  async insertIssue(issue: HydratedIssue, stats: PullRequestEnhancedStats | number): Promise<void> {
     const enhancedStats =
       typeof stats === "number"
         ? {
@@ -412,21 +394,19 @@ export class PostgresRepository implements IRepository {
       }
 
       // Insert issue comments
-      const issueCommentRows: SqlValue[][] = pr.issueCommentList.map(
-        (comment) => {
-          if (comment.user === null) throw new Error("comment user is null");
-          const dbUserId = ghUserIdToDbUserId.get(comment.user.id)!;
-          return [
-            issueId,
-            comment.id,
-            dbUserId,
-            comment.body,
-            comment.author_association,
-            comment.created_at,
-            comment.updated_at,
-          ] as SqlValue[];
-        },
-      );
+      const issueCommentRows: SqlValue[][] = pr.issueCommentList.map((comment) => {
+        if (comment.user === null) throw new Error("comment user is null");
+        const dbUserId = ghUserIdToDbUserId.get(comment.user.id)!;
+        return [
+          issueId,
+          comment.id,
+          dbUserId,
+          comment.body,
+          comment.author_association,
+          comment.created_at,
+          comment.updated_at,
+        ] as SqlValue[];
+      });
       for (const batch of chunkByParams(issueCommentRows, 7)) {
         const { query, values } = buildBulkInsert(
           "issue_comment",
@@ -495,10 +475,7 @@ export class PostgresRepository implements IRepository {
       }
 
       // Insert rounds of reviews
-      await sql.unsafe(insertRoundOfReviews, [
-        dbPrId,
-        enhancedStats.roundsOfReview,
-      ]);
+      await sql.unsafe(insertRoundOfReviews, [dbPrId, enhancedStats.roundsOfReview]);
       await sql.unsafe(insertPullRequestEnhancedStats, [
         dbPrId,
         enhancedStats.roundsOfReview,
@@ -533,17 +510,11 @@ export class PostgresRepository implements IRepository {
       AND repository_id = $1
       AND issue_type_id != $2
     `;
-    const result = await this.sql.unsafe(query, [
-      repoId,
-      IssueType.PULL_REQUEST,
-    ]);
+    const result = await this.sql.unsafe(query, [repoId, IssueType.PULL_REQUEST]);
     return result.map((row) => Number(row.gh_issue_id));
   }
 
-  async getOpenPullRequestsToSkip(
-    userName: string,
-    created: Date,
-  ): Promise<number[]> {
+  async getOpenPullRequestsToSkip(userName: string, created: Date): Promise<number[]> {
     const repoId = await this.getRepositoryId(this.org, this.repo);
     const result = await this.sql.unsafe(getOpenPullRequestsToSkip, [
       repoId,
@@ -555,16 +526,11 @@ export class PostgresRepository implements IRepository {
 
   async getAllProcessedPullRequests(userName: string): Promise<number[]> {
     const repoId = await this.getRepositoryId(this.org, this.repo);
-    const result = await this.sql.unsafe(getAllProcessedPullRequests, [
-      repoId,
-      userName,
-    ]);
+    const result = await this.sql.unsafe(getAllProcessedPullRequests, [repoId, userName]);
     return result.map((row) => Number(row.gh_issue_id));
   }
 
-  async getFullIssue(
-    ghIssueNumber: number,
-  ): Promise<FullIssue | FullPullRequest> {
+  async getFullIssue(ghIssueNumber: number): Promise<FullIssue | FullPullRequest> {
     const {
       FullIssueSchema,
       FullPullRequestSchema,
@@ -589,14 +555,13 @@ export class PostgresRepository implements IRepository {
     }
 
     const prId = PostgresPullRequestSchema.parse(pr)._pr_id;
-    const [fileRows, commentRows, issueCommentRows, commitRows, reviewRows] =
-      await Promise.all([
-        this.getFiles(prId),
-        this.getComments(prId),
-        this.getIssueComments(issue._id),
-        this.getCommits(prId),
-        this.getReviews(prId),
-      ]);
+    const [fileRows, commentRows, issueCommentRows, commitRows, reviewRows] = await Promise.all([
+      this.getFiles(prId),
+      this.getComments(prId),
+      this.getIssueComments(issue._id),
+      this.getCommits(prId),
+      this.getReviews(prId),
+    ]);
 
     const pullRequest = FullPullRequestSchema.parse({
       ...PostgresPullRequestSchema.parse(pr),
@@ -614,13 +579,9 @@ export class PostgresRepository implements IRepository {
           ...DbCommentSchema.parse({
             ...row,
             created_at:
-              row.created_at instanceof Date
-                ? row.created_at.toISOString()
-                : row.created_at,
+              row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
             updated_at:
-              row.updated_at instanceof Date
-                ? row.updated_at.toISOString()
-                : row.updated_at,
+              row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
           }),
           user: DbUserSchema.parse(row),
         };
@@ -630,13 +591,9 @@ export class PostgresRepository implements IRepository {
           ...DbCommentSchema.parse({
             ...row,
             created_at:
-              row.created_at instanceof Date
-                ? row.created_at.toISOString()
-                : row.created_at,
+              row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
             updated_at:
-              row.updated_at instanceof Date
-                ? row.updated_at.toISOString()
-                : row.updated_at,
+              row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
           }),
           user: DbUserSchema.parse(row),
         };
@@ -646,9 +603,7 @@ export class PostgresRepository implements IRepository {
           ...DbCommitSchema.parse({
             ...row,
             committed_at:
-              row.committed_at instanceof Date
-                ? row.committed_at.toISOString()
-                : row.committed_at,
+              row.committed_at instanceof Date ? row.committed_at.toISOString() : row.committed_at,
           }),
           user: DbUserSchema.parse(row),
         };
@@ -658,9 +613,7 @@ export class PostgresRepository implements IRepository {
           ...DbReviewSchema.parse({
             ...row,
             submitted_at:
-              row.submitted_at instanceof Date
-                ? row.submitted_at.toISOString()
-                : row.submitted_at,
+              row.submitted_at instanceof Date ? row.submitted_at.toISOString() : row.submitted_at,
           }),
           user: DbUserSchema.parse(row),
         };
@@ -670,8 +623,7 @@ export class PostgresRepository implements IRepository {
   }
 
   async getIssue(ghIssueNumber: number): Promise<DbRow> {
-    const { PostgresIssueWithUserSchema } =
-      await import("../models/dbTypes.ts");
+    const { PostgresIssueWithUserSchema } = await import("../models/dbTypes.ts");
 
     const repoId = await this.getRepositoryId(this.org, this.repo);
     const query = `
@@ -784,20 +736,12 @@ export class PostgresRepository implements IRepository {
     endDate: Date,
     repositoryId: number,
   ): Promise<PrTiming[]> {
-    const rawData = await getMergedPrTiming(
-      this.sql,
-      repositoryId,
-      startDate,
-      endDate,
-    );
+    const rawData = await getMergedPrTiming(this.sql, repositoryId, startDate, endDate);
     return z.array(PrTimingSchema).parse(rawData);
   }
 
   // TODO: Should userId be passed in? Perhaps service.ts maps to userId
-  async getUserStatsForUi(
-    repositoryId: number,
-    username: string,
-  ): Promise<UserStatsForUi> {
+  async getUserStatsForUi(repositoryId: number, username: string): Promise<UserStatsForUi> {
     const [stats, repoInfo] = await Promise.all([
       this.sql.unsafe(getUserStats, [repositoryId, username]),
       this.sql.unsafe(getRepositoryInfo, [repositoryId]),
@@ -855,18 +799,10 @@ export class PostgresRepository implements IRepository {
     }
     const userId = userResult[0].user_id;
 
-    const issueReviews = await getUserIssueReviews(
-      this.sql,
-      userId,
-      repositoryId,
-      limit,
-      offset,
-    );
+    const issueReviews = await getUserIssueReviews(this.sql, userId, repositoryId, limit, offset);
 
     return UserIssueStatsSchema.parse({
-      recent_issue_reviews: z
-        .array(RecentIssueReviewSchema)
-        .parse(issueReviews),
+      recent_issue_reviews: z.array(RecentIssueReviewSchema).parse(issueReviews),
       repo_owner: repoInfo[0].org,
       repo_name: repoInfo[0].name,
     });
@@ -920,17 +856,13 @@ export class PostgresRepository implements IRepository {
     return Array.from(userMap.values());
   }
 
-  async getUserActivityOverview(
-    repositoryId: number,
-  ): Promise<UserActivityOverview[]> {
+  async getUserActivityOverview(repositoryId: number): Promise<UserActivityOverview[]> {
     const rawData = await this.sql.unsafe(debugUserActivity, [repositoryId]);
     return z.array(UserActivityOverviewSchema).parse(rawData);
   }
 
   async getRepositoryUserLogins(repositoryId: number): Promise<string[]> {
-    const rawData = await this.sql.unsafe(getRepositoryUserLogins, [
-      repositoryId,
-    ]);
+    const rawData = await this.sql.unsafe(getRepositoryUserLogins, [repositoryId]);
     return z
       .array(z.object({ gh_login: z.string() }))
       .parse(rawData)
@@ -1044,21 +976,12 @@ export class PostgresRepository implements IRepository {
     repositoryId: number,
     limit: number,
   ): Promise<RenamedFileForBackfill[]> {
-    const rawData = await this.sql.unsafe(getRenamedFilesForBackfill, [
-      repositoryId,
-      limit,
-    ]);
+    const rawData = await this.sql.unsafe(getRenamedFilesForBackfill, [repositoryId, limit]);
     return z.array(RenamedFileForBackfillSchema).parse(rawData);
   }
 
-  async updatePreviousFilename(
-    pullRequestFileId: number,
-    previousFilename: string,
-  ): Promise<void> {
-    await this.sql.unsafe(updatePreviousFilename, [
-      previousFilename,
-      pullRequestFileId,
-    ]);
+  async updatePreviousFilename(pullRequestFileId: number, previousFilename: string): Promise<void> {
+    await this.sql.unsafe(updatePreviousFilename, [previousFilename, pullRequestFileId]);
   }
 
   async getDirectoryStats(
@@ -1136,9 +1059,7 @@ export class PostgresRepository implements IRepository {
     }
   }
 
-  async getRepositoryOverview(
-    repositoryId: number,
-  ): Promise<ComputedRepositoryOverview | null> {
+  async getRepositoryOverview(repositoryId: number): Promise<ComputedRepositoryOverview | null> {
     const result = await getRepositoryOverview(this.sql, repositoryId);
 
     if (result.length === 0) {
@@ -1148,10 +1069,7 @@ export class PostgresRepository implements IRepository {
     return ComputedRepositoryOverviewSchema.parse(result[0]);
   }
 
-  async persistFileSystem(
-    repositoryId: number,
-    nodes: ComputedFileSystemNode[],
-  ): Promise<void> {
+  async persistFileSystem(repositoryId: number, nodes: ComputedFileSystemNode[]): Promise<void> {
     try {
       await this.sql.begin(async (tx) => {
         // Delete existing filesystem data for this repository
@@ -1173,12 +1091,7 @@ export class PostgresRepository implements IRepository {
     parentPath: string,
     levels: number[],
   ): Promise<ComputedFileSystemNode[]> {
-    const rawData = await getFileSystemNodes(
-      this.sql,
-      repositoryId,
-      parentPath,
-      levels,
-    );
+    const rawData = await getFileSystemNodes(this.sql, repositoryId, parentPath, levels);
     return z.array(ComputedFileSystemNodeSchema).parse(rawData);
   }
 
@@ -1192,9 +1105,7 @@ export class PostgresRepository implements IRepository {
   }
 
   private formatMonthKey(month: unknown): string {
-    return month instanceof Date
-      ? month.toISOString().slice(0, 7)
-      : String(month).slice(0, 7);
+    return month instanceof Date ? month.toISOString().slice(0, 7) : String(month).slice(0, 7);
   }
 
   async getUserMonthlyAuthoredMetrics(
@@ -1204,10 +1115,7 @@ export class PostgresRepository implements IRepository {
     prsMerged: MonthlyMetricPoint[];
     linesModified: MonthlyMetricPoint[];
   }> {
-    const rawData = await this.sql.unsafe(getUserMonthlyAuthoredMetrics, [
-      repositoryId,
-      username,
-    ]);
+    const rawData = await this.sql.unsafe(getUserMonthlyAuthoredMetrics, [repositoryId, username]);
     const prsMerged: MonthlyMetricPoint[] = [];
     const linesModified: MonthlyMetricPoint[] = [];
     for (const row of rawData) {
@@ -1235,11 +1143,7 @@ export class PostgresRepository implements IRepository {
     prsReviewed: MonthlyMetricPoint[];
     prComments: MonthlyMetricPoint[];
   }> {
-    const rawData = await getUserMonthlyReviewMetrics(
-      this.sql,
-      repositoryId,
-      username,
-    );
+    const rawData = await getUserMonthlyReviewMetrics(this.sql, repositoryId, username);
     const prsReviewed: MonthlyMetricPoint[] = [];
     const prComments: MonthlyMetricPoint[] = [];
     for (const row of rawData) {
@@ -1247,14 +1151,10 @@ export class PostgresRepository implements IRepository {
       const reviewed = Number(row.prs_reviewed);
       const comments = Number(row.pr_comments);
       if (reviewed > 0) {
-        prsReviewed.push(
-          MonthlyMetricPointSchema.parse({ month, value: reviewed }),
-        );
+        prsReviewed.push(MonthlyMetricPointSchema.parse({ month, value: reviewed }));
       }
       if (comments > 0) {
-        prComments.push(
-          MonthlyMetricPointSchema.parse({ month, value: comments }),
-        );
+        prComments.push(MonthlyMetricPointSchema.parse({ month, value: comments }));
       }
     }
     return { prsReviewed, prComments };
@@ -1267,24 +1167,13 @@ export class PostgresRepository implements IRepository {
     limit: number,
     offset: number,
   ): Promise<FileSystemPR[]> {
-    const rawData = await getFileSystemPRs(
-      this.sql,
-      repositoryId,
-      path,
-      type,
-      limit,
-      offset,
-    );
+    const rawData = await getFileSystemPRs(this.sql, repositoryId, path, type, limit, offset);
     return z.array(FileSystemPRSchema).parse(rawData);
   }
 
   // ── GitHub profile sync ───────────────────────────────────────────
 
-  async updateGithubUserType(
-    userId: number,
-    githubId: number,
-    type: string,
-  ): Promise<void> {
+  async updateGithubUserType(userId: number, githubId: number, type: string): Promise<void> {
     await this.sql.unsafe(
       `UPDATE "user" SET gh_type = $1 WHERE user_id = $2 AND gh_type IS DISTINCT FROM $1`,
       [type, userId],
@@ -1337,9 +1226,7 @@ export class PostgresRepository implements IRepository {
   /**
    * Read the current profile row for a user (if any).
    */
-  async getUserProfile(
-    userId: number,
-  ): Promise<StoredGithubUserProfile | null> {
+  async getUserProfile(userId: number): Promise<StoredGithubUserProfile | null> {
     const rows = await this.sql.unsafe(
       `SELECT profile_id, avatar_url, name, company, location, email, github_created_at
        FROM github_user_profile
@@ -1382,10 +1269,7 @@ export class PostgresRepository implements IRepository {
   /**
    * Insert a brand-new profile row.
    */
-  async insertUserProfile(
-    userId: number,
-    profile: GithubUserProfileSnapshot,
-  ): Promise<void> {
+  async insertUserProfile(userId: number, profile: GithubUserProfileSnapshot): Promise<void> {
     const normalizedProfile = normalizeGithubUserProfileSnapshot(profile);
 
     await this.sql.unsafe(

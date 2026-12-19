@@ -68,21 +68,18 @@ test.each([
   [IssueType.NOT_FOUND, State.CLOSED, false],
   [IssueType.DELETED, State.CLOSED, false],
   [IssueType.MOVED, State.CLOSED, false],
-])(
-  "archive eligibility: type=%s state=%s included=%s",
-  async (type, state, included) => {
-    const f = setup(type, state);
-    f.archive.save.mockImplementation(async () => {
-      expect(f.repo.insertIssue).toHaveBeenCalledTimes(1);
-    });
-    await f.backfiller.backfillFromLatest(1);
-    expect(f.archive.save).toHaveBeenCalledTimes(included ? 1 : 0);
-    if (included)
-      expect(f.archive.save).toHaveBeenCalledWith(
-        expect.objectContaining({ number: 42, responses: f.responses }),
-      );
-  },
-);
+])("archive eligibility: type=%s state=%s included=%s", async (type, state, included) => {
+  const f = setup(type, state);
+  f.archive.save.mockImplementation(async () => {
+    expect(f.repo.insertIssue).toHaveBeenCalledTimes(1);
+  });
+  await f.backfiller.backfillFromLatest(1);
+  expect(f.archive.save).toHaveBeenCalledTimes(included ? 1 : 0);
+  if (included)
+    expect(f.archive.save).toHaveBeenCalledWith(
+      expect.objectContaining({ number: 42, responses: f.responses }),
+    );
+});
 
 test("resumed backfill records a pull 404 without archiving the partial response", async () => {
   const f = setup();
@@ -105,15 +102,10 @@ test("resumed backfill records a pull 404 without archiving the partial response
 test("a 404 fetching PR files still stops backfill without a tombstone", async () => {
   const f = setup();
   vi.mocked(f.api.getFullIssue).mockRejectedValue(
-    new GithubResponseStatusError(
-      "https://api.github.com/repos/org/repo/pulls/42/files",
-      404,
-      {},
-    ),
+    new GithubResponseStatusError("https://api.github.com/repos/org/repo/pulls/42/files", 404, {}),
   );
 
-  const progress =
-    await f.backfiller.backfillFromLatestPullRequestsWithResult(2);
+  const progress = await f.backfiller.backfillFromLatestPullRequestsWithResult(2);
 
   expect(progress.processedCount).toBe(0);
   expect(progress.hitRateLimit).toBe(false);
@@ -172,9 +164,7 @@ test("preserves original sync error if final upload also fails", async () => {
   const f = setup();
   const original = new Error("sync failure");
   vi.mocked(f.api.getRateLimit).mockRejectedValue(original);
-  f.archive.uploadPending.mockRejectedValue(
-    new GithubArchiveError("R2 unavailable"),
-  );
+  f.archive.uploadPending.mockRejectedValue(new GithubArchiveError("R2 unavailable"));
   await expect(run(f.backfiller)).rejects.toBe(original);
   expect(f.archive.uploadPending).toHaveBeenCalledTimes(1);
 });
@@ -182,8 +172,7 @@ test("preserves original sync error if final upload also fails", async () => {
 test("rate-limit early exit still uploads pending captures and preserves progress", async () => {
   const f = setup();
   vi.mocked(f.api.getFullIssue).mockRejectedValue(new RateExceededError("0"));
-  const progress =
-    await f.backfiller.backfillFromLatestPullRequestsWithResult(1);
+  const progress = await f.backfiller.backfillFromLatestPullRequestsWithResult(1);
   expect(f.repo.insertIssue).not.toHaveBeenCalled();
   expect(f.archive.save).not.toHaveBeenCalled();
   expect(progress.hitRateLimit).toBe(true);

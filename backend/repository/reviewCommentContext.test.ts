@@ -4,11 +4,7 @@ import { GhApi } from "../api/ghApi.ts";
 import { computePullRequestEnhancedStats } from "../backfill/pullRequestEnhancedStats.ts";
 import { GhCommentSchema } from "../models/gh/comment.ts";
 import { ReviewSchema } from "../models/gh/review.ts";
-import {
-  mockFetch,
-  type JsonValue,
-  type MockUrls,
-} from "../test/mock_fetch.ts";
+import { mockFetch, type JsonValue, type MockUrls } from "../test/mock_fetch.ts";
 import { getCleanTestDatabase } from "../testUtils/testDatabase.ts";
 import { PostgresRepository } from "./postgresRepository.ts";
 import { PostgresBackfillRepository } from "./postgresBackfillRepository.ts";
@@ -23,9 +19,7 @@ type RecordedResponse = {
 // PR #357: two roots in one review, a reply in another, and real nonzero reactions.
 const fixturePrNumber = 357;
 async function loadThreadFixture() {
-  const lines = (await readFile("tailscale.jsonl", "utf8"))
-    .split("\n")
-    .filter(Boolean);
+  const lines = (await readFile("tailscale.jsonl", "utf8")).split("\n").filter(Boolean);
   const entries = lines.flatMap((line) => {
     const record = JSON.parse(line) as Record<string, RecordedResponse[]>;
     return record[fixturePrNumber] ?? [];
@@ -76,10 +70,9 @@ describe("review comment context plumbing", () => {
 
     const backfillRepo = new PostgresBackfillRepository(sql);
     const repoId = await backfillRepo.getRepositoryId("tailscale", "tailscale");
-    const hydrated =
-      await backfillRepo.getHydratedIssuesForEnhancedStatsBackfill(repoId, [
-        fixturePrNumber,
-      ]);
+    const hydrated = await backfillRepo.getHydratedIssuesForEnhancedStatsBackfill(repoId, [
+      fixturePrNumber,
+    ]);
     const result = hydrated.get(fixturePrNumber)!;
     const pr = result.issue.hydrated_pull_request!;
     const rows = await sql.unsafe(
@@ -89,16 +82,10 @@ describe("review comment context plumbing", () => {
     expect(rows).toHaveLength(3);
     for (const source of raw.comments) {
       const parsed = GhCommentSchema.parse(source);
-      const row = rows.find(
-        (row) => Number(row.gh_pull_request_comment_id) === source.id,
-      )!;
-      expect(Number(row.gh_pull_request_review_id)).toBe(
-        source.pull_request_review_id,
-      );
+      const row = rows.find((row) => Number(row.gh_pull_request_comment_id) === source.id)!;
+      expect(Number(row.gh_pull_request_review_id)).toBe(source.pull_request_review_id);
       expect(
-        row.gh_in_reply_to_comment_id == null
-          ? null
-          : Number(row.gh_in_reply_to_comment_id),
+        row.gh_in_reply_to_comment_id == null ? null : Number(row.gh_in_reply_to_comment_id),
       ).toBe(source.in_reply_to_id ?? null);
       for (const field of [
         "line",
@@ -116,15 +103,9 @@ describe("review comment context plumbing", () => {
       }
       expect(row.reactions).toEqual(parsed.reactions);
       expect(row.reactions_observed_at).toBeInstanceOf(Date);
-      expect(row.reactions_observed_at.getTime()).toBeGreaterThanOrEqual(
-        beforeInsert,
-      );
-      expect(row.reactions_observed_at.getTime()).toBeLessThanOrEqual(
-        afterInsert,
-      );
-      expect(
-        pr.commentList.find((comment) => comment.id === source.id),
-      ).toEqual({
+      expect(row.reactions_observed_at.getTime()).toBeGreaterThanOrEqual(beforeInsert);
+      expect(row.reactions_observed_at.getTime()).toBeLessThanOrEqual(afterInsert);
+      expect(pr.commentList.find((comment) => comment.id === source.id)).toEqual({
         ...parsed,
         in_reply_to_id: parsed.in_reply_to_id ?? null,
         reactions_observed_at: row.reactions_observed_at,

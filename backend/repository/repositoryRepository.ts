@@ -1,8 +1,5 @@
 import { z } from "zod";
-import {
-  RepositoryDetails,
-  RepositoryDetailsSchema,
-} from "../models/dbTypes.ts";
+import { RepositoryDetails, RepositoryDetailsSchema } from "../models/dbTypes.ts";
 import { SqlClient } from "./sqlClient.ts";
 
 export interface IRepositoryRepository {
@@ -29,10 +26,7 @@ export class RepositoryRepository implements IRepositoryRepository {
     // No-op: caller owns SqlClient lifecycle
   }
 
-  async insertRepository(
-    org: string,
-    name: string,
-  ): Promise<RepositoryDetails> {
+  async insertRepository(org: string, name: string): Promise<RepositoryDetails> {
     const query = `
       INSERT INTO repository (org, name)
       VALUES ($1, $2)
@@ -66,12 +60,7 @@ export class RepositoryRepository implements IRepositoryRepository {
       JOIN inserted_link l ON l.repository_id = r.repository_id
     `;
 
-    const result = await this.sql.unsafe(query, [
-      org,
-      name,
-      workspaceId,
-      addedBy,
-    ]);
+    const result = await this.sql.unsafe(query, [org, name, workspaceId, addedBy]);
 
     if (result.length === 0) {
       throw new Error("Failed to insert repository");
@@ -81,8 +70,7 @@ export class RepositoryRepository implements IRepositoryRepository {
   }
 
   async getAllRepositories(): Promise<RepositoryDetails[]> {
-    const query =
-      "SELECT repository_id, org, name FROM repository ORDER BY repository_id";
+    const query = "SELECT repository_id, org, name FROM repository ORDER BY repository_id";
     const result = await this.sql.unsafe(query);
     return z.array(RepositoryDetailsSchema).parse(result);
   }

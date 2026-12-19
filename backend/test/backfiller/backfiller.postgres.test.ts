@@ -5,15 +5,7 @@ import { zstdDecompressSync } from "node:zlib";
 import { createGithubArchive } from "../../features/githubArchive/githubArchiveService.ts";
 import { readGithubArchiveConfig } from "../../features/githubArchive/githubArchiveConfig.ts";
 import { deepStrictEqual as assertEquals } from "node:assert/strict";
-import {
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  onTestFinished,
-  vi,
-} from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { loadTestData } from "../loadTestData.ts";
 import { Backfiller } from "../../backfill/backfiller.ts";
 import { GhApi } from "../../api/ghApi.ts";
@@ -35,15 +27,9 @@ import {
 } from "./expectedTailscale.ts";
 import { expectedIssues } from "./expectedMadeUp.ts";
 import { createSqlClient } from "../../repository/sqlClient.ts";
-import {
-  getCleanTestDatabase,
-  getTestDatabase,
-} from "../../testUtils/testDatabase.ts";
+import { getCleanTestDatabase, getTestDatabase } from "../../testUtils/testDatabase.ts";
 import { PostgresComputedUserMetricsRepository } from "../../repository/postgresComputedUserMetricsRepository.ts";
-import {
-  USER_METRIC_KEYS,
-  USER_METRIC_PERIODS,
-} from "../../../shared/models/userMetrics.ts";
+import { USER_METRIC_KEYS, USER_METRIC_PERIODS } from "../../../shared/models/userMetrics.ts";
 import { TrendsRepository } from "../../features/trends/trendsRepository.ts";
 
 describe("Backfiller with PostgreSQL", () => {
@@ -92,9 +78,7 @@ describe("Backfiller with PostgreSQL", () => {
         1,
       );
 
-      const expectedReviewerStats = z
-        .array(ReviewerStatsSchema)
-        .parse(tailscaleReviewStats);
+      const expectedReviewerStats = z.array(ReviewerStatsSchema).parse(tailscaleReviewStats);
 
       function sortByReviewer<T extends { reviewer: string }>(arr: T[]): T[] {
         return arr.slice().sort((a, b) => a.reviewer.localeCompare(b.reviewer));
@@ -112,9 +96,7 @@ describe("Backfiller with PostgreSQL", () => {
         new Date("2022-01-01"),
         repositoryId,
       );
-      const expectedAuthorStats = z
-        .array(AuthorStatsSchema)
-        .parse(postgresTailscaleAuthorStats);
+      const expectedAuthorStats = z.array(AuthorStatsSchema).parse(postgresTailscaleAuthorStats);
 
       function sortByAuthor<T extends { author: string }>(arr: T[]): T[] {
         return arr.slice().sort((a, b) => a.author.localeCompare(b.author));
@@ -174,17 +156,13 @@ describe("Backfiller with PostgreSQL", () => {
     });
 
     it("Process made up PR", async () => {
-      const directory = await mkdtemp(
-        join(tmpdir(), "github-archive-integration-"),
-      );
+      const directory = await mkdtemp(join(tmpdir(), "github-archive-integration-"));
       onTestFinished(() => rm(directory, { recursive: true, force: true }));
       await loadTestData("backend/test/data/madeup.jsonl", "org", "repo", 3);
       const ghApi = new GhApi("org", "repo", "testuser", "testtoken");
       const sql = createSqlClient(connectionString);
       const repo = new PostgresRepository("org", "repo", sql);
-      const computedMetricsRepo = new PostgresComputedUserMetricsRepository(
-        sql,
-      );
+      const computedMetricsRepo = new PostgresComputedUserMetricsRepository(sql);
       const trendsRepository = new TrendsRepository(sql);
 
       const backfiller = new Backfiller(ghApi, repo, {
@@ -218,8 +196,8 @@ describe("Backfiller with PostgreSQL", () => {
 
       assertEquals(issues, expectedIssues);
 
-      const files = (await readdir(directory, { recursive: true })).filter(
-        (f) => f.endsWith(".json.zst"),
+      const files = (await readdir(directory, { recursive: true })).filter((f) =>
+        f.endsWith(".json.zst"),
       );
       expect(files).toHaveLength(2); // Closed PR #1 and issue #3; open PR #2 is excluded.
       const capture = JSON.parse(
@@ -239,9 +217,8 @@ describe("Backfiller with PostgreSQL", () => {
         repository: { owner: "org", name: "repo" },
       });
       expect(
-        capture.responses.find((r: { endpoint: string }) =>
-          r.endpoint.includes("/files?"),
-        ).response[0].patch,
+        capture.responses.find((r: { endpoint: string }) => r.endpoint.includes("/files?"))
+          .response[0].patch,
       ).toBe("patch1");
       expect(
         capture.responses.find((r: { endpoint: string }) =>
@@ -267,40 +244,28 @@ describe("Backfiller with PostgreSQL", () => {
       const originalFetch = globalThis.fetch;
       const sql = createSqlClient(connectionString);
       try {
-        await loadTestData(
-          "backend/test/data/comments-no-author.jsonl",
-          "org",
-          "repo",
-          1,
-          {
-            "https://api.github.com/repos/org/repo/issues/1/comments?per_page=100&page=1":
+        await loadTestData("backend/test/data/comments-no-author.jsonl", "org", "repo", 1, {
+          "https://api.github.com/repos/org/repo/issues/1/comments?per_page=100&page=1": {
+            status: 200,
+            body: [
               {
-                status: 200,
-                body: [
-                  {
-                    id: 123456789,
-                    user: { id: 1, login: "userA" },
-                    body: "\u0000hello \u0000world\u0000",
-                    author_association: "MEMBER",
-                    created_at: "2023-09-15T12:30:00Z",
-                    updated_at: "2023-09-15T12:30:00Z",
-                  },
-                ],
+                id: 123456789,
+                user: { id: 1, login: "userA" },
+                body: "\u0000hello \u0000world\u0000",
+                author_association: "MEMBER",
+                created_at: "2023-09-15T12:30:00Z",
+                updated_at: "2023-09-15T12:30:00Z",
               },
+            ],
           },
-        );
+        });
         const repo = new PostgresRepository("org", "repo", sql);
-        const backfiller = new Backfiller(
-          new GhApi("org", "repo", "testuser", "testtoken"),
-          repo,
-          {
-            // Keep insert errors visible: Backfiller logs rather than rethrows them.
-            silent: false,
-            computedUserMetricsRepository:
-              new PostgresComputedUserMetricsRepository(sql),
-            trendsRepository: new TrendsRepository(sql),
-          },
-        );
+        const backfiller = new Backfiller(new GhApi("org", "repo", "testuser", "testtoken"), repo, {
+          // Keep insert errors visible: Backfiller logs rather than rethrows them.
+          silent: false,
+          computedUserMetricsRepository: new PostgresComputedUserMetricsRepository(sql),
+          trendsRepository: new TrendsRepository(sql),
+        });
 
         await backfiller.backfillFromLatest(1);
 
@@ -319,18 +284,11 @@ describe("Backfiller with PostgreSQL", () => {
 
     // Need to expand the json for this and reverify for correctness - PR says 3 comments, but there are 2 + a review
     it("PR was commits with no author", async () => {
-      await loadTestData(
-        "backend/test/data/comments-no-author.jsonl",
-        "org",
-        "repo",
-        1,
-      );
+      await loadTestData("backend/test/data/comments-no-author.jsonl", "org", "repo", 1);
       const ghApi = new GhApi("org", "repo", "testuser", "testtoken");
       const sql = createSqlClient(connectionString);
       const repo = new PostgresRepository("org", "repo", sql);
-      const computedMetricsRepo = new PostgresComputedUserMetricsRepository(
-        sql,
-      );
+      const computedMetricsRepo = new PostgresComputedUserMetricsRepository(sql);
       const trendsRepository = new TrendsRepository(sql);
 
       const backfiller = new Backfiller(ghApi, repo, {
@@ -435,18 +393,11 @@ describe("Backfiller with PostgreSQL", () => {
     });
 
     it("includes review metrics for closed unmerged non-main PRs", async () => {
-      await loadTestData(
-        "backend/test/data/unmerged-reviewed-pr.jsonl",
-        "org",
-        "repo",
-        1,
-      );
+      await loadTestData("backend/test/data/unmerged-reviewed-pr.jsonl", "org", "repo", 1);
       const ghApi = new GhApi("org", "repo", "testuser", "testtoken");
       const sql = createSqlClient(connectionString);
       const repo = new PostgresRepository("org", "repo", sql);
-      const computedMetricsRepo = new PostgresComputedUserMetricsRepository(
-        sql,
-      );
+      const computedMetricsRepo = new PostgresComputedUserMetricsRepository(sql);
       const trendsRepository = new TrendsRepository(sql);
 
       const backfiller = new Backfiller(ghApi, repo, {
@@ -465,23 +416,16 @@ describe("Backfiller with PostgreSQL", () => {
       );
 
       assertEquals(
-        reviewerMetrics.metrics[USER_METRIC_KEYS.PRS_REVIEWED][
-          USER_METRIC_PERIODS.ALL_TIME
-        ].value,
+        reviewerMetrics.metrics[USER_METRIC_KEYS.PRS_REVIEWED][USER_METRIC_PERIODS.ALL_TIME].value,
         1,
       );
       assertEquals(
-        reviewerMetrics.metrics[USER_METRIC_KEYS.PR_COMMENTS_ADDED][
-          USER_METRIC_PERIODS.ALL_TIME
-        ].value,
+        reviewerMetrics.metrics[USER_METRIC_KEYS.PR_COMMENTS_ADDED][USER_METRIC_PERIODS.ALL_TIME]
+          .value,
         3,
       );
 
-      await Promise.all([
-        repo.close(),
-        computedMetricsRepo.close(),
-        sql.end({ timeout: 1 }),
-      ]);
+      await Promise.all([repo.close(), computedMetricsRepo.close(), sql.end({ timeout: 1 })]);
     });
 
     function setupPullRequest404Test() {
@@ -523,13 +467,11 @@ describe("Backfiller with PostgreSQL", () => {
       const getFullIssue = vi.spyOn(api, "getFullIssue");
       const backfiller = new Backfiller(api, repo, {
         silent: true,
-        computedUserMetricsRepository:
-          new PostgresComputedUserMetricsRepository(sql),
+        computedUserMetricsRepository: new PostgresComputedUserMetricsRepository(sql),
         trendsRepository: new TrendsRepository(sql),
       });
 
-      const progress =
-        await backfiller.backfillFromLatestPullRequestsWithResult(3);
+      const progress = await backfiller.backfillFromLatestPullRequestsWithResult(3);
       expect(progress.processedCount).toBe(3);
       const repoId = await repo.getRepositoryId("org", "repo");
       const rows = await sql`
@@ -617,18 +559,11 @@ describe("Backfiller with PostgreSQL", () => {
     });
 
     it("Issue has been moved", async () => {
-      await loadTestData(
-        "backend/test/data/issue-moved.jsonl",
-        "org",
-        "repo",
-        1,
-      );
+      await loadTestData("backend/test/data/issue-moved.jsonl", "org", "repo", 1);
       const ghApi = new GhApi("org", "repo", "testuser", "testtoken");
       const sql = createSqlClient(connectionString);
       const repo = new PostgresRepository("org", "repo", sql);
-      const computedMetricsRepo = new PostgresComputedUserMetricsRepository(
-        sql,
-      );
+      const computedMetricsRepo = new PostgresComputedUserMetricsRepository(sql);
       const trendsRepository = new TrendsRepository(sql);
 
       const backfiller = new Backfiller(ghApi, repo, {
@@ -666,18 +601,11 @@ describe("Backfiller with PostgreSQL", () => {
     });
 
     it("Issue has been deleted", async () => {
-      await loadTestData(
-        "backend/test/data/issue-deleted.jsonl",
-        "org",
-        "repo",
-        1,
-      );
+      await loadTestData("backend/test/data/issue-deleted.jsonl", "org", "repo", 1);
       const ghApi = new GhApi("org", "repo", "testuser", "testtoken");
       const sql = createSqlClient(connectionString);
       const repo = new PostgresRepository("org", "repo", sql);
-      const computedMetricsRepo = new PostgresComputedUserMetricsRepository(
-        sql,
-      );
+      const computedMetricsRepo = new PostgresComputedUserMetricsRepository(sql);
       const trendsRepository = new TrendsRepository(sql);
 
       const backfiller = new Backfiller(ghApi, repo, {
@@ -715,18 +643,11 @@ describe("Backfiller with PostgreSQL", () => {
     });
 
     it("1970 commit date", async () => {
-      await loadTestData(
-        "backend/test/data/epochCommitDate.jsonl",
-        "org",
-        "repo",
-        1,
-      );
+      await loadTestData("backend/test/data/epochCommitDate.jsonl", "org", "repo", 1);
       const ghApi = new GhApi("org", "repo", "testuser", "testtoken");
       const sql = createSqlClient(connectionString);
       const repo = new PostgresRepository("org", "repo", sql);
-      const computedMetricsRepo = new PostgresComputedUserMetricsRepository(
-        sql,
-      );
+      const computedMetricsRepo = new PostgresComputedUserMetricsRepository(sql);
       const trendsRepository = new TrendsRepository(sql);
 
       const backfiller = new Backfiller(ghApi, repo, {
@@ -800,16 +721,14 @@ const normalizeAllIssues = (items: (FullIssue | FullPullRequest)[]) => {
     // Sort review comments on pull requests
     if ("reviewComments" in item && item.reviewComments) {
       item.reviewComments.sort(
-        (a, b) =>
-          new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+        (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
       );
     }
 
     // Sort issue comments
     if ("issueComments" in item && item.issueComments) {
       item.issueComments.sort(
-        (a, b) =>
-          new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+        (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
       );
     }
 
@@ -817,9 +736,7 @@ const normalizeAllIssues = (items: (FullIssue | FullPullRequest)[]) => {
     if ("commits" in item && item.commits) {
       // Commits are sorted by the committer date, which is more reliable than the author date.
       item.commits.sort(
-        (a, b) =>
-          new Date(a.committed_at).getTime() -
-          new Date(b.committed_at).getTime(),
+        (a, b) => new Date(a.committed_at).getTime() - new Date(b.committed_at).getTime(),
       );
     }
   }

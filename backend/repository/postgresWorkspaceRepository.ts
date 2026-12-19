@@ -28,10 +28,7 @@ export class PostgresWorkspaceRepository implements IWorkspaceRepository {
     return rows.map((r) => Number(r.repository_id));
   }
 
-  async canUserAccessRepository(
-    userId: string,
-    repositoryId: number,
-  ): Promise<boolean> {
+  async canUserAccessRepository(userId: string, repositoryId: number): Promise<boolean> {
     const rows = await this.sql<{ exists: boolean }[]>`
       SELECT EXISTS (
         SELECT 1
@@ -92,10 +89,7 @@ export class PostgresWorkspaceRepository implements IWorkspaceRepository {
     return rows[0] ? this.mapWorkspaceRow(rows[0]) : null;
   }
 
-  async isUserInWorkspace(
-    userId: string,
-    workspaceId: string,
-  ): Promise<boolean> {
+  async isUserInWorkspace(userId: string, workspaceId: string): Promise<boolean> {
     const rows = await this.sql<{ exists: boolean }[]>`
       SELECT EXISTS (
         SELECT 1
@@ -178,10 +172,7 @@ export class PostgresWorkspaceRepository implements IWorkspaceRepository {
       slug: row.slug,
       workspaceType: row.workspace_type as "demo" | "system" | "user",
       createdBy: row.created_by,
-      createdAt:
-        row.created_at instanceof Date
-          ? row.created_at
-          : new Date(row.created_at),
+      createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
     };
   }
 }

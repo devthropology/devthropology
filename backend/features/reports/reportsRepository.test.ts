@@ -63,14 +63,8 @@ test("combined reports: aggregates raw PRs across repos without merging paths, d
     assertEquals(bob.median_lines_per_reviewed_pr, 20);
     assertEquals(bob.median_time_as_first_reviewer, 2);
     assertEquals(bob.most_interacted_author, "alice");
-    assertEquals(
-      await reports.getReviewerStats(start, end, [1, 2], ["bob"]),
-      reviewers,
-    );
-    assertEquals(
-      await reports.getAuthorStats(start, end, [1, 2], ["alice"]),
-      authors,
-    );
+    assertEquals(await reports.getReviewerStats(start, end, [1, 2], ["bob"]), reviewers);
+    assertEquals(await reports.getAuthorStats(start, end, [1, 2], ["alice"]), authors);
     assertEquals(await reports.getAuthorStats(start, end, []), []);
     assertEquals(await reports.getReviewerStats(start, end, []), []);
     assertEquals(await reports.getAuthorStats(end, end, [1, 2]), []);

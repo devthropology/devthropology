@@ -8,29 +8,21 @@ export class RepositoryService {
     this.repository = repository;
   }
 
-  async onboardRepository(
-    org: string,
-    name: string,
-  ): Promise<RepositoryDetails> {
+  async onboardRepository(org: string, name: string): Promise<RepositoryDetails> {
     // Validate input
     if (!org || !name) {
       throw new Error("Organization and repository name are required");
     }
 
     if (org.includes("/") || name.includes("/")) {
-      throw new Error(
-        "Organization and repository name cannot contain slashes",
-      );
+      throw new Error("Organization and repository name cannot contain slashes");
     }
 
     try {
       // Insert new repository (database UNIQUE constraint will handle duplicates)
       return await this.repository.insertRepository(org, name);
     } catch (error) {
-      if (
-        error instanceof Error &&
-        error.message.includes("duplicate key value")
-      ) {
+      if (error instanceof Error && error.message.includes("duplicate key value")) {
         throw new Error(`Repository ${org}/${name} already exists`);
       }
       throw error;
@@ -53,23 +45,13 @@ export class RepositoryService {
     }
 
     if (org.includes("/") || name.includes("/")) {
-      throw new Error(
-        "Organization and repository name cannot contain slashes",
-      );
+      throw new Error("Organization and repository name cannot contain slashes");
     }
 
     try {
-      return await this.repository.insertRepositoryInWorkspace(
-        org,
-        name,
-        workspaceId,
-        addedBy,
-      );
+      return await this.repository.insertRepositoryInWorkspace(org, name, workspaceId, addedBy);
     } catch (error) {
-      if (
-        error instanceof Error &&
-        error.message.includes("duplicate key value")
-      ) {
+      if (error instanceof Error && error.message.includes("duplicate key value")) {
         throw new Error(`Repository ${org}/${name} already exists`);
       }
       throw error;

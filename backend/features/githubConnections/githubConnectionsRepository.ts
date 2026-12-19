@@ -23,14 +23,10 @@ export class ConnectionError extends Error {}
 export class GithubConnectionsRepository {
   constructor(private readonly sql: SqlClient) {}
 
-  async ownedWorkspaces(
-    user: AuthUser,
-  ): Promise<{ workspaceId: string; name: string }[]> {
+  async ownedWorkspaces(user: AuthUser): Promise<{ workspaceId: string; name: string }[]> {
     return await this.sql<{ workspaceId: string; name: string }[]>`
       SELECT w.workspace_id AS "workspaceId", w.name FROM workspace w
-      WHERE ${user.role !== "demo"} AND (${
-        user.role === "superuser"
-      } OR EXISTS (
+      WHERE ${user.role !== "demo"} AND (${user.role === "superuser"} OR EXISTS (
         SELECT 1 FROM workspace_member m WHERE m.workspace_id = w.workspace_id
         AND m.auth_user_id = ${user.userId} AND m.workspace_role = 'owner'
       )) ORDER BY w.name
@@ -38,22 +34,13 @@ export class GithubConnectionsRepository {
   }
 
   async requireOwner(user: AuthUser, workspaceId: string) {
-    if (
-      !(await this.ownedWorkspaces(user)).some(
-        (w) => w.workspaceId === workspaceId,
-      )
-    ) {
+    if (!(await this.ownedWorkspaces(user)).some((w) => w.workspaceId === workspaceId)) {
       throw new ConnectionError("Workspace owner permission is required.");
     }
   }
 
-  async saveAttempt(
-    user: AuthUser,
-    stateHash: string,
-    attempt: ConnectionAttempt,
-  ) {
-    await this
-      .sql`DELETE FROM github_repository_attempt WHERE expires_at < now()`;
+  async saveAttempt(user: AuthUser, stateHash: string, attempt: ConnectionAttempt) {
+    await this.sql`DELETE FROM github_repository_attempt WHERE expires_at < now()`;
     await this.sql`
       INSERT INTO github_repository_attempt (state_hash, auth_user_id, workspace_id, code_verifier, installation_id)
       VALUES (${stateHash}, ${user.userId}, ${attempt.workspaceId}, ${attempt.verifier}, ${attempt.installationId})
@@ -67,9 +54,7 @@ export class GithubConnectionsRepository {
       RETURNING workspace_id AS "workspaceId", code_verifier AS verifier, installation_id::text AS "installationId"
     `;
     if (!rows[0]) {
-      throw new ConnectionError(
-        "Setup expired. Please add repositories again.",
-      );
+      throw new ConnectionError("Setup expired. Please add repositories again.");
     }
     await this.requireOwner(user, rows[0].workspaceId);
     return rows[0];
@@ -89,29 +74,21 @@ export class GithubConnectionsRepository {
     return await this.sql<GithubConnection[]>`
       SELECT i.workspace_id AS "workspaceId", i.installation_id::text AS "installationId", i.account_login AS "accountLogin"
       FROM workspace_github_installation i
-      WHERE ${user.role !== "demo"} AND (${
-        user.role === "superuser"
-      } OR EXISTS (
+      WHERE ${user.role !== "demo"} AND (${user.role === "superuser"} OR EXISTS (
         SELECT 1 FROM workspace_member m WHERE m.workspace_id = i.workspace_id
         AND m.auth_user_id = ${user.userId} AND m.workspace_role = 'owner'
       )) ORDER BY i.account_login NULLS LAST, i.installation_id
     `;
   }
 
-  async connection(
-    user: AuthUser,
-    workspaceId: string,
-    installationId: string,
-  ) {
+  async connection(user: AuthUser, workspaceId: string, installationId: string) {
     await this.requireOwner(user, workspaceId);
     const rows = await this.sql<GithubConnection[]>`
       SELECT workspace_id AS "workspaceId", installation_id::text AS "installationId", account_login AS "accountLogin"
       FROM workspace_github_installation WHERE workspace_id = ${workspaceId} AND installation_id = ${installationId}
     `;
     if (!rows[0]) {
-      throw new ConnectionError(
-        "Connect this GitHub installation to your workspace first.",
-      );
+      throw new ConnectionError("Connect this GitHub installation to your workspace first.");
     }
     return rows[0];
   }
@@ -149,11 +126,7 @@ export class GithubConnectionsRepository {
 
   // The provider verification happens before this transaction. Reuse the existing
   // global repository + workspace link model, and record the authorizing installation.
-  async attach(
-    user: AuthUser,
-    connection: GithubConnection,
-    repositories: AvailableRepository[],
-  ) {
+  async attach(user: AuthUser, connection: GithubConnection, repositories: AvailableRepository[]) {
     await this.sql.begin(async (sql) => {
       const connected = await sql`
         SELECT 1 FROM workspace_github_installation
@@ -161,9 +134,7 @@ export class GithubConnectionsRepository {
         AND account_login IS NOT NULL FOR SHARE
       `;
       if (!connected[0]) {
-        throw new ConnectionError(
-          "Reconnect GitHub before adding repositories.",
-        );
+        throw new ConnectionError("Reconnect GitHub before adding repositories.");
       }
       // Acquire repository locks in stable ID order to avoid deadlocks between adds.
       for (const repo of [...repositories].sort((a, b) => a.id - b.id)) {

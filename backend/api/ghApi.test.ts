@@ -156,10 +156,7 @@ test("GhApi paginated PR components throw RateExceededError for 403 responses", 
 
   const api = new GhApi(owner, repo, "user", "token");
 
-  await assertRejects(
-    () => api.getPullRequestFilesById(issueNumber),
-    RateExceededError,
-  );
+  await assertRejects(() => api.getPullRequestFilesById(issueNumber), RateExceededError);
 });
 
 test("GhApi collections throw RateExceededError for 403 responses", async () => {

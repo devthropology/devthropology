@@ -64,22 +64,15 @@ function getBackfillContext(
   const connectionString = databaseUrl ?? env.DATABASE_URL_PG;
 
   if (!connectionString) {
-    console.error(
-      "DATABASE_URL_PG must be provided via --databaseUrl or environment variable",
-    );
+    console.error("DATABASE_URL_PG must be provided via --databaseUrl or environment variable");
     process.exit(1);
   }
 
   const sql = createSqlClient(connectionString);
   const repoInstance = new PostgresRepository(orgName, repoName, sql);
-  const computedUserMetricsRepository =
-    new PostgresComputedUserMetricsRepository(sql);
-  const userRelationshipRepository = new PostgresUserRelationshipRepository(
-    sql,
-  );
-  const userRelationshipService = new UserRelationshipService(
-    userRelationshipRepository,
-  );
+  const computedUserMetricsRepository = new PostgresComputedUserMetricsRepository(sql);
+  const userRelationshipRepository = new PostgresUserRelationshipRepository(sql);
+  const userRelationshipService = new UserRelationshipService(userRelationshipRepository);
   const api = new GhApi(orgName, repoName, username, ghToken);
 
   const backfiller = new Backfiller(api, repoInstance, {
@@ -110,9 +103,7 @@ function getAuthContext(): AuthContext {
 
   const passwordPepper = env.AUTH_PASSWORD_PEPPER;
   if (!passwordPepper) {
-    console.error(
-      "AUTH_PASSWORD_PEPPER must be provided via environment variable",
-    );
+    console.error("AUTH_PASSWORD_PEPPER must be provided via environment variable");
     process.exit(1);
   }
 
@@ -135,9 +126,7 @@ function getEnhancedStatsBackfillContext(
   const connectionString = databaseUrl ?? env.DATABASE_URL_PG;
 
   if (!connectionString) {
-    console.error(
-      "DATABASE_URL_PG must be provided via --databaseUrl or environment variable",
-    );
+    console.error("DATABASE_URL_PG must be provided via --databaseUrl or environment variable");
     process.exit(1);
   }
 
@@ -155,12 +144,7 @@ function getEnhancedStatsBackfillContext(
 
 async function backfill(options: BackfillOptions, users: string[]) {
   const { all, allLastSeen, repo, username, databaseUrl, ghToken } = options;
-  const { backfiller, cleanup } = getBackfillContext(
-    repo,
-    username,
-    databaseUrl,
-    ghToken,
-  );
+  const { backfiller, cleanup } = getBackfillContext(repo, username, databaseUrl, ghToken);
 
   try {
     if (all) {
@@ -170,16 +154,12 @@ async function backfill(options: BackfillOptions, users: string[]) {
     }
 
     if (allLastSeen) {
-      console.log(
-        `Backfilling all data for repo ${repo} starting with last seen...`,
-      );
+      console.log(`Backfilling all data for repo ${repo} starting with last seen...`);
       await backfiller.backfillFromLastProcessed(2000);
       return;
     }
 
-    console.log(
-      `Backfilling data for users ${users.join(", ")} for repo ${repo}...`,
-    );
+    console.log(`Backfilling data for users ${users.join(", ")} for repo ${repo}...`);
     await backfiller.forUsers(...users);
   } finally {
     await cleanup();
@@ -195,10 +175,7 @@ async function createUser(options: CreateUserOptions) {
     console.log(`Created user ${user.username} with role ${user.role}`);
 
     if (printToken) {
-      const login = await identityService.authenticateWithPassword(
-        username,
-        password,
-      );
+      const login = await identityService.authenticateWithPassword(username, password);
       if (!login) {
         console.error("Unable to authenticate newly created user.");
         process.exit(1);
@@ -243,9 +220,7 @@ async function enhancedStats(options: EnhancedStatsOptions) {
       return;
     }
 
-    console.log(
-      `Running enhanced PR stats backfill for ${repositories.length} repositories...`,
-    );
+    console.log(`Running enhanced PR stats backfill for ${repositories.length} repositories...`);
 
     const failedRepositories: string[] = [];
 
@@ -257,10 +232,7 @@ async function enhancedStats(options: EnhancedStatsOptions) {
         await backfiller.backfill(repository.org, repository.name);
       } catch (error) {
         failedRepositories.push(repoSlug);
-        const message =
-          error instanceof Error
-            ? (error.stack ?? error.message)
-            : String(error);
+        const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
         console.error(`Failed enhanced PR stats backfill for ${repoSlug}`);
         console.error(message);
       }
@@ -289,9 +261,7 @@ async function syncCron(options: { databaseUrl?: string }) {
   const connectionString = options.databaseUrl ?? env.DATABASE_URL_PG;
 
   if (!connectionString) {
-    console.error(
-      "DATABASE_URL_PG must be provided via --databaseUrl or environment variable",
-    );
+    console.error("DATABASE_URL_PG must be provided via --databaseUrl or environment variable");
     process.exit(1);
   }
 
@@ -309,10 +279,7 @@ async function syncCron(options: { databaseUrl?: string }) {
       } catch (error) {
         const hasAttemptsRemaining = attempt < maxAttempts;
 
-        if (
-          !isTransientDatabaseConnectionError(error) ||
-          !hasAttemptsRemaining
-        ) {
+        if (!isTransientDatabaseConnectionError(error) || !hasAttemptsRemaining) {
           throw error;
         }
 

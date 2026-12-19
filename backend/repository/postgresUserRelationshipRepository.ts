@@ -153,14 +153,8 @@ export class PostgresUserRelationshipRepository implements UserRelationshipRepos
     });
   }
 
-  private async insertEdgesInBatches(
-    tx: Sql,
-    rows: PersistedEdgeRow[],
-  ): Promise<void> {
-    const maxBatchSize = Math.max(
-      1,
-      Math.floor(MAX_PG_PARAMS / RELATIONSHIP_INSERT_COLUMNS),
-    );
+  private async insertEdgesInBatches(tx: Sql, rows: PersistedEdgeRow[]): Promise<void> {
+    const maxBatchSize = Math.max(1, Math.floor(MAX_PG_PARAMS / RELATIONSHIP_INSERT_COLUMNS));
 
     for (let offset = 0; offset < rows.length; offset += maxBatchSize) {
       const batch = rows.slice(offset, offset + maxBatchSize);
@@ -175,9 +169,7 @@ export class PostgresUserRelationshipRepository implements UserRelationshipRepos
       const placeholders = batch
         .map((_, index) => {
           const base = index * RELATIONSHIP_INSERT_COLUMNS;
-          return `($${base + 1},$${base + 2},$${base + 3},$${base + 4},$${
-            base + 5
-          },$${base + 6})`;
+          return `($${base + 1},$${base + 2},$${base + 3},$${base + 4},$${base + 5},$${base + 6})`;
         })
         .join(",");
 
@@ -271,9 +263,7 @@ export class PostgresUserRelationshipRepository implements UserRelationshipRepos
       const targetUserId = Number(row.target_user_id);
       const weight = Number(row.edge_weight);
       const edgeData: EdgeDataV1 =
-        typeof row.edge_data === "string"
-          ? JSON.parse(row.edge_data)
-          : row.edge_data;
+        typeof row.edge_data === "string" ? JSON.parse(row.edge_data) : row.edge_data;
 
       if (!nodeMap.has(actorUserId)) {
         nodeMap.set(actorUserId, {

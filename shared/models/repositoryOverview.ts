@@ -78,26 +78,18 @@ export function transformRepositoryOverview(
   },
 ): RepositoryOverview {
   const prMergeRate =
-    dbData.total_prs > 0
-      ? Math.round((dbData.merged_prs / dbData.total_prs) * 100)
-      : 0;
+    dbData.total_prs > 0 ? Math.round((dbData.merged_prs / dbData.total_prs) * 100) : 0;
 
   const avgActiveUsersPercentage =
-    dbData.total_users > 0
-      ? Math.round((dbData.active_users_3mo / dbData.total_users) * 100)
-      : 0;
+    dbData.total_users > 0 ? Math.round((dbData.active_users_3mo / dbData.total_users) * 100) : 0;
 
   // Transform top file types by count to show top 5 with percentages
   const topFileTypes = dbData.top_file_types_by_count
     ? dbData.top_file_types_by_count.slice(0, 5).map((item) => {
-        const totalFiles = dbData.top_file_types_by_count!.reduce(
-          (sum, t) => sum + t.count,
-          0,
-        );
+        const totalFiles = dbData.top_file_types_by_count!.reduce((sum, t) => sum + t.count, 0);
         return {
           type: item.extension.toUpperCase(),
-          percentage:
-            totalFiles > 0 ? Math.round((item.count / totalFiles) * 100) : 0,
+          percentage: totalFiles > 0 ? Math.round((item.count / totalFiles) * 100) : 0,
         };
       })
     : [];
@@ -105,14 +97,10 @@ export function transformRepositoryOverview(
   // Transform top file types by LOC to show top 5 with percentages
   const topFileTypesByLoc = dbData.top_file_types_by_loc
     ? dbData.top_file_types_by_loc.slice(0, 5).map((item) => {
-        const totalLoc = dbData.top_file_types_by_loc!.reduce(
-          (sum, t) => sum + t.loc,
-          0,
-        );
+        const totalLoc = dbData.top_file_types_by_loc!.reduce((sum, t) => sum + t.loc, 0);
         return {
           type: item.extension.toUpperCase(),
-          percentage:
-            totalLoc > 0 ? Math.round((item.loc / totalLoc) * 100) : 0,
+          percentage: totalLoc > 0 ? Math.round((item.loc / totalLoc) * 100) : 0,
         };
       })
     : [];

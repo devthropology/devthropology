@@ -1,9 +1,6 @@
 import { test } from "vitest";
 import { deepStrictEqual as assertEquals } from "node:assert/strict";
-import {
-  computeRelationshipEdges,
-  scorePrContribution,
-} from "./relationshipWeighting.ts";
+import { computeRelationshipEdges, scorePrContribution } from "./relationshipWeighting.ts";
 
 // ── scorePrContribution ──────────────────────────────────────────────
 

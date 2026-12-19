@@ -46,10 +46,7 @@ import {
 import { AuthenticationService } from "./authenticationService.ts";
 import type { AuthenticationResult } from "./services/authenticationIdentityService.ts";
 import { AuthorizationService } from "./authorizationService.ts";
-import {
-  createAuthAndAuthzMiddleware,
-  createAuthMiddleware,
-} from "./middleware.ts";
+import { createAuthAndAuthzMiddleware, createAuthMiddleware } from "./middleware.ts";
 import { createDebugSleepMiddleware } from "./middleware/debugSleep.ts";
 import { getRequestIp, getRequestUserAgent } from "./requestIp.ts";
 import { RepositoryService } from "./services/repositoryService.ts";
@@ -117,10 +114,7 @@ function isStartupConnectionError(error: unknown): boolean {
 }
 
 function shouldSuppressExpectedStartupDbError(error: unknown): boolean {
-  return (
-    Date.now() < suppressExpectedStartupDbErrorsUntil &&
-    isStartupConnectionError(error)
-  );
+  return Date.now() < suppressExpectedStartupDbErrorsUntil && isStartupConnectionError(error);
 }
 
 function suppressExpectedStartupDbErrorsFor(durationMs: number): void {
@@ -193,10 +187,7 @@ const cacheMiddleware = async (c: Context, next: Next) => {
   const url = new URL(c.req.url);
 
   // Skip caching for filesystem tree endpoints - they have their own caching
-  if (
-    url.pathname.includes("/api/filesystem/") &&
-    url.pathname.endsWith("/tree")
-  ) {
+  if (url.pathname.includes("/api/filesystem/") && url.pathname.endsWith("/tree")) {
     await next();
     return;
   }
@@ -211,10 +202,7 @@ const cacheMiddleware = async (c: Context, next: Next) => {
   await next();
 
   // Cache the response if it's JSON and successful
-  if (
-    c.res.status === 200 &&
-    c.res.headers.get("content-type")?.includes("application/json")
-  ) {
+  if (c.res.status === 200 && c.res.headers.get("content-type")?.includes("application/json")) {
     try {
       const response = await c.res.clone().json();
       urlCache.set(cacheKey, response);
@@ -223,9 +211,7 @@ const cacheMiddleware = async (c: Context, next: Next) => {
     }
   }
 };
-await appendRequestLogFile(
-  `\n--- Server Restarted at ${new Date().toISOString()} ---\n`,
-);
+await appendRequestLogFile(`\n--- Server Restarted at ${new Date().toISOString()} ---\n`);
 console.log(`[${new Date().toISOString()}] Server starting...`);
 
 // The logging middleware
@@ -275,9 +261,7 @@ app.use("*", async (c: Context, next: Next) => {
         query: url.search,
         ip,
       },
-      user: authUser
-        ? { id: authUser.userId, username: authUser.username }
-        : undefined,
+      user: authUser ? { id: authUser.userId, username: authUser.username } : undefined,
     });
 
     const errorLogMessage = JSON.stringify(logErrorEntry);
@@ -304,8 +288,7 @@ app.use("*", async (c: Context, next: Next) => {
     const authUser = c.get("user") as AuthUser | undefined;
 
     // Create the standard log entry for the request-response cycle.
-    const level =
-      c.res.status >= 500 ? "error" : c.res.status >= 400 ? "warn" : "info";
+    const level = c.res.status >= 500 ? "error" : c.res.status >= 400 ? "warn" : "info";
 
     const logEntry = {
       message: `${c.req.method} ${requestTarget} -> ${c.res.status}`,
@@ -316,9 +299,7 @@ app.use("*", async (c: Context, next: Next) => {
       status: c.res.status,
       responseTimeMs: Math.round(responseTimeMs),
       ip,
-      ...(level !== "info"
-        ? { userAgent: getRequestUserAgent(c.req.raw.headers) }
-        : {}),
+      ...(level !== "info" ? { userAgent: getRequestUserAgent(c.req.raw.headers) } : {}),
     };
 
     const logMessage = JSON.stringify(logEntry);
@@ -330,9 +311,7 @@ app.use("*", async (c: Context, next: Next) => {
       status: c.res.status,
       responseTimeMs: Math.round(responseTimeMs),
       ip,
-      ...(level !== "info"
-        ? { userAgent: getRequestUserAgent(c.req.raw.headers) }
-        : {}),
+      ...(level !== "info" ? { userAgent: getRequestUserAgent(c.req.raw.headers) } : {}),
     });
     await appendRequestLogFile(logMessage + "\n");
   }
@@ -340,18 +319,13 @@ app.use("*", async (c: Context, next: Next) => {
 
 const DEV_PAGES_RE = /^https:\/\/[a-z0-9-]+\.devthropology\.pages\.dev$/;
 const LOCALHOST_RE = /^http:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/;
-const ALLOWED = new Set([
-  "https://devthropology.com",
-  "https://devthropology.pages.dev",
-]);
+const ALLOWED = new Set(["https://devthropology.com", "https://devthropology.pages.dev"]);
 
 app.use(
   "/*",
   cors({
     origin: (o: string, _c) =>
-      o && (ALLOWED.has(o) || DEV_PAGES_RE.test(o) || LOCALHOST_RE.test(o))
-        ? o
-        : null,
+      o && (ALLOWED.has(o) || DEV_PAGES_RE.test(o) || LOCALHOST_RE.test(o)) ? o : null,
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     credentials: true, // Allow cookies to be sent
   }),
@@ -376,16 +350,13 @@ let teamsService: TeamsService | null = null;
 let workspaceRepository: IWorkspaceRepository;
 let teamRepository: PostgresTeamRepository | null = null;
 // Middleware function that delegates to the current implementation
-let currentAuthMiddleware: (
-  c: Context,
-  next: Next,
-) => Promise<Response | void> = (c, _next) => {
+let currentAuthMiddleware: (c: Context, next: Next) => Promise<Response | void> = (c, _next) => {
   return Promise.resolve(c.text("Auth failure", 500));
 };
-let currentAuthAndAuthzMiddleware: (
-  c: Context,
-  next: Next,
-) => Promise<Response | void> = (c, _next) => {
+let currentAuthAndAuthzMiddleware: (c: Context, next: Next) => Promise<Response | void> = (
+  c,
+  _next,
+) => {
   // Explicitly throw error if middleware is not initialized
   return Promise.resolve(c.text("Auth failure", 500));
 };
@@ -405,12 +376,7 @@ let reportSqlClient: SqlClient | null = null;
 let shutdownStarted = false;
 
 function getRuntimeEnvironment(): string {
-  return (
-    env.RAILWAY_ENVIRONMENT ??
-    env.SENTRY_ENVIRONMENT ??
-    env.NODE_ENV ??
-    "development"
-  );
+  return env.RAILWAY_ENVIRONMENT ?? env.SENTRY_ENVIRONMENT ?? env.NODE_ENV ?? "development";
 }
 
 function logStartup(message: string): void {
@@ -466,11 +432,7 @@ async function closeSqlClients(): Promise<void> {
   );
 }
 
-async function exitFromFatalError(
-  source: string,
-  error: unknown,
-  exitCode = 1,
-): Promise<void> {
+async function exitFromFatalError(source: string, error: unknown, exitCode = 1): Promise<void> {
   console.error(`[fatal] ${source}:`, error);
   captureSentryException(error, { tags: { source } });
   await closeSqlClients();
@@ -514,16 +476,12 @@ async function initializeFromEnv() {
 
   const pgUrl = env.DATABASE_URL_PG;
   if (!pgUrl) {
-    throw new Error(
-      "DATABASE_URL_PG must be configured for authentication services",
-    );
+    throw new Error("DATABASE_URL_PG must be configured for authentication services");
   }
 
   const passwordPepper = env.AUTH_PASSWORD_PEPPER;
   if (!passwordPepper) {
-    throw new Error(
-      "AUTH_PASSWORD_PEPPER must be configured for authentication services",
-    );
+    throw new Error("AUTH_PASSWORD_PEPPER must be configured for authentication services");
   }
 
   const repoOwner = env.REPO_OWNER!;
@@ -533,21 +491,13 @@ async function initializeFromEnv() {
   sharedSqlClient = getSharedSqlClient(pgUrl);
 
   repoInstance = new PostgresRepository(repoOwner, repoName, sharedSqlClient);
-  reportSqlClient = env.PG_REPORT_POOL_MAX
-    ? createReportSqlClient(pgUrl)
-    : null;
+  reportSqlClient = env.PG_REPORT_POOL_MAX ? createReportSqlClient(pgUrl) : null;
   const reportsRepository = reportSqlClient
     ? new PostgresRepository(repoOwner, repoName, reportSqlClient)
     : repoInstance;
-  computedUserMetricsRepository = new PostgresComputedUserMetricsRepository(
-    sharedSqlClient,
-  );
-  userRelationshipRepository = new PostgresUserRelationshipRepository(
-    sharedSqlClient,
-  );
-  userRelationshipService = new UserRelationshipService(
-    userRelationshipRepository,
-  );
+  computedUserMetricsRepository = new PostgresComputedUserMetricsRepository(sharedSqlClient);
+  userRelationshipRepository = new PostgresUserRelationshipRepository(sharedSqlClient);
+  userRelationshipService = new UserRelationshipService(userRelationshipRepository);
   pgConnectionString = pgUrl;
   const authRepository = new PostgresAuthRepository(sharedSqlClient);
 
@@ -555,15 +505,8 @@ async function initializeFromEnv() {
   ghUsername = env.GH_USER;
   ghApi = new GhApi(repoOwner, repoName, ghUsername!, token);
 
-  service = new Service(
-    repoInstance,
-    ghApi,
-    computedUserMetricsRepository,
-    reportsRepository,
-  );
-  reportsService = new ReportsService(
-    new ReportsRepository(reportSqlClient ?? sharedSqlClient),
-  );
+  service = new Service(repoInstance, ghApi, computedUserMetricsRepository, reportsRepository);
+  reportsService = new ReportsService(new ReportsRepository(reportSqlClient ?? sharedSqlClient));
   trendsService = new TrendsService(new TrendsRepository(sharedSqlClient));
   repositoryContributorsService = new RepositoryContributorsService(
     new RepositoryContributorsRepository(sharedSqlClient),
@@ -579,17 +522,12 @@ async function initializeFromEnv() {
   teamRepository = new PostgresTeamRepository(sharedSqlClient);
   teamsService = new TeamsService(teamRepository);
 
-  authenticationIdentityService = new AuthenticationIdentityService(
-    authRepository,
-    {
-      passwordPepper,
-    },
-  );
+  authenticationIdentityService = new AuthenticationIdentityService(authRepository, {
+    passwordPepper,
+  });
 
   const beforeAuth = Date.now();
-  console.log(
-    `[init] services ready, loading auth cache (${beforeAuth - start}ms)...`,
-  );
+  console.log(`[init] services ready, loading auth cache (${beforeAuth - start}ms)...`);
   await authenticationIdentityService.initialize();
   console.log(`[init] auth cache loaded: ${Date.now() - start}ms`);
 
@@ -599,10 +537,7 @@ async function initializeFromEnv() {
   authService = new AuthenticationService(authenticationIdentityService);
   authzService = new AuthorizationService(workspaceRepository);
   currentAuthMiddleware = createAuthMiddleware(authService);
-  currentAuthAndAuthzMiddleware = createAuthAndAuthzMiddleware(
-    authService,
-    authzService,
-  );
+  currentAuthAndAuthzMiddleware = createAuthAndAuthzMiddleware(authService, authzService);
 
   console.log(`[init] complete: ${Date.now() - start}ms`);
 }
@@ -666,9 +601,7 @@ async function initializeWithDeps(deps: {
   computedUserMetricsRepository = deps.computedUserMetricsRepository;
   if (deps.userRelationshipRepository) {
     userRelationshipRepository = deps.userRelationshipRepository;
-    userRelationshipService = new UserRelationshipService(
-      userRelationshipRepository,
-    );
+    userRelationshipService = new UserRelationshipService(userRelationshipRepository);
   }
   service = new Service(repoInstance, ghApi, computedUserMetricsRepository);
   reportsService = deps.reportsService ?? null;
@@ -688,25 +621,16 @@ async function initializeWithDeps(deps: {
   if (deps.teamRepository) {
     teamRepository = deps.teamRepository;
   }
-  teamsService =
-    deps.teamsService ??
-    (teamRepository ? new TeamsService(teamRepository) : null);
+  teamsService = deps.teamsService ?? (teamRepository ? new TeamsService(teamRepository) : null);
 
-  authService =
-    deps.authService ||
-    new AuthenticationService(authenticationIdentityService);
+  authService = deps.authService || new AuthenticationService(authenticationIdentityService);
   // For tests, authzService can be provided directly or will default to a no-workspace-repo version
   authzService = deps.authzService || new AuthorizationService();
   currentAuthMiddleware = createAuthMiddleware(authService);
   repositoryRepository =
-    deps.repositoryRepository ||
-    new RepositoryRepository(createSqlClient("postgresql://test")); // Default for testing
-  repositoryService =
-    deps.repositoryService || new RepositoryService(repositoryRepository);
-  currentAuthAndAuthzMiddleware = createAuthAndAuthzMiddleware(
-    authService,
-    authzService,
-  );
+    deps.repositoryRepository || new RepositoryRepository(createSqlClient("postgresql://test")); // Default for testing
+  repositoryService = deps.repositoryService || new RepositoryService(repositoryRepository);
+  currentAuthAndAuthzMiddleware = createAuthAndAuthzMiddleware(authService, authzService);
 }
 
 // Factory function to create app with optional dependencies
@@ -880,10 +804,7 @@ async function resolveReportUserFilters(
   }
 
   return {
-    usernames: await getTeamsServiceOrThrow().listMemberLoginsByTeamSlugs(
-      repositoryId,
-      teamSlugs,
-    ),
+    usernames: await getTeamsServiceOrThrow().listMemberLoginsByTeamSlugs(repositoryId, teamSlugs),
     filtersApplied: true,
   };
 }
@@ -897,10 +818,7 @@ app.route(
   createGithubLoginRoutes(() => {
     const config = getGithubLoginConfig();
     if (!sharedSqlClient) throw new Error("Database unavailable");
-    return new GithubLoginService(
-      new GithubLoginRepository(sharedSqlClient),
-      config,
-    );
+    return new GithubLoginService(new GithubLoginRepository(sharedSqlClient), config);
   }),
 );
 
@@ -910,9 +828,7 @@ app.route(
   createGithubConnectionsRoutes(
     () => {
       if (!sharedSqlClient) throw new Error("Database unavailable");
-      return new GithubConnectionsService(
-        new GithubConnectionsRepository(sharedSqlClient),
-      );
+      return new GithubConnectionsService(new GithubConnectionsRepository(sharedSqlClient));
     },
     () => urlCache.clear(),
   ),
@@ -931,10 +847,7 @@ app.post("/api/auth/login", async (c: Context) => {
     const username = String(usernameRaw);
     const password = String(passwordRaw);
 
-    const authResult = await authService.authenticateWithPassword(
-      username,
-      password,
-    );
+    const authResult = await authService.authenticateWithPassword(username, password);
 
     if (!authResult) {
       return c.json({ error: "Invalid credentials" }, 401);
@@ -957,16 +870,11 @@ app.post("/api/auth/demo-login", async (c: Context) => {
     const password = env.DEMO_PASSWORD;
 
     if (!username || !password) {
-      console.error(
-        "Demo login enabled but DEMO_USERNAME or DEMO_PASSWORD is missing",
-      );
+      console.error("Demo login enabled but DEMO_USERNAME or DEMO_PASSWORD is missing");
       return c.json({ error: "Not found" }, 404);
     }
 
-    const authResult = await authService.authenticateWithPassword(
-      username,
-      password,
-    );
+    const authResult = await authService.authenticateWithPassword(username, password);
 
     if (!authResult) {
       return c.json({ error: "Demo login failed" }, 401);
@@ -1012,17 +920,10 @@ app.post("/api/auth/users", authMiddleware, async (c: Context) => {
     const role = String(body?.role ?? "").trim();
 
     if (!username || !password || !role) {
-      return c.json(
-        { error: "username, password, and role are required" },
-        400,
-      );
+      return c.json({ error: "username, password, and role are required" }, 400);
     }
 
-    const newUser = await authenticationIdentityService.createUser(
-      username,
-      password,
-      role,
-    );
+    const newUser = await authenticationIdentityService.createUser(username, password, role);
 
     // Auto-add demo users to the Demo workspace
     if (role === "demo") {
@@ -1036,9 +937,7 @@ app.post("/api/auth/users", authMiddleware, async (c: Context) => {
           );
           console.log(`Added demo user ${username} to Demo workspace`);
         } else {
-          console.warn(
-            "Demo workspace not found, user not added to any workspace",
-          );
+          console.warn("Demo workspace not found, user not added to any workspace");
         }
       } catch (wsError) {
         // Log but don't fail user creation if workspace add fails
@@ -1065,17 +964,13 @@ app.post("/api/auth/users", authMiddleware, async (c: Context) => {
  * - demo: returns empty array (demo users can't manage workspaces)
  */
 app.get("/api/workspaces", authMiddleware, async (c: Context) => {
-  async function withRepositoryIds<T extends { workspaceId: string }>(
-    workspaces: T[],
-  ) {
+  async function withRepositoryIds<T extends { workspaceId: string }>(workspaces: T[]) {
     if (c.req.query("includeRepositories") !== "1") return workspaces;
     return await Promise.all(
       workspaces.map(async (workspace) => ({
         ...workspace,
         repositoryIds: (
-          await workspaceRepository.getWorkspaceRepositories(
-            workspace.workspaceId,
-          )
+          await workspaceRepository.getWorkspaceRepositories(workspace.workspaceId)
         ).map(encodeRepositoryId),
       })),
     );
@@ -1094,9 +989,7 @@ app.get("/api/workspaces", authMiddleware, async (c: Context) => {
       return c.json(await withRepositoryIds(workspaces));
     } else if (user.role === "user") {
       // Users see workspaces they're a member of
-      const workspaces = await workspaceRepository.getUserWorkspaces(
-        user.userId,
-      );
+      const workspaces = await workspaceRepository.getUserWorkspaces(user.userId);
       return c.json(await withRepositoryIds(workspaces));
     } else {
       // Demo users can't manage workspaces
@@ -1142,8 +1035,7 @@ app.post("/api/workspaces", authMiddleware, async (c: Context) => {
     const slug = `${baseSlug}-${crypto.randomUUID().slice(0, 8)}`;
 
     // Users can only create 'user' type workspaces
-    const workspaceType =
-      user.role === "superuser" ? (body?.workspaceType ?? "user") : "user";
+    const workspaceType = user.role === "superuser" ? (body?.workspaceType ?? "user") : "user";
 
     if (!["demo", "system", "user"].includes(workspaceType)) {
       return c.json({ error: "Invalid workspace type" }, 400);
@@ -1158,24 +1050,15 @@ app.post("/api/workspaces", authMiddleware, async (c: Context) => {
 
     // Auto-add creator as owner (except for superuser creating system/demo workspaces)
     if (user.role === "user" || workspaceType === "user") {
-      await workspaceRepository.addUserToWorkspace(
-        workspace.workspaceId,
-        user.userId,
-        "owner",
-      );
+      await workspaceRepository.addUserToWorkspace(workspace.workspaceId, user.userId, "owner");
     }
 
-    console.log(
-      `Created workspace "${name}" (${workspace.workspaceId}) by ${user.username}`,
-    );
+    console.log(`Created workspace "${name}" (${workspace.workspaceId}) by ${user.username}`);
     return c.json(workspace, 201);
   } catch (error) {
     console.error("Error creating workspace:", error);
     if (error instanceof Error && error.message.includes("unique")) {
-      return c.json(
-        { error: "A workspace with this name already exists" },
-        409,
-      );
+      return c.json({ error: "A workspace with this name already exists" }, 409);
     }
     return c.json({ error: "Failed to create workspace" }, 500);
   }
@@ -1285,16 +1168,12 @@ app.get("/debug/prf/backfill", authMiddleware, async (c: Context) => {
 
       try {
         const apiFiles = await ghApi.getPullRequestFilesById(ghIssueId);
-        console.log(
-          `   Fetched ${apiFiles.length} files from GitHub API for issue ${ghIssueId}`,
-        );
+        console.log(`   Fetched ${apiFiles.length} files from GitHub API for issue ${ghIssueId}`);
 
         // Match by filename
         for (const dbFile of dbFileList) {
           const matchingApiFile = apiFiles.find(
-            (apiFile) =>
-              apiFile.filename === dbFile.filename &&
-              apiFile.status === "renamed",
+            (apiFile) => apiFile.filename === dbFile.filename && apiFile.status === "renamed",
           );
 
           if (matchingApiFile && matchingApiFile.previous_filename) {
@@ -1328,9 +1207,7 @@ app.get("/debug/prf/backfill", authMiddleware, async (c: Context) => {
                 previous_filename: matchingApiFile.previous_filename,
                 status: "updated",
               });
-              console.log(
-                `   ✅ DATABASE UPDATED for file_id=${dbFile.pull_request_file_id}`,
-              );
+              console.log(`   ✅ DATABASE UPDATED for file_id=${dbFile.pull_request_file_id}`);
             }
           } else {
             console.log(
@@ -1339,10 +1216,7 @@ app.get("/debug/prf/backfill", authMiddleware, async (c: Context) => {
           }
         }
       } catch (error) {
-        console.error(
-          `   ❌ Error fetching API data for gh_issue_id ${ghIssueId}:`,
-          error,
-        );
+        console.error(`   ❌ Error fetching API data for gh_issue_id ${ghIssueId}:`, error);
         updatePlan.push({
           gh_issue_id: ghIssueId,
           error: `Failed to fetch API data: ${
@@ -1394,129 +1268,100 @@ app.get("/debug/prf/:id", authMiddleware, async (c: Context) => {
     const files = await ghApi.getPullRequestFilesById(idNum);
     return c.json(files);
   } catch (error) {
-    console.error(
-      `Error fetching pull request files for issue ${idNum}:`,
-      error,
-    );
+    console.error(`Error fetching pull request files for issue ${idNum}:`, error);
     return c.json({ error: "error" }, 500);
   }
 });
 
-app.get(
-  "/api/filesystem/:repositoryId/tree",
-  authAndAuthzMiddleware,
-  async (c: Context) => {
-    try {
-      const repositoryId = resolveRepositoryIdParam(c);
-      const parentPath = c.req.query("parent") || "";
-      const levelsParam = c.req.query("levels") || "1";
-      const levels = levelsParam.split(",").map((l) => parseInt(l.trim(), 10));
+app.get("/api/filesystem/:repositoryId/tree", authAndAuthzMiddleware, async (c: Context) => {
+  try {
+    const repositoryId = resolveRepositoryIdParam(c);
+    const parentPath = c.req.query("parent") || "";
+    const levelsParam = c.req.query("levels") || "1";
+    const levels = levelsParam.split(",").map((l) => parseInt(l.trim(), 10));
 
-      if (repositoryId === null) {
-        return c.json({ error: "Invalid repository ID" }, 400);
-      }
-
-      if (levels.some((l) => isNaN(l) || l < 1)) {
-        return c.json({ error: "Invalid levels parameter" }, 400);
-      }
-
-      console.log(
-        `Fetching filesystem tree for repo ${repositoryId}, parent: "${parentPath}", levels: ${levels}`,
-      );
-
-      const treeResponse = await service.getFileSystemTree(
-        repositoryId,
-        parentPath,
-        levels,
-      );
-      return c.json(treeResponse);
-    } catch (error) {
-      console.error("Error fetching filesystem tree:", error);
-      return c.json({ error: "Internal server error" }, 500);
+    if (repositoryId === null) {
+      return c.json({ error: "Invalid repository ID" }, 400);
     }
-  },
-);
 
-app.get(
-  "/api/filesystem/:repositoryId/prs",
-  authAndAuthzMiddleware,
-  async (c: Context) => {
-    try {
-      const repositoryId = resolveRepositoryIdParam(c);
-      const path = c.req.query("path") || "";
-      const type = (c.req.query("type") as "file" | "folder") || "folder";
-      const limit = Math.min(Number(c.req.query("limit") || "10"), 50);
-      const offset = Number(c.req.query("offset") || "0");
-
-      if (repositoryId === null) {
-        return c.json({ error: "Invalid repository ID" }, 400);
-      }
-
-      if (!path) {
-        return c.json({ error: "path query parameter is required" }, 400);
-      }
-
-      if (type !== "file" && type !== "folder") {
-        return c.json({ error: "type must be 'file' or 'folder'" }, 400);
-      }
-
-      if (isNaN(limit) || limit < 1) {
-        return c.json({ error: "Invalid limit parameter" }, 400);
-      }
-
-      if (isNaN(offset) || offset < 0) {
-        return c.json({ error: "Invalid offset parameter" }, 400);
-      }
-
-      const result = await service.getFileSystemPRs(
-        repositoryId,
-        path,
-        type,
-        limit,
-        offset,
-      );
-      return c.json(result);
-    } catch (error) {
-      console.error("Error fetching filesystem PRs:", error);
-      return c.json({ error: "Internal server error" }, 500);
+    if (levels.some((l) => isNaN(l) || l < 1)) {
+      return c.json({ error: "Invalid levels parameter" }, 400);
     }
-  },
-);
 
-app.get(
-  "/api/repository",
-  authAndAuthzMiddleware,
-  cacheMiddleware,
-  async (c: Context) => {
-    try {
-      const user = c.get("user") as AuthUser | undefined;
-      const repositories = await service.getRepositoryDetails();
+    console.log(
+      `Fetching filesystem tree for repo ${repositoryId}, parent: "${parentPath}", levels: ${levels}`,
+    );
 
-      // Filter repositories based on user's workspace access
-      if (user) {
-        const accessibleIds =
-          await authzService.getAccessibleRepositoryIds(user);
+    const treeResponse = await service.getFileSystemTree(repositoryId, parentPath, levels);
+    return c.json(treeResponse);
+  } catch (error) {
+    console.error("Error fetching filesystem tree:", error);
+    return c.json({ error: "Internal server error" }, 500);
+  }
+});
 
-        // If null, user has access to all (superuser)
-        if (accessibleIds !== null) {
-          const accessibleSet = new Set(accessibleIds);
-          const filtered = repositories.filter((r) =>
-            accessibleSet.has(r.repository_id),
-          );
-          return c.json(filtered.map(toApiRepositoryDetails));
-        }
-      }
+app.get("/api/filesystem/:repositoryId/prs", authAndAuthzMiddleware, async (c: Context) => {
+  try {
+    const repositoryId = resolveRepositoryIdParam(c);
+    const path = c.req.query("path") || "";
+    const type = (c.req.query("type") as "file" | "folder") || "folder";
+    const limit = Math.min(Number(c.req.query("limit") || "10"), 50);
+    const offset = Number(c.req.query("offset") || "0");
 
-      return c.json(repositories.map(toApiRepositoryDetails));
-    } catch (error) {
-      console.error("Error fetching repositories:", error);
-      if (isTransientDatabaseConnectionError(error)) {
-        return c.json({ error: "Database temporarily unavailable" }, 503);
-      }
-      return c.json({ error: "Internal server error" }, 500);
+    if (repositoryId === null) {
+      return c.json({ error: "Invalid repository ID" }, 400);
     }
-  },
-);
+
+    if (!path) {
+      return c.json({ error: "path query parameter is required" }, 400);
+    }
+
+    if (type !== "file" && type !== "folder") {
+      return c.json({ error: "type must be 'file' or 'folder'" }, 400);
+    }
+
+    if (isNaN(limit) || limit < 1) {
+      return c.json({ error: "Invalid limit parameter" }, 400);
+    }
+
+    if (isNaN(offset) || offset < 0) {
+      return c.json({ error: "Invalid offset parameter" }, 400);
+    }
+
+    const result = await service.getFileSystemPRs(repositoryId, path, type, limit, offset);
+    return c.json(result);
+  } catch (error) {
+    console.error("Error fetching filesystem PRs:", error);
+    return c.json({ error: "Internal server error" }, 500);
+  }
+});
+
+app.get("/api/repository", authAndAuthzMiddleware, cacheMiddleware, async (c: Context) => {
+  try {
+    const user = c.get("user") as AuthUser | undefined;
+    const repositories = await service.getRepositoryDetails();
+
+    // Filter repositories based on user's workspace access
+    if (user) {
+      const accessibleIds = await authzService.getAccessibleRepositoryIds(user);
+
+      // If null, user has access to all (superuser)
+      if (accessibleIds !== null) {
+        const accessibleSet = new Set(accessibleIds);
+        const filtered = repositories.filter((r) => accessibleSet.has(r.repository_id));
+        return c.json(filtered.map(toApiRepositoryDetails));
+      }
+    }
+
+    return c.json(repositories.map(toApiRepositoryDetails));
+  } catch (error) {
+    console.error("Error fetching repositories:", error);
+    if (isTransientDatabaseConnectionError(error)) {
+      return c.json({ error: "Database temporarily unavailable" }, 503);
+    }
+    return c.json({ error: "Internal server error" }, 500);
+  }
+});
 
 app.post("/api/repository", authAndAuthzMiddleware, async (c: Context) => {
   try {
@@ -1606,9 +1451,7 @@ app.get(
 
       if (error instanceof GithubUserFetchError) {
         const status: ContentfulStatusCode =
-          Number.isInteger(error.status) &&
-          error.status >= 400 &&
-          error.status <= 599
+          Number.isInteger(error.status) && error.status >= 400 && error.status <= 599
             ? (error.status as ContentfulStatusCode)
             : 500;
         return c.json({ error: error.message }, status);
@@ -1664,12 +1507,7 @@ app.get(
         return c.json({ error: "Invalid offset parameter" }, 400);
       }
 
-      const pullStats = await service.getUserPullStats(
-        userName,
-        limit,
-        repositoryId,
-        offset,
-      );
+      const pullStats = await service.getUserPullStats(userName, limit, repositoryId, offset);
       return c.json(pullStats);
     } catch (error) {
       logUserEndpointError("user pull stats", repositoryId, userName, error);
@@ -1694,18 +1532,10 @@ app.get(
         return c.json({ error: "GitHub username is required" }, 400);
       }
 
-      const metrics = await service.getComputedUserMetrics(
-        repositoryId,
-        userName,
-      );
+      const metrics = await service.getComputedUserMetrics(repositoryId, userName);
       return c.json(metrics);
     } catch (error) {
-      logUserEndpointError(
-        "computed user metrics",
-        repositoryId,
-        userName,
-        error,
-      );
+      logUserEndpointError("computed user metrics", repositoryId, userName, error);
       return c.json({ error: "Internal server error" }, 500);
     }
   },
@@ -1723,18 +1553,11 @@ app.get(
         return c.json({ error: "Invalid repository ID" }, 400);
       }
 
-      const periodParam =
-        c.req.query("period") || RELATIONSHIP_PERIOD.THREE_MONTHS;
-      if (
-        !RELATIONSHIP_PERIODS.includes(
-          periodParam as (typeof RELATIONSHIP_PERIODS)[number],
-        )
-      ) {
+      const periodParam = c.req.query("period") || RELATIONSHIP_PERIOD.THREE_MONTHS;
+      if (!RELATIONSHIP_PERIODS.includes(periodParam as (typeof RELATIONSHIP_PERIODS)[number])) {
         return c.json(
           {
-            error: `Invalid period. Must be one of: ${RELATIONSHIP_PERIODS.join(
-              ", ",
-            )}`,
+            error: `Invalid period. Must be one of: ${RELATIONSHIP_PERIODS.join(", ")}`,
           },
           400,
         );
@@ -1742,19 +1565,16 @@ app.get(
       const period = periodParam as (typeof RELATIONSHIP_PERIODS)[number];
       const ghLogin = c.req.query("user") || undefined;
       const minWeightParam = c.req.query("minWeight");
-      const minWeight = minWeightParam
-        ? parseInt(minWeightParam, 10)
-        : undefined;
+      const minWeight = minWeightParam ? parseInt(minWeightParam, 10) : undefined;
 
       if (minWeight !== undefined && (isNaN(minWeight) || minWeight < 0)) {
         return c.json({ error: "Invalid minWeight parameter" }, 400);
       }
 
-      const graph = await userRelationshipService.getRelationshipGraph(
-        repositoryId,
-        period,
-        { ghLogin, minWeight },
-      );
+      const graph = await userRelationshipService.getRelationshipGraph(repositoryId, period, {
+        ghLogin,
+        minWeight,
+      });
       return c.json(graph);
     } catch (error) {
       console.error("Error fetching relationship graph:", error);
@@ -1779,18 +1599,10 @@ app.get(
         return c.json({ error: "GitHub username is required" }, 400);
       }
 
-      const metrics = await service.getUserMonthlyMetrics(
-        repositoryId,
-        userName,
-      );
+      const metrics = await service.getUserMonthlyMetrics(repositoryId, userName);
       return c.json(metrics);
     } catch (error) {
-      logUserEndpointError(
-        "user monthly metrics",
-        repositoryId,
-        userName,
-        error,
-      );
+      logUserEndpointError("user monthly metrics", repositoryId, userName, error);
       return c.json({ error: "Internal server error" }, 500);
     }
   },
@@ -1819,12 +1631,7 @@ app.get(
         return c.json({ error: "Invalid offset parameter" }, 400);
       }
 
-      const reviewStats = await service.getUserReviewStats(
-        userName,
-        limit,
-        repositoryId,
-        offset,
-      );
+      const reviewStats = await service.getUserReviewStats(userName, limit, repositoryId, offset);
       return c.json(reviewStats);
     } catch (error) {
       logUserEndpointError("user review stats", repositoryId, userName, error);
@@ -1845,9 +1652,7 @@ const parseDateRange = (c: Context) => {
   const endDateObj = new Date(endDate);
 
   if (isNaN(startDateObj.getTime()) || isNaN(endDateObj.getTime())) {
-    throw new Error(
-      "Invalid date format. Please use ISO 8601 format (YYYY-MM-DD)",
-    );
+    throw new Error("Invalid date format. Please use ISO 8601 format (YYYY-MM-DD)");
   }
 
   return { startDate: startDateObj, endDate: endDateObj };
@@ -1870,35 +1675,23 @@ app.get(
         return c.json({ error: "Invalid repository ID" }, 400);
       }
 
-      const { usernames: authorUsernames, filtersApplied } =
-        await resolveReportUserFilters(
-          repositoryId,
-          explicitUsernames,
-          teamSlugs,
-        );
+      const { usernames: authorUsernames, filtersApplied } = await resolveReportUserFilters(
+        repositoryId,
+        explicitUsernames,
+        teamSlugs,
+      );
 
-      if (
-        filtersApplied &&
-        (!authorUsernames || authorUsernames.length === 0)
-      ) {
+      if (filtersApplied && (!authorUsernames || authorUsernames.length === 0)) {
         return c.json({ authors: [], thresholds: [] });
       }
 
       console.log(`API: Accessing authors for repository ${repositoryId}`);
 
-      const stats = await service.getAuthorStats(
-        startDate,
-        endDate,
-        repositoryId,
-        authorUsernames,
-      );
+      const stats = await service.getAuthorStats(startDate, endDate, repositoryId, authorUsernames);
       return c.json(stats);
     } catch (error) {
       console.error("Error fetching author stats:", error);
-      if (
-        error instanceof Error &&
-        error.message === "startDate must be before endDate"
-      ) {
+      if (error instanceof Error && error.message === "startDate must be before endDate") {
         return c.json({ error: error.message }, 400);
       }
       return c.json({ error: "Internal server error" }, 500);
@@ -1923,17 +1716,13 @@ app.get(
         return c.json({ error: "Invalid repository ID" }, 400);
       }
 
-      const { usernames: reviewerUsernames, filtersApplied } =
-        await resolveReportUserFilters(
-          repositoryId,
-          explicitUsernames,
-          teamSlugs,
-        );
+      const { usernames: reviewerUsernames, filtersApplied } = await resolveReportUserFilters(
+        repositoryId,
+        explicitUsernames,
+        teamSlugs,
+      );
 
-      if (
-        filtersApplied &&
-        (!reviewerUsernames || reviewerUsernames.length === 0)
-      ) {
+      if (filtersApplied && (!reviewerUsernames || reviewerUsernames.length === 0)) {
         return c.json({ reviewers: [], thresholds: [] });
       }
 
@@ -2108,11 +1897,7 @@ app.get(
         );
       }
 
-      const dashboardData = await service.getDashboardData(
-        repositoryId,
-        new Date(),
-        months,
-      );
+      const dashboardData = await service.getDashboardData(repositoryId, new Date(), months);
       return c.json(dashboardData);
     } catch (error) {
       console.error("Error fetching dashboard data:", error);
@@ -2162,18 +1947,11 @@ app.get(
         return c.json({ error: "Invalid repository ID" }, 400);
       }
 
-      const merges = await service.getMergesByDay(
-        startDate,
-        endDate,
-        repositoryId,
-      );
+      const merges = await service.getMergesByDay(startDate, endDate, repositoryId);
       return c.json(merges);
     } catch (error) {
       console.error("Error fetching merge stats:", error);
-      if (
-        error instanceof Error &&
-        error.message === "startDate must be before endDate"
-      ) {
+      if (error instanceof Error && error.message === "startDate must be before endDate") {
         return c.json({ error: error.message }, 400);
       }
       return c.json({ error: "Internal server error" }, 500);
@@ -2192,30 +1970,18 @@ async function getBackfiller(
   credentials?: GithubCredentialsProvider,
 ): Promise<BackfillerHandle> {
   const allRepositories = await repoInstance.getRepositoryDetails();
-  const repository = allRepositories.find(
-    (r) => r.repository_id === repositoryId,
-  );
+  const repository = allRepositories.find((r) => r.repository_id === repositoryId);
 
   if (!repository) {
     console.error(
       `CRITICAL: Repository ${repositoryId} not found in database. Available repositories:`,
-      allRepositories
-        .map((r) => `${r.repository_id}:${r.org}/${r.name}`)
-        .join(", "),
+      allRepositories.map((r) => `${r.repository_id}:${r.org}/${r.name}`).join(", "),
     );
-    throw new Error(
-      `Repository ${repositoryId} not found - this should not happen`,
-    );
+    throw new Error(`Repository ${repositoryId} not found - this should not happen`);
   }
 
   console.log("Switching backfiller to new repository:", repository);
-  const newGhApi = new GhApi(
-    repository.org,
-    repository.name,
-    ghUsername!,
-    token,
-    credentials,
-  );
+  const newGhApi = new GhApi(repository.org, repository.name, ghUsername!, token, credentials);
   let repositoryForBackfill: IRepository = repoInstance;
   let metricsRepositoryForBackfill = computedUserMetricsRepository;
   let relationshipServiceForBackfill = userRelationshipService;
@@ -2229,46 +1995,30 @@ async function getBackfiller(
 
   if (pgConnectionString && repoInstance instanceof PostgresRepository) {
     const sql = sharedSqlClient ?? getSharedSqlClient(pgConnectionString);
-    repositoryForBackfill = new PostgresRepository(
-      repository.org,
-      repository.name,
-      sql,
-    );
-    metricsRepositoryForBackfill = new PostgresComputedUserMetricsRepository(
-      sql,
-    );
+    repositoryForBackfill = new PostgresRepository(repository.org, repository.name, sql);
+    metricsRepositoryForBackfill = new PostgresComputedUserMetricsRepository(sql);
     relationshipServiceForBackfill = new UserRelationshipService(
       new PostgresUserRelationshipRepository(sql),
     );
     teamRepositoryForBackfill = new PostgresTeamRepository(sql);
     trendsRepositoryForBackfill = new TrendsRepository(sql);
-    repositoryContributorsRepositoryForBackfill =
-      new RepositoryContributorsRepository(sql);
+    repositoryContributorsRepositoryForBackfill = new RepositoryContributorsRepository(sql);
   } else {
-    repositoryForBackfill.updateRepositoryDetails(
-      repository.org,
-      repository.name,
-    );
+    repositoryForBackfill.updateRepositoryDetails(repository.org, repository.name);
   }
 
   const backfillerOptions: BackfillerOptions = {
     ...options,
     archive:
-      options?.archive ??
-      githubArchiveFromEnv({ owner: repository.org, name: repository.name }),
+      options?.archive ?? githubArchiveFromEnv({ owner: repository.org, name: repository.name }),
     computedUserMetricsRepository: metricsRepositoryForBackfill,
     userRelationshipService: relationshipServiceForBackfill,
     teamRepository: teamRepositoryForBackfill,
     trendsRepository: trendsRepositoryForBackfill,
-    repositoryContributorsRepository:
-      repositoryContributorsRepositoryForBackfill,
+    repositoryContributorsRepository: repositoryContributorsRepositoryForBackfill,
   };
 
-  const backfiller = new Backfiller(
-    newGhApi,
-    repositoryForBackfill,
-    backfillerOptions,
-  );
+  const backfiller = new Backfiller(newGhApi, repositoryForBackfill, backfillerOptions);
 
   return { backfiller };
 }
@@ -2291,8 +2041,7 @@ async function getStreamingBackfiller(
   );
 
   // Wrap the backfiller methods to report progress
-  const originalBackfillFromLatest =
-    backfiller.backfillFromLatest.bind(backfiller);
+  const originalBackfillFromLatest = backfiller.backfillFromLatest.bind(backfiller);
   backfiller.backfillFromLatest = async (maxRecordsToProcess: number) => {
     onProgress(
       JSON.stringify({
@@ -2310,8 +2059,7 @@ async function getStreamingBackfiller(
         }),
       );
     } catch (error: unknown) {
-      const errorMessage =
-        error instanceof Error ? error.message : String(error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
       onProgress(
         JSON.stringify({
           type: "error",
@@ -2325,9 +2073,7 @@ async function getStreamingBackfiller(
   if (typeof backfiller.backfillFromLatestPullRequests === "function") {
     const originalBackfillFromLatestPullRequests =
       backfiller.backfillFromLatestPullRequests.bind(backfiller);
-    backfiller.backfillFromLatestPullRequests = async (
-      maxRecordsToProcess: number,
-    ) => {
+    backfiller.backfillFromLatestPullRequests = async (maxRecordsToProcess: number) => {
       onProgress(
         JSON.stringify({
           type: "start",
@@ -2344,8 +2090,7 @@ async function getStreamingBackfiller(
           }),
         );
       } catch (error: unknown) {
-        const errorMessage =
-          error instanceof Error ? error.message : String(error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
         onProgress(
           JSON.stringify({
             type: "error",
@@ -2358,12 +2103,9 @@ async function getStreamingBackfiller(
   }
 
   if (typeof backfiller.backfillFromLastProcessed === "function") {
-    const originalBackfillFromLastProcessed =
-      backfiller.backfillFromLastProcessed.bind(backfiller);
+    const originalBackfillFromLastProcessed = backfiller.backfillFromLastProcessed.bind(backfiller);
 
-    backfiller.backfillFromLastProcessed = async (
-      maxRecordsToProcess: number,
-    ) => {
+    backfiller.backfillFromLastProcessed = async (maxRecordsToProcess: number) => {
       onProgress(
         JSON.stringify({
           type: "start",
@@ -2380,8 +2122,7 @@ async function getStreamingBackfiller(
           }),
         );
       } catch (error: unknown) {
-        const errorMessage =
-          error instanceof Error ? error.message : String(error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
         onProgress(
           JSON.stringify({
             type: "error",
@@ -2394,8 +2135,7 @@ async function getStreamingBackfiller(
   }
 
   if (typeof backfiller.syncGithubProfiles === "function") {
-    const originalSyncGithubProfiles =
-      backfiller.syncGithubProfiles.bind(backfiller);
+    const originalSyncGithubProfiles = backfiller.syncGithubProfiles.bind(backfiller);
 
     backfiller.syncGithubProfiles = async (profileCutoffDate: Date) => {
       onProgress(
@@ -2414,8 +2154,7 @@ async function getStreamingBackfiller(
           }),
         );
       } catch (error: unknown) {
-        const errorMessage =
-          error instanceof Error ? error.message : String(error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
         onProgress(
           JSON.stringify({
             type: "error",
@@ -2448,8 +2187,7 @@ async function getStreamingBackfiller(
           }),
         );
       } catch (error: unknown) {
-        const errorMessage =
-          error instanceof Error ? error.message : String(error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
         onProgress(
           JSON.stringify({
             type: "error",
@@ -2481,8 +2219,7 @@ async function getStreamingBackfiller(
           }),
         );
       } catch (error: unknown) {
-        const errorMessage =
-          error instanceof Error ? error.message : String(error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
         onProgress(
           JSON.stringify({
             type: "error",
@@ -2527,9 +2264,7 @@ app.get("/api/repository/:repositoryId/sync/stream", async (c: Context) => {
         const cookieHeader = c.req.header("Cookie");
         if (cookieHeader) {
           const cookies = cookieHeader.split(";").map((c) => c.trim());
-          const authTokenCookie = cookies.find((c) =>
-            c.startsWith("auth-token="),
-          );
+          const authTokenCookie = cookies.find((c) => c.startsWith("auth-token="));
 
           if (authTokenCookie) {
             token = authTokenCookie.split("=")[1];
@@ -2553,18 +2288,13 @@ app.get("/api/repository/:repositoryId/sync/stream", async (c: Context) => {
 
     // Validate repository access
     const repositories = await service.getRepositoryDetails();
-    const repository = repositories.find(
-      (r) => r.repository_id === repositoryId,
-    );
+    const repository = repositories.find((r) => r.repository_id === repositoryId);
     if (!repository) {
       return c.json({ error: "Repository not found" }, 404);
     }
 
     // Check if user has access to this repository
-    const hasAccess = await authzService.canAccessRepositoryById(
-      user,
-      repositoryId,
-    );
+    const hasAccess = await authzService.canAccessRepositoryById(user, repositoryId);
     if (!hasAccess) {
       return c.json({ error: "Access denied to this repository" }, 403);
     }
@@ -2605,13 +2335,10 @@ app.get("/api/repository/:repositoryId/sync/stream", async (c: Context) => {
         );
       }
 
-      const parsedProfileCutoffDate = new Date(
-        `${profileCutoffDateParam}T00:00:00.000Z`,
-      );
+      const parsedProfileCutoffDate = new Date(`${profileCutoffDateParam}T00:00:00.000Z`);
       if (
         Number.isNaN(parsedProfileCutoffDate.getTime()) ||
-        parsedProfileCutoffDate.toISOString().slice(0, 10) !==
-          profileCutoffDateParam
+        parsedProfileCutoffDate.toISOString().slice(0, 10) !== profileCutoffDateParam
       ) {
         return c.json(
           {
@@ -2630,15 +2357,10 @@ app.get("/api/repository/:repositoryId/sync/stream", async (c: Context) => {
 
     let credentials: GithubCredentialsProvider | undefined;
     const syncSql =
-      sharedSqlClient ??
-      (pgConnectionString ? getSharedSqlClient(pgConnectionString) : undefined);
+      sharedSqlClient ?? (pgConnectionString ? getSharedSqlClient(pgConnectionString) : undefined);
     if (syncSql) {
       try {
-        credentials = await resolveGithubSyncCredentials(
-          syncSql,
-          user,
-          repositoryId,
-        );
+        credentials = await resolveGithubSyncCredentials(syncSql, user, repositoryId);
       } catch (error) {
         if (error instanceof ConnectionError) {
           return c.json({ error: error.message }, 403);
@@ -2715,11 +2437,10 @@ app.get("/api/repository/:repositoryId/sync/stream", async (c: Context) => {
 
     // Get a streaming backfiller with real-time log forwarding.
     // NOTE: The bounded buffer lets us expose recent logs later without replaying everything.
-    const { backfiller, cleanup } = await getStreamingBackfiller(
-      sendMessage,
-      repositoryId,
-      { onLog: trackLogEvent, credentials },
-    );
+    const { backfiller, cleanup } = await getStreamingBackfiller(sendMessage, repositoryId, {
+      onLog: trackLogEvent,
+      credentials,
+    });
 
     // Start the backfill process asynchronously
     (async () => {
@@ -2772,8 +2493,7 @@ app.get("/api/repository/:repositoryId/sync/stream", async (c: Context) => {
         await new Promise((resolve) => setTimeout(resolve, 1000));
       } catch (error: unknown) {
         console.error("SSE: Error during backfill:", error);
-        const errorMessage =
-          error instanceof Error ? error.message : String(error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
 
         try {
           sendMessage(
@@ -2794,9 +2514,7 @@ app.get("/api/repository/:repositoryId/sync/stream", async (c: Context) => {
           if (!streamClosed) {
             streamClosed = true;
             if (controller) {
-              (
-                controller as ReadableStreamDefaultController<Uint8Array>
-              ).close();
+              (controller as ReadableStreamDefaultController<Uint8Array>).close();
             }
           }
         } catch (closeError) {
@@ -2806,10 +2524,7 @@ app.get("/api/repository/:repositoryId/sync/stream", async (c: Context) => {
             try {
               await cleanup();
             } catch (cleanupError) {
-              console.error(
-                "Error cleaning up backfiller resources:",
-                cleanupError,
-              );
+              console.error("Error cleaning up backfiller resources:", cleanupError);
             }
           }
         }
@@ -2843,9 +2558,7 @@ function resolveListenOptions(): { hostname: string; port: number } {
   return { hostname: "0.0.0.0", port };
 }
 
-function registerSignalHandlers(
-  shutdown: (signal: "SIGTERM" | "SIGINT") => void,
-): void {
+function registerSignalHandlers(shutdown: (signal: "SIGTERM" | "SIGINT") => void): void {
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     try {
       process.on(signal, () => shutdown(signal));
@@ -2880,9 +2593,7 @@ if (import.meta.main) {
     });
 
     server.listen(port, hostname, () => {
-      logStartup(
-        `listening hostname=${hostname} port=${port} env=${getRuntimeEnvironment()}`,
-      );
+      logStartup(`listening hostname=${hostname} port=${port} env=${getRuntimeEnvironment()}`);
     });
 
     if (isSentryConfigured()) {
@@ -2904,9 +2615,6 @@ if (import.meta.main) {
     logShutdown("complete");
     process.exit(0);
   } catch (error) {
-    await exitFromFatalError(
-      shutdownStarted ? "server_shutdown" : "server_start",
-      error,
-    );
+    await exitFromFatalError(shutdownStarted ? "server_shutdown" : "server_start", error);
   }
 }

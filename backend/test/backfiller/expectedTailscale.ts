@@ -1355,8 +1355,7 @@ export const tailscaleIssues = [
   {
     _id: 4,
     id: 497,
-    title:
-      "version: add support for setting version with the -X Go linker flag",
+    title: "version: add support for setting version with the -X Go linker flag",
     state: "closed",
     body: 'Updates tailscale/tailscale#486\r\n\r\nSigned-off-by: Elias Naur <mail@eliasnaur.com>\n\n<!-- Reviewable:start -->\n---\nThis change is [<img src="https://reviewable.io/review_button.svg" height="34" align="absmiddle" alt="Reviewable"/>](https://reviewable.io/reviews/tailscale/tailscale/497)\n<!-- Reviewable:end -->\n',
     created_at: "2020-06-22T19:50:23.000Z",
@@ -1464,8 +1463,7 @@ export const tailscaleIssues = [
   {
     _id: 8,
     id: 493,
-    title:
-      "Error starting tailscale up on Ubuntu 18.04 LTS under Windows WSL 2",
+    title: "Error starting tailscale up on Ubuntu 18.04 LTS under Windows WSL 2",
     state: "closed",
     body: "Trying to install tailscale on my shiny new Ubuntu 18.04 LTS installation\r\nunder Windows Subsystem for Linux 2.\r\n\r\nBut the install fails with the following error:\r\n\r\n```bash\r\n2020/06/21 15:41:07 Failed to connect to connect to tailscaled. (safesocket.Connect: dial unix /var/run/tailscale/tailscaled.sock: connect: no such file or directory)\r\n```\r\n\r\nI tried both `stable` and `unstable` with the same result.\r\nI would include logs but I couldn't find them.\r\nWhere are they on Ubuntu 18.04?",
     created_at: "2020-06-21T22:46:52.000Z",
@@ -2546,8 +2544,7 @@ export const tailscaleIssues = [
     ],
     commits: [
       {
-        message:
-          "logger: synchronize\n\nSigned-off-by: Dmytro Shynkevych <dmytro@tailscale.com>",
+        message: "logger: synchronize\n\nSigned-off-by: Dmytro Shynkevych <dmytro@tailscale.com>",
         committed_at: "2020-06-15T18:34:10.000Z",
         user: {
           name: "dshynkev",

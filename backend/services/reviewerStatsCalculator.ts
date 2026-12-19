@@ -1,12 +1,6 @@
 import type { ReviewerStats as ReviewerStatsRow } from "../models/dbTypes.ts";
-import type {
-  MetricDirection,
-  MetricRating,
-} from "../../shared/models/metrics.ts";
-import type {
-  ReviewerStats,
-  ReviewerStatsResponse,
-} from "../../shared/models/reviewerStats.ts";
+import type { MetricDirection, MetricRating } from "../../shared/models/metrics.ts";
+import type { ReviewerStats, ReviewerStatsResponse } from "../../shared/models/reviewerStats.ts";
 import {
   buildMetricRating,
   computeMetricDistribution,
@@ -35,10 +29,7 @@ const REVIEWER_METRIC_DIRECTIONS = Object.fromEntries(
   REVIEWER_METRICS.map(({ key, direction }) => [key, direction]),
 ) as Record<ReviewerMetricKey, MetricDirection>;
 
-type MetricDistributionByMetric = Record<
-  ReviewerMetricKey,
-  MetricDistribution | null
->;
+type MetricDistributionByMetric = Record<ReviewerMetricKey, MetricDistribution | null>;
 
 const emptyDistributionsByMetric = REVIEWER_METRICS.reduce((acc, { key }) => {
   acc[key] = null;
@@ -47,32 +38,21 @@ const emptyDistributionsByMetric = REVIEWER_METRICS.reduce((acc, { key }) => {
 
 const computeAvgCommentsPerPr = (stat: ReviewerStatsRow): number | null => {
   if (stat.review_count === 0) return null;
-  return (
-    Math.round((stat.total_non_author_comments / stat.review_count) * 100) / 100
-  );
+  return Math.round((stat.total_non_author_comments / stat.review_count) * 100) / 100;
 };
 
-const collectMetricValues = (
-  stats: ReviewerStatsRow[],
-  key: ReviewerMetricKey,
-) => {
+const collectMetricValues = (stats: ReviewerStatsRow[], key: ReviewerMetricKey) => {
   if (key === "avg_comments_per_reviewed_pr") {
     return stats
       .map((stat) => computeAvgCommentsPerPr(stat))
-      .filter(
-        (value) => typeof value === "number" && Number.isFinite(value),
-      ) as number[];
+      .filter((value) => typeof value === "number" && Number.isFinite(value)) as number[];
   }
   return stats
     .map((stat) => stat[key as keyof ReviewerStatsRow])
-    .filter(
-      (value) => typeof value === "number" && Number.isFinite(value),
-    ) as number[];
+    .filter((value) => typeof value === "number" && Number.isFinite(value)) as number[];
 };
 
-const buildDistributionsByMetric = (
-  stats: ReviewerStatsRow[],
-): MetricDistributionByMetric =>
+const buildDistributionsByMetric = (stats: ReviewerStatsRow[]): MetricDistributionByMetric =>
   REVIEWER_METRICS.reduce((acc, { key }) => {
     acc[key] = computeMetricDistribution(collectMetricValues(stats, key));
     return acc;
@@ -161,11 +141,7 @@ const buildThresholdMetricRating = (
   }
 
   const direction = REVIEWER_METRIC_DIRECTIONS[metricKey];
-  const value = selectCategoryRepresentativeValue(
-    distribution,
-    direction,
-    level.category,
-  );
+  const value = selectCategoryRepresentativeValue(distribution, direction, level.category);
   const roundedValue = Math.round(value * 10) / 10;
   return { value: roundedValue, category: level.category };
 };
@@ -175,26 +151,14 @@ const buildThresholdRow = (
   level: (typeof THRESHOLD_LEVELS)[number],
 ): ReviewerStats => ({
   reviewer: level.label,
-  active_days: buildThresholdMetricRating(
-    "active_days",
-    distributionsByMetric,
-    level,
-  ),
-  review_count: buildThresholdMetricRating(
-    "review_count",
-    distributionsByMetric,
-    level,
-  ),
+  active_days: buildThresholdMetricRating("active_days", distributionsByMetric, level),
+  review_count: buildThresholdMetricRating("review_count", distributionsByMetric, level),
   first_review_count: buildThresholdMetricRating(
     "first_review_count",
     distributionsByMetric,
     level,
   ),
-  approval_count: buildThresholdMetricRating(
-    "approval_count",
-    distributionsByMetric,
-    level,
-  ),
+  approval_count: buildThresholdMetricRating("approval_count", distributionsByMetric, level),
   total_non_author_comments: buildThresholdMetricRating(
     "total_non_author_comments",
     distributionsByMetric,
@@ -244,13 +208,9 @@ export const buildReviewerStatsResponse = (
     : emptyDistributionsByMetric;
 
   return {
-    reviewers: stats.map((stat) =>
-      buildReviewerRow(stat, distributionsByMetric),
-    ),
+    reviewers: stats.map((stat) => buildReviewerRow(stat, distributionsByMetric)),
     thresholds: includeThresholds
-      ? THRESHOLD_LEVELS.map((level) =>
-          buildThresholdRow(distributionsByMetric, level),
-        )
+      ? THRESHOLD_LEVELS.map((level) => buildThresholdRow(distributionsByMetric, level))
       : [],
   };
 };

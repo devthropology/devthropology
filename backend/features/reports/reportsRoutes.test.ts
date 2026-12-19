@@ -5,9 +5,7 @@ import { encodeRepositoryId } from "../../repositoryPublicId.ts";
 import { registerReportsRoutes } from "./reportsRoutes.ts";
 import { ReportsService } from "./reportsService.ts";
 
-function setup(
-  options: { role?: string; denied?: number; authenticated?: boolean } = {},
-) {
+function setup(options: { role?: string; denied?: number; authenticated?: boolean } = {}) {
   const app = new Hono();
   const calls: { report: string; ids: number[]; start: Date; end: Date }[] = [];
   const accessChecks: number[] = [];
@@ -47,10 +45,7 @@ function setup(
   return { app, calls, accessChecks };
 }
 
-function url(
-  report = "authors",
-  ids = [encodeRepositoryId(1), encodeRepositoryId(2)],
-) {
+function url(report = "authors", ids = [encodeRepositoryId(1), encodeRepositoryId(2)]) {
   const params = new URLSearchParams({
     workspaceId: "w1",
     startDate: "2026-01-01",
@@ -103,10 +98,7 @@ for (const role of ["user", "demo"]) {
 
 test("combined reports: prevents cross-workspace scope", async () => {
   const foreign = setup();
-  assertEquals(
-    (await foreign.app.request(url("authors", [encodeRepositoryId(3)]))).status,
-    403,
-  );
+  assertEquals((await foreign.app.request(url("authors", [encodeRepositoryId(3)]))).status, 403);
   assertEquals(foreign.calls.length, 0);
 });
 

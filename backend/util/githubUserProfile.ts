@@ -13,9 +13,7 @@ function normalizeGithubEmail(value: string | null | undefined): string | null {
   return parsed.success ? parsed.data : null;
 }
 
-export function normalizeGithubTimestamp(
-  value: string | null | undefined,
-): string | null {
+export function normalizeGithubTimestamp(value: string | null | undefined): string | null {
   if (!value) return null;
   return new Date(value).toISOString();
 }
@@ -37,15 +35,12 @@ export function toGithubUser(profile: GhUserProfile): GithubUser {
     company: profile.company,
     location: profile.location,
     email: normalizeGithubEmail(profile.email),
-    created_at:
-      normalizeGithubTimestamp(profile.created_at) ?? profile.created_at,
+    created_at: normalizeGithubTimestamp(profile.created_at) ?? profile.created_at,
     html_url: profile.html_url,
   });
 }
 
-export function toGithubUserProfileSnapshot(
-  profile: GhUserProfile,
-): GithubUserProfileSnapshot {
+export function toGithubUserProfileSnapshot(profile: GhUserProfile): GithubUserProfileSnapshot {
   return normalizeGithubUserProfileSnapshot({
     avatar_url: profile.avatar_url,
     name: profile.name,

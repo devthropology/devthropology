@@ -38,9 +38,7 @@ export const TrendsReviewRoundsMonthlyPointSchema = z.object({
   p90TimeToEffectiveApprovalHours: z.coerce.number().nullable(),
 });
 
-export type TrendsReviewRoundsMonthlyPoint = z.infer<
-  typeof TrendsReviewRoundsMonthlyPointSchema
->;
+export type TrendsReviewRoundsMonthlyPoint = z.infer<typeof TrendsReviewRoundsMonthlyPointSchema>;
 
 export const TrendsReviewRoundsInsightsResponseSchema = z.object({
   points: z.array(TrendsReviewRoundsMonthlyPointSchema),
@@ -68,17 +66,13 @@ export const TrendsPrSizeMonthlyPointSchema = z.object({
   p90TimeToEffectiveApprovalHours: z.coerce.number().nullable(),
 });
 
-export type TrendsPrSizeMonthlyPoint = z.infer<
-  typeof TrendsPrSizeMonthlyPointSchema
->;
+export type TrendsPrSizeMonthlyPoint = z.infer<typeof TrendsPrSizeMonthlyPointSchema>;
 
 export const TrendsPrSizeInsightsResponseSchema = z.object({
   points: z.array(TrendsPrSizeMonthlyPointSchema),
 });
 
-export type TrendsPrSizeInsightsResponse = z.infer<
-  typeof TrendsPrSizeInsightsResponseSchema
->;
+export type TrendsPrSizeInsightsResponse = z.infer<typeof TrendsPrSizeInsightsResponseSchema>;
 
 export const TrendsPrSizePercentileMonthlyPointSchema = z.object({
   year: z.coerce.number().int(),
@@ -108,17 +102,13 @@ export const TrendsAuthorOutputMonthlyPointSchema = z.object({
   p90LinesChangedPerAuthor: z.coerce.number().nullable(),
 });
 
-export type TrendsAuthorOutputMonthlyPoint = z.infer<
-  typeof TrendsAuthorOutputMonthlyPointSchema
->;
+export type TrendsAuthorOutputMonthlyPoint = z.infer<typeof TrendsAuthorOutputMonthlyPointSchema>;
 
 export const TrendsAuthorOutputResponseSchema = z.object({
   points: z.array(TrendsAuthorOutputMonthlyPointSchema),
 });
 
-export type TrendsAuthorOutputResponse = z.infer<
-  typeof TrendsAuthorOutputResponseSchema
->;
+export type TrendsAuthorOutputResponse = z.infer<typeof TrendsAuthorOutputResponseSchema>;
 
 export const TrendsAiAssistedMonthlyPointSchema = z.object({
   year: z.coerce.number().int(),
@@ -128,9 +118,7 @@ export const TrendsAiAssistedMonthlyPointSchema = z.object({
   pctAiAssistedPrs: z.coerce.number(),
 });
 
-export type TrendsAiAssistedMonthlyPoint = z.infer<
-  typeof TrendsAiAssistedMonthlyPointSchema
->;
+export type TrendsAiAssistedMonthlyPoint = z.infer<typeof TrendsAiAssistedMonthlyPointSchema>;
 
 export const TrendsAiAssistedModelMonthlyPointSchema = z.object({
   year: z.coerce.number().int(),
@@ -159,46 +147,36 @@ export const TrendsPrSizePercentilesResponseSchema = z.object({
   authorOutput: TrendsAuthorOutputResponseSchema,
 });
 
-export type TrendsPrSizePercentilesResponse = z.infer<
-  typeof TrendsPrSizePercentilesResponseSchema
->;
+export type TrendsPrSizePercentilesResponse = z.infer<typeof TrendsPrSizePercentilesResponseSchema>;
 
-export const TrendsReviewRoundsMonthlyMetricsSchema =
-  TrendsReviewRoundsMonthlyPointSchema.omit({
-    year: true,
-    month: true,
-  });
+export const TrendsReviewRoundsMonthlyMetricsSchema = TrendsReviewRoundsMonthlyPointSchema.omit({
+  year: true,
+  month: true,
+});
 
 export type TrendsReviewRoundsMonthlyMetrics = z.infer<
   typeof TrendsReviewRoundsMonthlyMetricsSchema
 >;
 
-export const TrendsPrSizeDistributionBucketSchema =
-  TrendsPrSizeMonthlyPointSchema.omit({
-    year: true,
-    month: true,
-  });
+export const TrendsPrSizeDistributionBucketSchema = TrendsPrSizeMonthlyPointSchema.omit({
+  year: true,
+  month: true,
+});
 
-export type TrendsPrSizeDistributionBucket = z.infer<
-  typeof TrendsPrSizeDistributionBucketSchema
->;
+export type TrendsPrSizeDistributionBucket = z.infer<typeof TrendsPrSizeDistributionBucketSchema>;
 
-export const TrendsPrSizeMonthlyMetricsSchema =
-  TrendsPrSizePercentileMonthlyPointSchema.omit({
-    year: true,
-    month: true,
-    mergedPrs: true,
-  });
+export const TrendsPrSizeMonthlyMetricsSchema = TrendsPrSizePercentileMonthlyPointSchema.omit({
+  year: true,
+  month: true,
+  mergedPrs: true,
+});
 
-export type TrendsPrSizeMonthlyMetrics = z.infer<
-  typeof TrendsPrSizeMonthlyMetricsSchema
->;
+export type TrendsPrSizeMonthlyMetrics = z.infer<typeof TrendsPrSizeMonthlyMetricsSchema>;
 
-export const TrendsAuthorOutputMonthlyMetricsSchema =
-  TrendsAuthorOutputMonthlyPointSchema.omit({
-    year: true,
-    month: true,
-  });
+export const TrendsAuthorOutputMonthlyMetricsSchema = TrendsAuthorOutputMonthlyPointSchema.omit({
+  year: true,
+  month: true,
+});
 
 export type TrendsAuthorOutputMonthlyMetrics = z.infer<
   typeof TrendsAuthorOutputMonthlyMetricsSchema
@@ -221,9 +199,7 @@ export const TrendsAiAssistedMonthlyMetricsSchema = z.object({
   models: z.array(TrendsAiAssistedModelMonthlyMetricsSchema),
 });
 
-export type TrendsAiAssistedMonthlyMetrics = z.infer<
-  typeof TrendsAiAssistedMonthlyMetricsSchema
->;
+export type TrendsAiAssistedMonthlyMetrics = z.infer<typeof TrendsAiAssistedMonthlyMetricsSchema>;
 
 export const TrendsInsightsMonthlySchema = z.object({
   year: z.coerce.number().int(),
@@ -244,6 +220,4 @@ export const TrendsInsightsResponseSchema = z.object({
   monthly: z.array(TrendsInsightsMonthlySchema),
 });
 
-export type TrendsInsightsResponse = z.infer<
-  typeof TrendsInsightsResponseSchema
->;
+export type TrendsInsightsResponse = z.infer<typeof TrendsInsightsResponseSchema>;

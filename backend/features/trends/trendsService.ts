@@ -18,17 +18,13 @@ import {
 export class TrendsService {
   constructor(private readonly repository: TrendsRepository) {}
 
-  async getInsights(
-    repositoryId: number,
-    teamSlug?: string,
-  ): Promise<TrendsInsightsResponse> {
+  async getInsights(repositoryId: number, teamSlug?: string): Promise<TrendsInsightsResponse> {
     if (!teamSlug) {
-      const [computedMonthly, computedBuckets, computedAiRows] =
-        await Promise.all([
-          this.repository.getComputedMonthly(repositoryId),
-          this.repository.getComputedMonthlySizeBuckets(repositoryId),
-          this.repository.getComputedMonthlyAiModels(repositoryId),
-        ]);
+      const [computedMonthly, computedBuckets, computedAiRows] = await Promise.all([
+        this.repository.getComputedMonthly(repositoryId),
+        this.repository.getComputedMonthlySizeBuckets(repositoryId),
+        this.repository.getComputedMonthlyAiModels(repositoryId),
+      ]);
 
       if (computedMonthly.length > 0) {
         const prSizeDistribution =
@@ -48,20 +44,16 @@ export class TrendsService {
       }
     }
 
-    const [reviewRounds, prSizeDistribution, prSize, aiAssisted] =
-      await Promise.all([
-        this.getReviewRoundsInsights(repositoryId, teamSlug),
-        this.getPrSizeInsights(repositoryId, teamSlug),
-        this.getPrSizePercentiles(repositoryId, teamSlug),
-        this.getAiAssistedInsights(repositoryId, teamSlug),
-      ]);
+    const [reviewRounds, prSizeDistribution, prSize, aiAssisted] = await Promise.all([
+      this.getReviewRoundsInsights(repositoryId, teamSlug),
+      this.getPrSizeInsights(repositoryId, teamSlug),
+      this.getPrSizePercentiles(repositoryId, teamSlug),
+      this.getAiAssistedInsights(repositoryId, teamSlug),
+    ]);
 
     const monthlyMap = new Map<string, TrendsInsightsMonthly>();
 
-    const getMonthlyEntry = (
-      year: number,
-      month: number,
-    ): TrendsInsightsMonthly => {
+    const getMonthlyEntry = (year: number, month: number): TrendsInsightsMonthly => {
       const key = `${year}-${month}`;
       const existing = monthlyMap.get(key);
       if (existing) return existing;
@@ -187,18 +179,13 @@ export class TrendsService {
   }
 
   private buildInsightsFromComputedMonthly(
-    computedMonthly: Awaited<
-      ReturnType<TrendsRepository["getComputedMonthly"]>
-    >,
+    computedMonthly: Awaited<ReturnType<TrendsRepository["getComputedMonthly"]>>,
     prSizeDistribution: TrendsPrSizeInsightsResponse,
     aiAssisted: TrendsAiAssistedInsightsResponse,
   ): TrendsInsightsResponse {
     const monthlyMap = new Map<string, TrendsInsightsMonthly>();
 
-    const getMonthlyEntry = (
-      year: number,
-      month: number,
-    ): TrendsInsightsMonthly => {
+    const getMonthlyEntry = (year: number, month: number): TrendsInsightsMonthly => {
       const key = `${year}-${month}`;
       const existing = monthlyMap.get(key);
       if (existing) return existing;
@@ -282,10 +269,7 @@ export class TrendsService {
     repositoryId: number,
     teamSlug?: string,
   ): Promise<TrendsReviewRoundsInsightsResponse> {
-    return await this.repository.getReviewRoundsInsights(
-      repositoryId,
-      teamSlug,
-    );
+    return await this.repository.getReviewRoundsInsights(repositoryId, teamSlug);
   }
 
   async getPrSizeInsights(
@@ -311,16 +295,13 @@ export class TrendsService {
 }
 
 function toComputedBucketInsights(
-  computedBuckets: Awaited<
-    ReturnType<TrendsRepository["getComputedMonthlySizeBuckets"]>
-  >,
+  computedBuckets: Awaited<ReturnType<TrendsRepository["getComputedMonthlySizeBuckets"]>>,
 ): TrendsPrSizeInsightsResponse {
   return {
     points: computedBuckets.map((row) => ({
       year: row.year,
       month: row.month,
-      sizeBucket:
-        row.size_bucket as TrendsPrSizeInsightsResponse["points"][number]["sizeBucket"],
+      sizeBucket: row.size_bucket as TrendsPrSizeInsightsResponse["points"][number]["sizeBucket"],
       prs: row.prs ?? 0,
       pctOfMonthPrs: row.pct_of_month_prs ?? 0,
       avgRounds: row.avg_rounds,
@@ -338,9 +319,7 @@ function toComputedBucketInsights(
 }
 
 function toComputedAiInsights(
-  computedAiRows: Awaited<
-    ReturnType<TrendsRepository["getComputedMonthlyAiModels"]>
-  >,
+  computedAiRows: Awaited<ReturnType<TrendsRepository["getComputedMonthlyAiModels"]>>,
 ): TrendsAiAssistedInsightsResponse {
   const summaryPoints: TrendsAiAssistedInsightsResponse["points"] = [];
   const hydratedPointMap = new Map<
@@ -367,10 +346,7 @@ function toComputedAiInsights(
     if (existing) {
       existing.aiAssistedPrs += row.ai_assisted_prs ?? 0;
       existing.pctAiAssistedPrs = Number(
-        (
-          (existing.aiAssistedPrs / Math.max(existing.mergedPrs, 1)) *
-          100
-        ).toFixed(1),
+        ((existing.aiAssistedPrs / Math.max(existing.mergedPrs, 1)) * 100).toFixed(1),
       );
       continue;
     }

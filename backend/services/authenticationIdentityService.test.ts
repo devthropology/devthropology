@@ -1,7 +1,4 @@
-import {
-  deepStrictEqual as assertEquals,
-  ok as assert,
-} from "node:assert/strict";
+import { deepStrictEqual as assertEquals, ok as assert } from "node:assert/strict";
 import { describe, it } from "vitest";
 import { getTestDatabase } from "../testUtils/testDatabase.ts";
 import { PostgresAuthRepository } from "../repository/postgresAuthRepository.ts";
@@ -13,9 +10,7 @@ const TEST_PEPPER = "test-pepper";
 describe("AuthenticationIdentityService", () => {
   it("creates users, authenticates with permanent tokens", async () => {
     const { connectionString } = await getTestDatabase();
-    const authRepo = new PostgresAuthRepository(
-      createSqlClient(connectionString),
-    );
+    const authRepo = new PostgresAuthRepository(createSqlClient(connectionString));
     const identityService = new AuthenticationIdentityService(authRepo, {
       passwordPepper: TEST_PEPPER,
     });
@@ -25,25 +20,15 @@ describe("AuthenticationIdentityService", () => {
     const username = `alice-${crypto.randomUUID()}`;
     const password = "VeryStrongPassw0rd!";
 
-    const createdUser = await identityService.createUser(
-      username,
-      password,
-      "admin",
-    );
+    const createdUser = await identityService.createUser(username, password, "admin");
 
     assertEquals(createdUser.username.toLowerCase(), username.toLowerCase());
     assertEquals(createdUser.role, "admin");
 
-    const authResult = await identityService.authenticateWithPassword(
-      username,
-      password,
-    );
+    const authResult = await identityService.authenticateWithPassword(username, password);
 
     assert(authResult, "authentication result should exist");
-    assertEquals(
-      authResult.user.username.toLowerCase(),
-      username.toLowerCase(),
-    );
+    assertEquals(authResult.user.username.toLowerCase(), username.toLowerCase());
     assert(authResult.token.length > 20, "token should be present");
 
     const lookedUp = await identityService.validateToken(authResult.token);
@@ -51,24 +36,15 @@ describe("AuthenticationIdentityService", () => {
     assertEquals(lookedUp.username.toLowerCase(), username.toLowerCase());
 
     // Token should remain valid even after multiple authentications
-    const authResult2 = await identityService.authenticateWithPassword(
-      username,
-      password,
-    );
-    assertEquals(
-      authResult2?.token,
-      authResult.token,
-      "token should be permanent",
-    );
+    const authResult2 = await identityService.authenticateWithPassword(username, password);
+    assertEquals(authResult2?.token, authResult.token, "token should be permanent");
 
     await authRepo.close();
   });
 
   it("rejects unknown users and invalid passwords", async () => {
     const { connectionString } = await getTestDatabase();
-    const authRepo = new PostgresAuthRepository(
-      createSqlClient(connectionString),
-    );
+    const authRepo = new PostgresAuthRepository(createSqlClient(connectionString));
     const identityService = new AuthenticationIdentityService(authRepo, {
       passwordPepper: TEST_PEPPER,
     });

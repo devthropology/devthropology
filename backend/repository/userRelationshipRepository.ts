@@ -12,11 +12,9 @@ export const RELATIONSHIP_PERIOD = {
   ALL: "all",
 } as const;
 
-export type RelationshipPeriod =
-  (typeof RELATIONSHIP_PERIOD)[keyof typeof RELATIONSHIP_PERIOD];
+export type RelationshipPeriod = (typeof RELATIONSHIP_PERIOD)[keyof typeof RELATIONSHIP_PERIOD];
 
-export const RELATIONSHIP_PERIODS: RelationshipPeriod[] =
-  Object.values(RELATIONSHIP_PERIOD);
+export const RELATIONSHIP_PERIODS: RelationshipPeriod[] = Object.values(RELATIONSHIP_PERIOD);
 
 export const EdgeDataV1Schema = z.object({
   v: z.literal(1),
@@ -72,16 +70,10 @@ export interface UserRelationshipRepository {
   close(): Promise<void>;
 
   /** Fetch raw review events for a repository within an optional time interval. */
-  fetchReviewEvents(
-    repositoryId: number,
-    intervalText: string | null,
-  ): Promise<ReviewEventRow[]>;
+  fetchReviewEvents(repositoryId: number, intervalText: string | null): Promise<ReviewEventRow[]>;
 
   /** Fetch raw comment events (inline + conversation) for a repository. */
-  fetchCommentEvents(
-    repositoryId: number,
-    intervalText: string | null,
-  ): Promise<CommentEventRow[]>;
+  fetchCommentEvents(repositoryId: number, intervalText: string | null): Promise<CommentEventRow[]>;
 
   /** Delete old edges and insert new computed edges in a transaction. */
   persistEdges(

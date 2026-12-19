@@ -23,10 +23,7 @@ test("Sentry cannot consume startup or fatal errors while its transport is stall
             new URL("./sentry.ts", import.meta.url).href,
           )};
           import { isTransientDatabaseConnectionError } from ${JSON.stringify(
-            new URL(
-              "./util/isTransientDatabaseConnectionError.ts",
-              import.meta.url,
-            ).href,
+            new URL("./util/isTransientDatabaseConnectionError.ts", import.meta.url).href,
           )};
 
           // A swallowed error or unbounded flush must fail, not hang CI.
@@ -81,11 +78,7 @@ test("Sentry cannot consume startup or fatal errors while its transport is stall
           env: { SENTRY_TRACES_SAMPLE_RATE: "0" },
         },
       );
-      strictEqual(
-        result.code,
-        startup ? 18 : 17,
-        result.stdout + result.stderr,
-      );
+      strictEqual(result.code, startup ? 18 : 17, result.stdout + result.stderr);
     }
   }
 });

@@ -24,12 +24,7 @@ type ExistingAccountRow = {
 export class GithubLoginRepository {
   constructor(private readonly sql: SqlClient) {}
 
-  async saveAttempt(
-    stateHash: string,
-    browserHash: string,
-    verifier: string,
-    redirectTo: string,
-  ) {
+  async saveAttempt(stateHash: string, browserHash: string, verifier: string, redirectTo: string) {
     await this.sql`DELETE FROM github_login_attempt WHERE expires_at < now()`;
     await this.sql`
       INSERT INTO github_login_attempt (state_hash, browser_hash, code_verifier, redirect_to)
@@ -37,10 +32,7 @@ export class GithubLoginRepository {
     `;
   }
 
-  async consumeAttempt(
-    stateHash: string,
-    browserHash: string,
-  ): Promise<LoginAttempt | null> {
+  async consumeAttempt(stateHash: string, browserHash: string): Promise<LoginAttempt | null> {
     const rows = await this.sql<LoginAttempt[]>`
       DELETE FROM github_login_attempt
       WHERE state_hash = ${stateHash} AND browser_hash = ${browserHash} AND expires_at > now()
@@ -49,10 +41,7 @@ export class GithubLoginRepository {
     return rows[0] ?? null;
   }
 
-  async provision(
-    githubId: string,
-    login: string,
-  ): Promise<ProvisionedAccount | null> {
+  async provision(githubId: string, login: string): Promise<ProvisionedAccount | null> {
     return await this.sql.begin(async (sql) => {
       // Serialize callbacks for the same stable identity across application instances.
       await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`github:${githubId}`}, 0))`;

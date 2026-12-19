@@ -55,9 +55,7 @@ export class SyncCronRepository {
   ): Promise<SyncCronRepositoryRecord> {
     const rows = await this.sql`
       INSERT INTO sync_cron_repositories (repository_id, batch_size, active)
-      VALUES (${params.repositoryId}, ${params.batchSize}, ${
-        params.active ?? true
-      })
+      VALUES (${params.repositoryId}, ${params.batchSize}, ${params.active ?? true})
       ON CONFLICT (repository_id)
       DO UPDATE SET
         batch_size = EXCLUDED.batch_size,
@@ -125,9 +123,7 @@ export class SyncCronRepository {
     return SyncCronRepositoryApiKeySchema.parse(rows[0]);
   }
 
-  async getApiKeysForRepository(
-    syncCronRepositoryId: number,
-  ): Promise<SyncApiKey[]> {
+  async getApiKeysForRepository(syncCronRepositoryId: number): Promise<SyncApiKey[]> {
     const rows = await this.sql`
       SELECT
         sak.sync_api_key_id,

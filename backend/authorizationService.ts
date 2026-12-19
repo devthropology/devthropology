@@ -36,10 +36,7 @@ export class AuthorizationService {
    * 1. superuser: always true (bypass)
    * 2. user/demo: true if they're a member of any workspace containing this repo
    */
-  async canAccessRepositoryById(
-    user: AuthUser,
-    repositoryId: number,
-  ): Promise<boolean> {
+  async canAccessRepositoryById(user: AuthUser, repositoryId: number): Promise<boolean> {
     try {
       // Superuser bypasses all access checks
       if (user.role === "superuser") {
@@ -48,22 +45,14 @@ export class AuthorizationService {
 
       // If workspace repository not initialized, deny by default (safe fallback)
       if (!this.workspaceRepository) {
-        console.warn(
-          "AuthZ: Workspace repository not initialized, denying access",
-        );
+        console.warn("AuthZ: Workspace repository not initialized, denying access");
         return false;
       }
 
       // Check workspace membership
-      return await this.workspaceRepository.canUserAccessRepository(
-        user.userId,
-        repositoryId,
-      );
+      return await this.workspaceRepository.canUserAccessRepository(user.userId, repositoryId);
     } catch (error) {
-      console.error(
-        `AuthZ: Error checking repository access for user ${user.userId}:`,
-        error,
-      );
+      console.error(`AuthZ: Error checking repository access for user ${user.userId}:`, error);
       if (isTransientDatabaseConnectionError(error)) {
         throw error;
       }
@@ -87,20 +76,13 @@ export class AuthorizationService {
 
       // If workspace repository not initialized, return empty (no access)
       if (!this.workspaceRepository) {
-        console.warn(
-          "AuthZ: Workspace repository not initialized, returning empty access",
-        );
+        console.warn("AuthZ: Workspace repository not initialized, returning empty access");
         return [];
       }
 
-      return await this.workspaceRepository.getAccessibleRepositoryIds(
-        user.userId,
-      );
+      return await this.workspaceRepository.getAccessibleRepositoryIds(user.userId);
     } catch (error) {
-      console.error(
-        `AuthZ: Error getting accessible repositories for user ${user.userId}:`,
-        error,
-      );
+      console.error(`AuthZ: Error getting accessible repositories for user ${user.userId}:`, error);
       if (isTransientDatabaseConnectionError(error)) {
         throw error;
       }
@@ -152,9 +134,7 @@ export class AuthorizationService {
    */
   async getUserWorkspaces(user: AuthUser) {
     if (!this.workspaceRepository) {
-      console.warn(
-        "AuthZ: Workspace repository not initialized, returning empty workspaces",
-      );
+      console.warn("AuthZ: Workspace repository not initialized, returning empty workspaces");
       return [];
     }
 

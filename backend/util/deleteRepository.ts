@@ -38,9 +38,7 @@ export function parseDeleteArgs(args: string[]) {
     !/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+$/.test(positional[0]) ||
     args.filter((arg) => arg === "--wet-run").length > 1
   ) {
-    throw new Error(
-      "Usage: node --import tsx util/deleteRepository.ts org/repo [--wet-run]",
-    );
+    throw new Error("Usage: node --import tsx util/deleteRepository.ts org/repo [--wet-run]");
   }
   const [org, repo] = positional[0].split("/");
   return { org, repo, wetRun: args.includes("--wet-run") };
@@ -72,8 +70,7 @@ export function repositoryDeletionScopes() {
     { table: "sync_repositories", where: "repository_id = $1" },
     {
       table: "team_members",
-      where:
-        "team_id IN (SELECT team_id FROM public.teams WHERE repository_id = $1)",
+      where: "team_id IN (SELECT team_id FROM public.teams WHERE repository_id = $1)",
     },
     { table: "teams", where: "repository_id = $1" },
     { table: "repository", where: "repository_id = $1" },
@@ -116,11 +113,9 @@ export async function main(args: string[]) {
     `;
     const bytes = Number(row.bytes);
     console.log(
-      `${label} database size (${row.name}): ${mib(bytes)} / ${(
-        bytes / 1e9
-      ).toFixed(3)} GB (${bytes.toLocaleString(
-        "en-US",
-      )} bytes). Excludes WAL and other volume usage.`,
+      `${label} database size (${row.name}): ${mib(bytes)} / ${(bytes / 1e9).toFixed(
+        3,
+      )} GB (${bytes.toLocaleString("en-US")} bytes). Excludes WAL and other volume usage.`,
     );
   };
   let deletionStarted = false;
@@ -169,8 +164,7 @@ export async function main(args: string[]) {
       stats.push({
         table,
         rows: count,
-        "estimated data + indexes":
-          bytes === null ? "unknown (missing statistics)" : mib(bytes),
+        "estimated data + indexes": bytes === null ? "unknown (missing statistics)" : mib(bytes),
       });
     }
     stats.push({
@@ -182,9 +176,7 @@ export async function main(args: string[]) {
     });
     console.table(stats);
     console.log(
-      `Approximate footprint: ${mib(total)}${
-        unknown ? ` + ${unknown} unestimated tables` : ""
-      }.`,
+      `Approximate footprint: ${mib(total)}${unknown ? ` + ${unknown} unestimated tables` : ""}.`,
     );
     console.log(
       "Uses row share × table size (planner estimates); variable row sizes/bloat can skew this substantially. Shared users/profiles/API keys excluded.",
@@ -207,19 +199,13 @@ export async function main(args: string[]) {
       console.log(
         "[sync] Deleting sync_cron_repositories (cascades to cron runs and key associations)...",
       );
-      const cron =
-        await tx`DELETE FROM public.sync_cron_repositories WHERE repository_id = ${id}`;
+      const cron = await tx`DELETE FROM public.sync_cron_repositories WHERE repository_id = ${id}`;
       console.log(`[sync] ${cron.count} config rows deleted (pending commit).`);
       console.log("[sync] Deleting sync_repositories...");
-      const legacy =
-        await tx`DELETE FROM public.sync_repositories WHERE repository_id = ${id}`;
-      console.log(
-        `[sync] ${legacy.count} config rows deleted (pending commit).`,
-      );
+      const legacy = await tx`DELETE FROM public.sync_repositories WHERE repository_id = ${id}`;
+      console.log(`[sync] ${legacy.count} config rows deleted (pending commit).`);
     });
-    console.log(
-      "Removed both sync configurations (and cascading cron history/key associations).",
-    );
+    console.log("Removed both sync configurations (and cascading cron history/key associations).");
 
     for (const kind of ["pull_request", "issue"] as const) {
       let deleted = 0;
@@ -243,22 +229,15 @@ export async function main(args: string[]) {
                 LIMIT ${BATCH_SIZE} FOR UPDATE`;
           if (!batch.length) return 0;
           const ids = batch.map((row) => row.id);
-          console.log(
-            `${label} Processing ${batch.length} parents, IDs ${ids[0]}–${ids.at(
-              -1,
-            )}.`,
-          );
+          console.log(`${label} Processing ${batch.length} parents, IDs ${ids[0]}–${ids.at(-1)}.`);
           const key = kind === "pull_request" ? "pull_request_id" : "issue_id";
-          const children =
-            kind === "pull_request" ? PR_CHILDREN : ISSUE_CHILDREN;
+          const children = kind === "pull_request" ? PR_CHILDREN : ISSUE_CHILDREN;
           for (const table of [...children, kind]) {
             console.log(`${label} Deleting from ${table}...`);
             const result = await tx`DELETE FROM ${tx(
               `public.${table}`,
             )} WHERE ${tx(key)} IN ${tx(ids)}`;
-            console.log(
-              `${label} ${table}: ${result.count} rows deleted (pending commit).`,
-            );
+            console.log(`${label} ${table}: ${result.count} rows deleted (pending commit).`);
           }
           return batch.length;
         });
@@ -269,28 +248,19 @@ export async function main(args: string[]) {
           `${label} COMMITTED: ${count} parents + children; ${deleted}/${plannedRows} preview parent rows processed.`,
         );
       }
-      console.log(
-        `[${kind}] Complete: ${deleted} parents deleted in ${chunk} chunks.`,
-      );
+      console.log(`[${kind}] Complete: ${deleted} parents deleted in ${chunk} chunks.`);
     }
     // Remaining repo-scoped rows are also bounded to 10k per transaction.
     const remaining = repositoryDeletionScopes().filter(
-      ({ table }) =>
-        REPO_TABLES.includes(table) ||
-        table === "team_members" ||
-        table === "teams",
+      ({ table }) => REPO_TABLES.includes(table) || table === "team_members" || table === "teams",
     );
     for (const { table, where } of remaining) {
       let deleted = 0;
       let chunk = 0;
       const plannedRows = stats.find((row) => row.table === table)!.rows;
-      console.log(
-        `[${table}] Starting cleanup: ${plannedRows} rows at preview.`,
-      );
+      console.log(`[${table}] Starting cleanup: ${plannedRows} rows at preview.`);
       while (true) {
-        console.log(
-          `[${table} chunk ${chunk + 1}] Deleting up to ${BATCH_SIZE} rows...`,
-        );
+        console.log(`[${table} chunk ${chunk + 1}] Deleting up to ${BATCH_SIZE} rows...`);
         const result = await sql.unsafe(
           `DELETE FROM public.${table}
           WHERE ctid IN (SELECT ctid FROM public.${table} WHERE ${where} LIMIT ${BATCH_SIZE})`,
@@ -303,20 +273,13 @@ export async function main(args: string[]) {
           `[${table} chunk ${chunk}] COMMITTED: ${result.count} rows; ${deleted}/${plannedRows} preview rows processed.`,
         );
       }
-      console.log(
-        `[${table}] Complete: ${deleted} rows deleted in ${chunk} chunks.`,
-      );
+      console.log(`[${table}] Complete: ${deleted} rows deleted in ${chunk} chunks.`);
     }
     await sql.begin(async (tx) => {
       for (const { table, where } of repositoryDeletionScopes()) {
         if (table === "repository") continue;
-        console.log(
-          `[verify] Checking ${table} for remaining repository data...`,
-        );
-        const rows = await tx.unsafe(
-          `SELECT 1 FROM public.${table} WHERE ${where} LIMIT 1`,
-          [id],
-        );
+        console.log(`[verify] Checking ${table} for remaining repository data...`);
+        const rows = await tx.unsafe(`SELECT 1 FROM public.${table} WHERE ${where} LIMIT 1`, [id]);
         if (rows.length) {
           throw new Error(`Remaining data in ${table}; repository retained.`);
         }
@@ -324,9 +287,7 @@ export async function main(args: string[]) {
       console.log(`[repository] Deleting repository ${id} (pending commit)...`);
       await tx`DELETE FROM public.repository WHERE repository_id = ${id}`;
     });
-    console.log(
-      `Deleted ${org}/${repo}. Shared entities preserved. No vacuum performed.`,
-    );
+    console.log(`Deleted ${org}/${repo}. Shared entities preserved. No vacuum performed.`);
     await printDatabaseSize("After deletion");
   } catch (error) {
     if (deletionStarted) {
@@ -344,9 +305,7 @@ if (import.meta.main) {
   try {
     await main(process.argv.slice(2));
   } catch (error) {
-    console.error(
-      error instanceof Error ? error.message : "Deletion CLI failed.",
-    );
+    console.error(error instanceof Error ? error.message : "Deletion CLI failed.");
     process.exitCode = 1;
   }
 }

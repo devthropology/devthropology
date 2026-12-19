@@ -4,11 +4,7 @@ import {
   ReplaceTeamMembersRequestSchema,
   UpdateTeamRequestSchema,
 } from "../../../shared/models/team.ts";
-import {
-  TeamNotFoundError,
-  TeamReadOnlyError,
-  UnknownUserIdsError,
-} from "./teamsErrors.ts";
+import { TeamNotFoundError, TeamReadOnlyError, UnknownUserIdsError } from "./teamsErrors.ts";
 import { TeamsService } from "./teamsService.ts";
 
 type Middleware = (c: Context, next: Next) => Promise<Response | void>;
@@ -50,9 +46,7 @@ export function registerTeamsRoutes(app: Hono, deps: TeamsRouteDeps) {
           return c.json({ error: "Invalid repository ID" }, 400);
         }
 
-        const users = await deps
-          .getTeamsService()
-          .listAvailableUsers(repositoryId);
+        const users = await deps.getTeamsService().listAvailableUsers(repositoryId);
         return c.json(users);
       } catch (error) {
         console.error("Error fetching team users:", error);
@@ -75,9 +69,7 @@ export function registerTeamsRoutes(app: Hono, deps: TeamsRouteDeps) {
           return c.json({ error: "Invalid team ID" }, 400);
         }
 
-        const members = await deps
-          .getTeamsService()
-          .getTeamMembers(repositoryId, teamId);
+        const members = await deps.getTeamsService().getTeamMembers(repositoryId, teamId);
         return c.json(members);
       } catch (error) {
         if (error instanceof TeamNotFoundError) {
@@ -105,9 +97,7 @@ export function registerTeamsRoutes(app: Hono, deps: TeamsRouteDeps) {
           return c.json({ error: "Invalid team payload" }, 400);
         }
 
-        const team = await deps
-          .getTeamsService()
-          .createManualTeam(repositoryId, parsed.data);
+        const team = await deps.getTeamsService().createManualTeam(repositoryId, parsed.data);
         return c.json(team, 201);
       } catch (error) {
         if (error instanceof UnknownUserIdsError) {
@@ -184,10 +174,7 @@ export function registerTeamsRoutes(app: Hono, deps: TeamsRouteDeps) {
         if (error instanceof TeamNotFoundError) {
           return c.json({ error: "Team not found" }, 404);
         }
-        if (
-          error instanceof UnknownUserIdsError ||
-          error instanceof TeamReadOnlyError
-        ) {
+        if (error instanceof UnknownUserIdsError || error instanceof TeamReadOnlyError) {
           return c.json({ error: error.message }, 400);
         }
         console.error("Error replacing team members:", error);

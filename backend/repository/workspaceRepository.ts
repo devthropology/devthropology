@@ -26,10 +26,7 @@ export interface IWorkspaceRepository {
   getAccessibleRepositoryIds(userId: string): Promise<number[]>;
 
   // Can a specific user access a specific repository?
-  canUserAccessRepository(
-    userId: string,
-    repositoryId: number,
-  ): Promise<boolean>;
+  canUserAccessRepository(userId: string, repositoryId: number): Promise<boolean>;
 
   // Get all workspaces a user is a member of
   getUserWorkspaces(userId: string): Promise<Workspace[]>;
@@ -47,11 +44,7 @@ export interface IWorkspaceRepository {
   getDemoWorkspace(): Promise<Workspace | null>;
 
   // Add a user to a workspace
-  addUserToWorkspace(
-    workspaceId: string,
-    userId: string,
-    role: "owner" | "member",
-  ): Promise<void>;
+  addUserToWorkspace(workspaceId: string, userId: string, role: "owner" | "member"): Promise<void>;
 
   // Create a new workspace (for user signup)
   createWorkspace(

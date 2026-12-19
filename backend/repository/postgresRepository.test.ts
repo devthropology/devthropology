@@ -136,11 +136,7 @@ describe("PostgresRepository", () => {
   });
 
   it("should not archive unchanged GitHub profiles", async () => {
-    const repo = new PostgresRepository(
-      "profileorgsame",
-      "profilereposame",
-      sql,
-    );
+    const repo = new PostgresRepository("profileorgsame", "profilereposame", sql);
 
     const userMap = await repo.getOrCreateUsers([
       {
@@ -178,11 +174,7 @@ describe("PostgresRepository", () => {
   });
 
   it("should archive the previous GitHub profile when tracked fields change", async () => {
-    const repo = new PostgresRepository(
-      "profileorgchanged",
-      "profilerepochanged",
-      sql,
-    );
+    const repo = new PostgresRepository("profileorgchanged", "profilerepochanged", sql);
 
     const userMap = await repo.getOrCreateUsers([
       {
@@ -246,11 +238,7 @@ describe("PostgresRepository", () => {
   });
 
   it("should select missing, stale, and legacy avatar-only profiles for refresh", async () => {
-    const repo = new PostgresRepository(
-      "profileorgrefresh",
-      "profilereporefresh",
-      sql,
-    );
+    const repo = new PostgresRepository("profileorgrefresh", "profilereporefresh", sql);
 
     const userMap = await repo.getOrCreateUsers([
       { id: 70003, login: "missingprofile" },
@@ -295,8 +283,7 @@ describe("PostgresRepository", () => {
     const profileCutoffDate = new Date();
     profileCutoffDate.setDate(profileCutoffDate.getDate() - 7);
 
-    const usersToRefresh =
-      await repo.getUsersNeedingProfileSync(profileCutoffDate);
+    const usersToRefresh = await repo.getUsersNeedingProfileSync(profileCutoffDate);
     const logins = usersToRefresh.map((user) => user.gh_login);
 
     assertEquals(logins.includes("missingprofile"), true);
@@ -327,16 +314,9 @@ describe("PostgresRepository", () => {
   });
 
   it("should return closed issues correctly", async () => {
-    const repo = new PostgresRepository(
-      "closedissuesorg",
-      "closedissuesrepo",
-      sql,
-    );
+    const repo = new PostgresRepository("closedissuesorg", "closedissuesrepo", sql);
 
-    const repoId = await repo.getRepositoryId(
-      "closedissuesorg",
-      "closedissuesrepo",
-    );
+    const repoId = await repo.getRepositoryId("closedissuesorg", "closedissuesrepo");
 
     // First create a test user
     const testUsers = [{ id: 99999, login: "testuser" }];
@@ -426,10 +406,7 @@ describe("PostgresRepository", () => {
       [repoId, userId],
     );
 
-    const openPRsToSkip = await repo.getOpenPullRequestsToSkip(
-      "pruser",
-      cutoffDate,
-    );
+    const openPRsToSkip = await repo.getOpenPullRequestsToSkip("pruser", cutoffDate);
 
     // Should only return the new open PR (201) created after cutoff
     assertEquals(openPRsToSkip.length, 1);
@@ -463,8 +440,7 @@ describe("PostgresRepository", () => {
       [repoId, userId],
     );
 
-    const processedPRs =
-      await repo.getAllProcessedPullRequests("processeduser");
+    const processedPRs = await repo.getAllProcessedPullRequests("processeduser");
 
     // Should return only closed PRs (301, 302)
     assertEquals(processedPRs.length, 2);
@@ -476,16 +452,9 @@ describe("PostgresRepository", () => {
   });
 
   it("should insert a simple issue correctly", async () => {
-    const repo = new PostgresRepository(
-      "insertissueorg",
-      "insertissuerepo",
-      sql,
-    );
+    const repo = new PostgresRepository("insertissueorg", "insertissuerepo", sql);
 
-    const repoId = await repo.getRepositoryId(
-      "insertissueorg",
-      "insertissuerepo",
-    );
+    const repoId = await repo.getRepositoryId("insertissueorg", "insertissuerepo");
 
     // Create a simple issue (not a pull request)
     const simpleIssue: HydratedIssue = {
@@ -518,16 +487,9 @@ describe("PostgresRepository", () => {
   });
 
   it("should insert a closed issue correctly", async () => {
-    const repo = new PostgresRepository(
-      "closedissueorg",
-      "closedissuerepo",
-      sql,
-    );
+    const repo = new PostgresRepository("closedissueorg", "closedissuerepo", sql);
 
-    const repoId = await repo.getRepositoryId(
-      "closedissueorg",
-      "closedissuerepo",
-    );
+    const repoId = await repo.getRepositoryId("closedissueorg", "closedissuerepo");
 
     const closedIssue: HydratedIssue = {
       number: 888,
@@ -614,10 +576,9 @@ describe("PostgresRepository", () => {
     assertEquals(Number(issues[0].issue_type_id), IssueType.PULL_REQUEST);
 
     // Verify the pull request was inserted
-    const pullRequests = await sql.unsafe(
-      "SELECT * FROM pull_request WHERE issue_id = $1",
-      [issues[0].issue_id],
-    );
+    const pullRequests = await sql.unsafe("SELECT * FROM pull_request WHERE issue_id = $1", [
+      issues[0].issue_id,
+    ]);
     assertEquals(pullRequests.length, 1);
     assertEquals(pullRequests[0].target_branch, "main");
     assertEquals(pullRequests[0].source_branch, "feature-branch");
@@ -702,10 +663,9 @@ describe("PostgresRepository", () => {
     assertEquals(Number(issues[0].issue_type_id), IssueType.PULL_REQUEST);
 
     // Verify NO pull request details were inserted (since it's open)
-    const pullRequests = await sql.unsafe(
-      "SELECT * FROM pull_request WHERE issue_id = $1",
-      [issues[0].issue_id],
-    );
+    const pullRequests = await sql.unsafe("SELECT * FROM pull_request WHERE issue_id = $1", [
+      issues[0].issue_id,
+    ]);
     assertEquals(pullRequests.length, 0);
 
     await repo.close();
@@ -743,11 +703,7 @@ describe("PostgresRepository", () => {
   });
 
   it("should get full issue (non-PR) correctly", async () => {
-    const repo = new PostgresRepository(
-      "getfullissueorg",
-      "getfullissuerepo",
-      sql,
-    );
+    const repo = new PostgresRepository("getfullissueorg", "getfullissuerepo", sql);
 
     // Create test user
     const testUsers = [{ id: 44444, login: "fullissueuser" }];
@@ -932,11 +888,7 @@ describe("PostgresRepository", () => {
   });
 
   it("should get review stats correctly", async () => {
-    const repo = new PostgresRepository(
-      "reviewstatsorg",
-      "reviewstatsrepo",
-      sql,
-    );
+    const repo = new PostgresRepository("reviewstatsorg", "reviewstatsrepo", sql);
 
     // Insert a PR with review data using insertIssue (which handles user creation)
     const testPR: HydratedIssue = {
@@ -995,66 +947,44 @@ describe("PostgresRepository", () => {
       },
     };
 
-    const repositoryId = await repo.getRepositoryId(
-      "reviewstatsorg",
-      "reviewstatsrepo",
-    );
+    const repositoryId = await repo.getRepositoryId("reviewstatsorg", "reviewstatsrepo");
     await repo.insertIssue(testPR, repositoryId);
 
     // Test getReviewStats - should find the reviewer we just inserted
     const startDate = new Date("2023-01-01T00:00:00Z");
     const endDate = new Date("2023-01-03T00:00:00Z");
-    const reviewStats = await repo.getReviewerStats(
-      startDate,
-      endDate,
-      repositoryId,
-    );
+    const reviewStats = await repo.getReviewerStats(startDate, endDate, repositoryId);
 
     // Should find our reviewer
     assertEquals(reviewStats.length >= 1, true);
 
     // Find the reviewer we inserted
-    const reviewer1Stats = reviewStats.find(
-      (stat: ReviewerStats) => stat.reviewer === "reviewer1",
-    );
+    const reviewer1Stats = reviewStats.find((stat: ReviewerStats) => stat.reviewer === "reviewer1");
     assertEquals(reviewer1Stats !== undefined, true);
 
     if (reviewer1Stats) {
       // Should have at least 1 review count and 1 approval count
       assertEquals(reviewer1Stats.review_count >= 1, true);
       assertEquals(reviewer1Stats.approval_count >= 1, true);
-      assertEquals(
-        typeof reviewer1Stats.median_time_as_first_reviewer,
-        "number",
-      );
+      assertEquals(typeof reviewer1Stats.median_time_as_first_reviewer, "number");
     }
 
-    const filteredStats = await repo.getReviewerStats(
-      startDate,
-      endDate,
-      repositoryId,
-      ["reviewer1"],
-    );
+    const filteredStats = await repo.getReviewerStats(startDate, endDate, repositoryId, [
+      "reviewer1",
+    ]);
     assertEquals(filteredStats.length, 1);
     assertEquals(filteredStats[0].reviewer, "reviewer1");
 
-    const missingStats = await repo.getReviewerStats(
-      startDate,
-      endDate,
-      repositoryId,
-      ["notareviewer"],
-    );
+    const missingStats = await repo.getReviewerStats(startDate, endDate, repositoryId, [
+      "notareviewer",
+    ]);
     assertEquals(missingStats.length, 0);
 
     await repo.close();
   });
 
   it("should get user activity correctly", async () => {
-    const repo = new PostgresRepository(
-      "useractivityorg",
-      "useractivityrepo",
-      sql,
-    );
+    const repo = new PostgresRepository("useractivityorg", "useractivityrepo", sql);
 
     // Insert a PR which will create user activity when we call updateUserActivity
     const testPR: HydratedIssue = {
@@ -1094,10 +1024,7 @@ describe("PostgresRepository", () => {
       },
     };
 
-    const repositoryId = await repo.getRepositoryId(
-      "useractivityorg",
-      "useractivityrepo",
-    );
+    const repositoryId = await repo.getRepositoryId("useractivityorg", "useractivityrepo");
     await repo.insertIssue(testPR, repositoryId);
 
     // Since there's no user activity data yet (updateUserActivity hasn't been called),
@@ -1111,11 +1038,7 @@ describe("PostgresRepository", () => {
   });
 
   it("should update user activity correctly", async () => {
-    const repo = new PostgresRepository(
-      "updateactivityorg",
-      "updateactivityrepo",
-      sql,
-    );
+    const repo = new PostgresRepository("updateactivityorg", "updateactivityrepo", sql);
 
     // Insert a PR which should create user activity records
     const testPR: HydratedIssue = {
@@ -1155,10 +1078,7 @@ describe("PostgresRepository", () => {
       },
     };
 
-    const repositoryId = await repo.getRepositoryId(
-      "updateactivityorg",
-      "updateactivityrepo",
-    );
+    const repositoryId = await repo.getRepositoryId("updateactivityorg", "updateactivityrepo");
     await repo.insertIssue(testPR, repositoryId);
 
     // Before updating, user activity should be empty
@@ -1185,11 +1105,7 @@ describe("PostgresRepository", () => {
   });
 
   it("should exclude commit-only users from user activity", async () => {
-    const repo = new PostgresRepository(
-      "commitactivityorg",
-      "commitactivityrepo",
-      sql,
-    );
+    const repo = new PostgresRepository("commitactivityorg", "commitactivityrepo", sql);
 
     const testPR: HydratedIssue = {
       number: 1004,
@@ -1243,10 +1159,7 @@ describe("PostgresRepository", () => {
       },
     };
 
-    const repositoryId = await repo.getRepositoryId(
-      "commitactivityorg",
-      "commitactivityrepo",
-    );
+    const repositoryId = await repo.getRepositoryId("commitactivityorg", "commitactivityrepo");
     await repo.insertIssue(testPR, 1);
 
     await repo.updateUserActivity();
@@ -1263,10 +1176,7 @@ describe("PostgresRepository", () => {
   it("should persist filesystem nodes correctly", async () => {
     const repo = new PostgresRepository("filesystemorg", "filesystemrepo", sql);
 
-    const repositoryId = await repo.getRepositoryId(
-      "filesystemorg",
-      "filesystemrepo",
-    );
+    const repositoryId = await repo.getRepositoryId("filesystemorg", "filesystemrepo");
 
     // Create test filesystem nodes using realistic FileSystemNode structure
     const testNodes = [
@@ -1368,10 +1278,7 @@ describe("PostgresRepository", () => {
   it("should overwrite filesystem data when persisting again", async () => {
     const repo = new PostgresRepository("overwriteorg", "overwriterepo", sql);
 
-    const repositoryId = await repo.getRepositoryId(
-      "overwriteorg",
-      "overwriterepo",
-    );
+    const repositoryId = await repo.getRepositoryId("overwriteorg", "overwriterepo");
 
     // First batch of nodes
     const firstNodes = [
@@ -1549,11 +1456,7 @@ describe("PostgresRepository", () => {
     );
 
     // Filter by parent path "tests"
-    const testChildren = await repo.getFileSystemNodes(
-      repositoryId,
-      "tests",
-      [],
-    );
+    const testChildren = await repo.getFileSystemNodes(repositoryId, "tests", []);
     assertEquals(testChildren.length, 0); // No children
 
     await repo.close();
@@ -1669,11 +1572,7 @@ describe("PostgresRepository", () => {
     );
 
     // Get multiple levels
-    const level2And3Nodes = await repo.getFileSystemNodes(
-      repositoryId,
-      "",
-      [2, 3],
-    );
+    const level2And3Nodes = await repo.getFileSystemNodes(repositoryId, "", [2, 3]);
     assertEquals(level2And3Nodes.length, 3);
 
     await repo.close();
@@ -1698,14 +1597,8 @@ describe("PostgresRepository", () => {
     const repo1 = new PostgresRepository("isolateorg1", "isolaterepo1", sql);
     const repo2 = new PostgresRepository("isolateorg2", "isolaterepo2", sql);
 
-    const repositoryId1 = await repo1.getRepositoryId(
-      "isolateorg1",
-      "isolaterepo1",
-    );
-    const repositoryId2 = await repo2.getRepositoryId(
-      "isolateorg2",
-      "isolaterepo2",
-    );
+    const repositoryId1 = await repo1.getRepositoryId("isolateorg1", "isolaterepo1");
+    const repositoryId2 = await repo2.getRepositoryId("isolateorg2", "isolaterepo2");
 
     // Add data to first repository
     const nodes1 = [

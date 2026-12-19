@@ -121,10 +121,7 @@ describe("githubUserProfile helpers", () => {
     };
 
     assertEquals(githubUserProfilesDiffer(current, { ...current }), false);
-    assertEquals(
-      githubUserProfilesDiffer(current, { ...current, name: "Alex Example" }),
-      true,
-    );
+    assertEquals(githubUserProfilesDiffer(current, { ...current, name: "Alex Example" }), true);
     assertEquals(
       githubUserProfilesDiffer(current, {
         ...current,
@@ -132,9 +129,6 @@ describe("githubUserProfile helpers", () => {
       }),
       true,
     );
-    assertEquals(
-      normalizeGithubTimestamp("2013-02-01T01:25:13Z"),
-      "2013-02-01T01:25:13.000Z",
-    );
+    assertEquals(normalizeGithubTimestamp("2013-02-01T01:25:13Z"), "2013-02-01T01:25:13.000Z");
   });
 });

@@ -127,14 +127,9 @@ function pairKey(actorId: number, targetId: number): string {
  * This is the single source of truth for the weighting formula.
  * It is a pure function: deterministic, no I/O, no side effects.
  */
-export function computeRelationshipEdges(
-  events: RawRelationshipEvents,
-): ComputedEdge[] {
+export function computeRelationshipEdges(events: RawRelationshipEvents): ComputedEdge[] {
   // Accumulate per (actor, target, pull_request_id)
-  const perPrMap = new Map<
-    string,
-    { pair: PairKey; prId: number; acc: PrAccumulator }
-  >();
+  const perPrMap = new Map<string, { pair: PairKey; prId: number; acc: PrAccumulator }>();
 
   function getPerPr(actorId: number, targetId: number, prId: number) {
     const key = `${actorId}:${targetId}:${prId}`;
@@ -268,8 +263,7 @@ export function computeRelationshipEdges(
  *   prScore = commentScore + approvalScore + crScore
  */
 function scorePrContribution(acc: PrAccumulator): number {
-  const commentCount =
-    acc.reviewsWithBody + acc.inlineComments + acc.convoComments;
+  const commentCount = acc.reviewsWithBody + acc.inlineComments + acc.convoComments;
 
   const commentScore = commentCount > 0 ? 1 + Math.log2(commentCount) : 0;
   const approvalScore = acc.approvals * 1.5;

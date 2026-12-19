@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, it } from "vitest";
-import {
-  deepStrictEqual as assertEquals,
-  ok as assert,
-} from "node:assert/strict";
+import { deepStrictEqual as assertEquals, ok as assert } from "node:assert/strict";
 import { SyncRepository } from "./syncRepository.ts";
 import { getTestDatabase } from "../testUtils/testDatabase.ts";
 import { RepositoryRepository } from "./repositoryRepository.ts";
@@ -17,9 +14,7 @@ describe("SyncRepository", () => {
     const testDb = await getTestDatabase();
     connectionString = testDb.connectionString;
     syncRepository = new SyncRepository(createSqlClient(connectionString));
-    repositoryRepository = new RepositoryRepository(
-      createSqlClient(connectionString),
-    );
+    repositoryRepository = new RepositoryRepository(createSqlClient(connectionString));
   });
 
   afterEach(async () => {
@@ -43,10 +38,7 @@ describe("SyncRepository", () => {
     const activeKeys = await syncRepository.getActiveApiKeys();
     const found = activeKeys.find((key) => key.api_key === apiKeyValue);
 
-    assert(
-      found,
-      "Expected inserted API key to be returned among active keys.",
-    );
+    assert(found, "Expected inserted API key to be returned among active keys.");
     assertEquals(found?.gh_username, ghUsername);
   });
 
@@ -66,9 +58,7 @@ describe("SyncRepository", () => {
 
     const targets = await syncRepository.getRepositoriesToSync();
     const target = targets.find(
-      (item) =>
-        item.repository_id === repository.repository_id &&
-        item.mode_code === "LAST_SEEN",
+      (item) => item.repository_id === repository.repository_id && item.mode_code === "LAST_SEEN",
     );
 
     assert(target, "Expected repository to be included in sync targets.");

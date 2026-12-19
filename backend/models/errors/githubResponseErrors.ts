@@ -15,9 +15,7 @@ export class GithubResponseParseError extends Error {
   ) {
     super(
       `GitHub response failed ${schemaName} validation for ${endpoint} ` +
-        `(status ${status}): ${zodError.message}. Response: ${stringifyJson(
-          response,
-        )}`,
+        `(status ${status}): ${zodError.message}. Response: ${stringifyJson(response)}`,
       { cause: zodError },
     );
     this.name = "GithubResponseParseError";
@@ -44,17 +42,10 @@ export class GithubResponseShapeError extends Error {
   status: number;
   response: unknown;
 
-  constructor(
-    expectation: string,
-    endpoint: string,
-    status: number,
-    response: unknown,
-  ) {
+  constructor(expectation: string, endpoint: string, status: number, response: unknown) {
     super(
       `GitHub response failed shape validation for ${endpoint} ` +
-        `(status ${status}): expected ${expectation}. Response: ${stringifyJson(
-          response,
-        )}`,
+        `(status ${status}): expected ${expectation}. Response: ${stringifyJson(response)}`,
     );
     this.name = "GithubResponseShapeError";
     this.endpoint = endpoint;

@@ -52,6 +52,4 @@ export type UpdateTeamRequest = z.infer<typeof UpdateTeamRequestSchema>;
 export const ReplaceTeamMembersRequestSchema = z.object({
   userIds: z.array(z.coerce.number().int().positive()),
 });
-export type ReplaceTeamMembersRequest = z.infer<
-  typeof ReplaceTeamMembersRequestSchema
->;
+export type ReplaceTeamMembersRequest = z.infer<typeof ReplaceTeamMembersRequestSchema>;

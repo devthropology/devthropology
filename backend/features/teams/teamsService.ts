@@ -5,11 +5,7 @@ import type {
   TeamMember,
   UpdateTeamRequest,
 } from "../../../shared/models/team.ts";
-import {
-  TeamNotFoundError,
-  TeamReadOnlyError,
-  UnknownUserIdsError,
-} from "./teamsErrors.ts";
+import { TeamNotFoundError, TeamReadOnlyError, UnknownUserIdsError } from "./teamsErrors.ts";
 import { PostgresTeamRepository } from "./teamsRepository.ts";
 
 export class TeamsService {
@@ -23,35 +19,19 @@ export class TeamsService {
     return await this.repository.listAvailableUsers(repositoryId);
   }
 
-  async listMemberLoginsByTeamSlugs(
-    repositoryId: number,
-    teamSlugs: string[],
-  ): Promise<string[]> {
-    return await this.repository.listMemberLoginsByTeamSlugs(
-      repositoryId,
-      teamSlugs,
-    );
+  async listMemberLoginsByTeamSlugs(repositoryId: number, teamSlugs: string[]): Promise<string[]> {
+    return await this.repository.listMemberLoginsByTeamSlugs(repositoryId, teamSlugs);
   }
 
-  async getTeamMembers(
-    repositoryId: number,
-    teamId: number,
-  ): Promise<TeamMember[]> {
+  async getTeamMembers(repositoryId: number, teamId: number): Promise<TeamMember[]> {
     await this.getTeamOrThrow(repositoryId, teamId);
     return await this.repository.getTeamMembers(repositoryId, teamId);
   }
 
-  async createManualTeam(
-    repositoryId: number,
-    input: CreateTeamRequest,
-  ): Promise<Team> {
+  async createManualTeam(repositoryId: number, input: CreateTeamRequest): Promise<Team> {
     const userIds = uniquePositiveInts(input.userIds);
     await this.assertKnownUsers(userIds);
-    return await this.repository.createManualTeam(
-      repositoryId,
-      input.name,
-      userIds,
-    );
+    return await this.repository.createManualTeam(repositoryId, input.name, userIds);
   }
 
   async updateManualTeam(
@@ -75,17 +55,10 @@ export class TeamsService {
     const dedupedUserIds = uniquePositiveInts(userIds);
     await this.assertKnownUsers(dedupedUserIds);
 
-    return await this.repository.replaceTeamMembers(
-      repositoryId,
-      teamId,
-      dedupedUserIds,
-    );
+    return await this.repository.replaceTeamMembers(repositoryId, teamId, dedupedUserIds);
   }
 
-  private async getTeamOrThrow(
-    repositoryId: number,
-    teamId: number,
-  ): Promise<Team> {
+  private async getTeamOrThrow(repositoryId: number, teamId: number): Promise<Team> {
     const team = await this.repository.getTeamById(repositoryId, teamId);
     if (!team) {
       throw new TeamNotFoundError(repositoryId, teamId);
@@ -105,9 +78,7 @@ export class TeamsService {
     }
 
     const existingUserIds = await this.repository.getExistingUserIds(userIds);
-    const missingUserIds = userIds.filter(
-      (userId) => !existingUserIds.has(userId),
-    );
+    const missingUserIds = userIds.filter((userId) => !existingUserIds.has(userId));
     if (missingUserIds.length > 0) {
       throw new UnknownUserIdsError(missingUserIds);
     }

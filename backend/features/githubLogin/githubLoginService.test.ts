@@ -5,11 +5,7 @@ import {
   rejects as assertRejects,
 } from "node:assert/strict";
 import { createHash } from "node:crypto";
-import {
-  GithubLoginError,
-  GithubLoginService,
-  sha256Base64Url,
-} from "./githubLoginService.ts";
+import { GithubLoginError, GithubLoginService, sha256Base64Url } from "./githubLoginService.ts";
 import type { LoginAttempt } from "./githubLoginRepository.ts";
 import { createGithubLoginRoutes } from "./githubLoginRoutes.ts";
 
@@ -69,9 +65,7 @@ function fixture(
     (url, init) => {
       calls.push({ url: String(url), init });
       if (options.providerFailure) {
-        return Promise.resolve(
-          Response.json({ error: "bad_verification_code" }),
-        );
+        return Promise.resolve(Response.json({ error: "bad_verification_code" }));
       }
       return Promise.resolve(
         Response.json(
@@ -91,10 +85,7 @@ function fixture(
 
 test("GitHub App login uses state, S256 PKCE, no scopes, and only returns application credentials", async () => {
   const f = fixture();
-  const { authorizationUrl } = await f.service.start(
-    browserSecret,
-    "/app/r/repo",
-  );
+  const { authorizationUrl } = await f.service.start(browserSecret, "/app/r/repo");
   const url = new URL(authorizationUrl);
   assertEquals(url.origin, "https://github.com");
   assertEquals(url.searchParams.get("client_id"), config.clientId);
@@ -129,17 +120,14 @@ test("GitHub App login uses state, S256 PKCE, no scopes, and only returns applic
   await assertRejects(
     () => f.service.complete({ state, browserSecret, code: "provider-code" }),
     (error: unknown) =>
-      error instanceof GithubLoginError &&
-      error.message.includes("invalid_state"),
+      error instanceof GithubLoginError && error.message.includes("invalid_state"),
   );
   assertEquals(f.calls.length, 2);
 });
 
 test("GitHub login rejects browser mismatch, missing state, and cancelled consent before provider calls", async () => {
   const f = fixture();
-  const url = new URL(
-    (await f.service.start(browserSecret, "/app")).authorizationUrl,
-  );
+  const url = new URL((await f.service.start(browserSecret, "/app")).authorizationUrl);
   const state = url.searchParams.get("state")!;
   await assertRejects(
     () =>
@@ -149,19 +137,16 @@ test("GitHub login rejects browser mismatch, missing state, and cancelled consen
         code: "code",
       }),
     (error: unknown) =>
-      error instanceof GithubLoginError &&
-      error.message.includes("invalid_state"),
+      error instanceof GithubLoginError && error.message.includes("invalid_state"),
   );
   await assertRejects(
     () => f.service.complete({ state: "unknown", browserSecret, code: "code" }),
     (error: unknown) =>
-      error instanceof GithubLoginError &&
-      error.message.includes("invalid_state"),
+      error instanceof GithubLoginError && error.message.includes("invalid_state"),
   );
   await assertRejects(
     () => f.service.complete({ state, browserSecret, error: "access_denied" }),
-    (error: unknown) =>
-      error instanceof GithubLoginError && error.message.includes("denied"),
+    (error: unknown) => error instanceof GithubLoginError && error.message.includes("denied"),
   );
   assertEquals(f.calls.length, 0);
   assertEquals(f.attempts.size, 0);
@@ -189,14 +174,12 @@ for (const { name, options, expectedError } of [
     const state = new URL(
       (await f.service.start(browserSecret, "/app/r/repo")).authorizationUrl,
     ).searchParams.get("state")!;
-    const complete = () =>
-      f.service.complete({ state, browserSecret, code: "code" });
+    const complete = () => f.service.complete({ state, browserSecret, code: "code" });
     if (expectedError) {
       await assertRejects(
         complete,
         (error: unknown) =>
-          error instanceof GithubLoginError &&
-          error.message.includes(expectedError),
+          error instanceof GithubLoginError && error.message.includes(expectedError),
       );
       if (expectedError === "provider_failed") assertEquals(f.provisioned(), 0);
     } else {

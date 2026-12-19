@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, it } from "vitest";
-import {
-  deepStrictEqual as assertEquals,
-  rejects as assertRejects,
-} from "node:assert/strict";
+import { deepStrictEqual as assertEquals, rejects as assertRejects } from "node:assert/strict";
 import { RepositoryRepository } from "./repositoryRepository.ts";
 import { getTestDatabase } from "../testUtils/testDatabase.ts";
 import { createSqlClient } from "./sqlClient.ts";
@@ -38,9 +35,7 @@ describe("RepositoryRepository", () => {
         },
         (error: unknown) =>
           error instanceof Error &&
-          error.message.includes(
-            "duplicate key value violates unique constraint",
-          ),
+          error.message.includes("duplicate key value violates unique constraint"),
       );
     });
   });

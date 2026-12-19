@@ -21,9 +21,7 @@ if (!token) {
 }
 
 if (!databaseUrl) {
-  console.error(
-    "DATABASE_URL_PG must be provided via argument or environment variable",
-  );
+  console.error("DATABASE_URL_PG must be provided via argument or environment variable");
   process.exit(1);
 }
 
@@ -34,8 +32,7 @@ type CountRow = { count: number | string };
 
 function parseCount(row: CountRow | undefined): number {
   if (!row) return 0;
-  const value =
-    typeof row.count === "string" ? Number.parseInt(row.count, 10) : row.count;
+  const value = typeof row.count === "string" ? Number.parseInt(row.count, 10) : row.count;
   return Number.isFinite(value) ? value : 0;
 }
 
@@ -68,9 +65,7 @@ async function processIssue(
   if (pullRequestResult.length > 0) {
     issueTypeId = IssueType.PULL_REQUEST;
     await updateIssueType(ghIssueId, issueTypeId, repositoryId);
-    console.log(
-      `Found ${ghIssueId} in pull_request table, marked as pull request`,
-    );
+    console.log(`Found ${ghIssueId} in pull_request table, marked as pull request`);
     return { gh_issue_id: ghIssueId, issueTypeId };
   }
 
@@ -128,9 +123,7 @@ async function backfillIssueTypes() {
     WHERE issue_type_id = ${IssueType.UNKNOWN}
     AND repository_id = ${repoId}
   `;
-  console.log(
-    `Found ${parseCount(unknownCountRow[0])} issues with unknown type at start`,
-  );
+  console.log(`Found ${parseCount(unknownCountRow[0])} issues with unknown type at start`);
 
   const bulkUpdatePullRequests = await sql`
     UPDATE issue 
@@ -164,9 +157,7 @@ async function backfillIssueTypes() {
 
   for (let i = 0; i < unknownIssues.length; i += batchSize) {
     const batch = unknownIssues.slice(i, i + batchSize);
-    const promises = batch.map(({ gh_issue_id }) =>
-      processIssue(gh_issue_id, repoId),
-    );
+    const promises = batch.map(({ gh_issue_id }) => processIssue(gh_issue_id, repoId));
 
     await Promise.all(promises);
     processed += batch.length;
@@ -175,9 +166,7 @@ async function backfillIssueTypes() {
 
   console.log(`\nBackfill complete! Processed ${processed} issues.`);
 
-  const finalStats = await sql<
-    { issue_type_id: number; count: string | number }[]
-  >`
+  const finalStats = await sql<{ issue_type_id: number; count: string | number }[]>`
     SELECT issue_type_id, COUNT(*) as count 
     FROM issue 
     WHERE repository_id = ${repoId}
@@ -186,8 +175,7 @@ async function backfillIssueTypes() {
 
   console.log("\nFinal issue type distribution:");
   for (const { issue_type_id, count } of finalStats) {
-    const safeCount =
-      typeof count === "string" ? Number.parseInt(count, 10) : count;
+    const safeCount = typeof count === "string" ? Number.parseInt(count, 10) : count;
     console.log(`Type ${issue_type_id}: ${safeCount} issues`);
   }
 }

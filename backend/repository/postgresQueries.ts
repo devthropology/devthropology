@@ -1539,12 +1539,7 @@ SET previous_filename = $1
 WHERE pull_request_file_id = $2;
 `;
 
-export const getMergedPrTiming = (
-  sql: Sql,
-  repositoryId: number,
-  startDate: Date,
-  endDate: Date,
-) =>
+export const getMergedPrTiming = (sql: Sql, repositoryId: number, startDate: Date, endDate: Date) =>
   sql`
 SELECT
     cprm.issue_created_at AS created_at,
@@ -1781,10 +1776,7 @@ WHERE
 export const deleteOldFileSystem = (sql: Sql, repositoryId: number) =>
   sql`DELETE FROM computed_filesystem WHERE repository_id = ${repositoryId}`;
 
-export const insertFileSystemNodes = (
-  sql: Sql,
-  nodes: ComputedFileSystemNode[],
-) => {
+export const insertFileSystemNodes = (sql: Sql, nodes: ComputedFileSystemNode[]) => {
   if (nodes.length === 0) return Promise.resolve();
 
   const BATCH_SIZE = 10000;
@@ -1810,9 +1802,7 @@ export const insertFileSystemNodes = (
     const placeholders = batch
       .map((_, index) => {
         const base = index * 5;
-        return `($${base + 1},$${base + 2},$${base + 3},$${base + 4},$${
-          base + 5
-        })`;
+        return `($${base + 1},$${base + 2},$${base + 3},$${base + 4},$${base + 5})`;
       })
       .join(",");
 
@@ -1848,11 +1838,7 @@ GROUP BY 1
 ORDER BY 1
 `;
 
-export const getUserMonthlyReviewMetrics = (
-  sql: Sql,
-  repositoryId: number,
-  ghLogin: string,
-) =>
+export const getUserMonthlyReviewMetrics = (sql: Sql, repositoryId: number, ghLogin: string) =>
   sql`
     WITH target_user AS (
       SELECT user_id
@@ -1947,11 +1933,7 @@ export const getUserMonthlyReviewMetrics = (
  * Fetches a single filesystem node by exact path.
  * Uses the unique index on (repository_id, path) for O(1) lookup.
  */
-export const getFileSystemNodeByPath = (
-  sql: Sql,
-  repositoryId: number,
-  path: string,
-) =>
+export const getFileSystemNodeByPath = (sql: Sql, repositoryId: number, path: string) =>
   sql`
   SELECT repository_id, path, parent_path, level, node_data
   FROM computed_filesystem
@@ -2007,11 +1989,7 @@ export const getFileSystemPRs = (
   JOIN pull_request pr ON pr.pull_request_id = prf.pull_request_id
   JOIN issue i ON i.issue_id = pr.issue_id AND i.repository_id = ${repositoryId}
   JOIN "user" u ON u.user_id = i.user_id
-  WHERE ${
-    type === "folder"
-      ? sql`prf.filename LIKE ${path + "/%"}`
-      : sql`prf.filename = ${path}`
-  }
+  WHERE ${type === "folder" ? sql`prf.filename LIKE ${path + "/%"}` : sql`prf.filename = ${path}`}
     AND pr.merged_at IS NOT NULL
     AND LOWER(pr.target_branch) IN ('main', 'master')
   ORDER BY i.created_at DESC

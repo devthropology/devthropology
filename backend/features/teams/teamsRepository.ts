@@ -91,10 +91,7 @@ export class PostgresTeamRepository {
     return z.array(TeamSchema).parse(rows.map((row) => this.mapTeamRow(row)));
   }
 
-  async getTeamById(
-    repositoryId: number,
-    teamId: number,
-  ): Promise<Team | null> {
+  async getTeamById(repositoryId: number, teamId: number): Promise<Team | null> {
     const rows = await this.sql.unsafe<TeamRow[]>(
       `
         SELECT
@@ -125,15 +122,8 @@ export class PostgresTeamRepository {
     return TeamSchema.parse(this.mapTeamRow(rows[0]));
   }
 
-  async getTeamMembers(
-    repositoryId: number,
-    teamId: number,
-  ): Promise<TeamMember[]> {
-    return await this.getTeamMembersWithExecutor(
-      this.sql,
-      repositoryId,
-      teamId,
-    );
+  async getTeamMembers(repositoryId: number, teamId: number): Promise<TeamMember[]> {
+    return await this.getTeamMembersWithExecutor(this.sql, repositoryId, teamId);
   }
 
   async listAvailableUsers(repositoryId: number): Promise<TeamAvailableUser[]> {
@@ -156,10 +146,7 @@ export class PostgresTeamRepository {
     );
   }
 
-  async listMemberLoginsByTeamSlugs(
-    repositoryId: number,
-    teamSlugs: string[],
-  ): Promise<string[]> {
+  async listMemberLoginsByTeamSlugs(repositoryId: number, teamSlugs: string[]): Promise<string[]> {
     const normalizedSlugs = Array.from(
       new Set(teamSlugs.map((slug) => slug.trim()).filter(Boolean)),
     );
@@ -196,11 +183,7 @@ export class PostgresTeamRepository {
     return new Set(rows.map((row) => Number(row.user_id)));
   }
 
-  async createManualTeam(
-    repositoryId: number,
-    name: string,
-    userIds: number[],
-  ): Promise<Team> {
+  async createManualTeam(repositoryId: number, name: string, userIds: number[]): Promise<Team> {
     return await this.sql.begin(async (tx) => {
       const slug = await this.generateUniqueSlug(tx, repositoryId, name);
       const rows = await tx.unsafe<TeamRow[]>(
@@ -230,11 +213,7 @@ export class PostgresTeamRepository {
       const team = this.mapTeamRow(rows[0]);
       await this.replaceTeamMembersTx(tx, team.teamId, userIds, "manual");
 
-      const createdTeam = await this.getTeamByIdWithExecutor(
-        tx,
-        repositoryId,
-        team.teamId,
-      );
+      const createdTeam = await this.getTeamByIdWithExecutor(tx, repositoryId, team.teamId);
       if (!createdTeam) {
         throw new Error("Failed to load created team");
       }
@@ -242,18 +221,9 @@ export class PostgresTeamRepository {
     });
   }
 
-  async updateTeam(
-    repositoryId: number,
-    teamId: number,
-    name: string,
-  ): Promise<Team> {
+  async updateTeam(repositoryId: number, teamId: number, name: string): Promise<Team> {
     return await this.sql.begin(async (tx) => {
-      const slug = await this.generateUniqueSlug(
-        tx,
-        repositoryId,
-        name,
-        teamId,
-      );
+      const slug = await this.generateUniqueSlug(tx, repositoryId, name, teamId);
       await tx.unsafe(
         `
           UPDATE teams
@@ -266,11 +236,7 @@ export class PostgresTeamRepository {
         [name.trim(), slug, repositoryId, teamId],
       );
 
-      const updated = await this.getTeamByIdWithExecutor(
-        tx,
-        repositoryId,
-        teamId,
-      );
+      const updated = await this.getTeamByIdWithExecutor(tx, repositoryId, teamId);
       if (!updated) {
         throw new Error("Failed to load updated team");
       }
@@ -320,21 +286,11 @@ export class PostgresTeamRepository {
             created_at,
             updated_at
         `,
-        [
-          params.repositoryId,
-          params.name,
-          params.slug,
-          params.ghTeamId,
-          params.ghOrgLogin,
-        ],
+        [params.repositoryId, params.name, params.slug, params.ghTeamId, params.ghOrgLogin],
       );
 
       const teamId = Number(rows[0].team_id);
-      const team = await this.getTeamByIdWithExecutor(
-        tx,
-        params.repositoryId,
-        teamId,
-      );
+      const team = await this.getTeamByIdWithExecutor(tx, params.repositoryId, teamId);
       if (!team) {
         throw new Error("Failed to load upserted GitHub team");
       }
@@ -355,9 +311,7 @@ export class PostgresTeamRepository {
         throw new TeamNotFoundError(repositoryId, teamId);
       }
       if (team.sourceType !== "github") {
-        throw new Error(
-          "Can only replace GitHub members for GitHub-backed teams",
-        );
+        throw new Error("Can only replace GitHub members for GitHub-backed teams");
       }
 
       const targetUserIds = dedupedMembers.map((member) => member.userId);
@@ -440,9 +394,7 @@ export class PostgresTeamRepository {
     let slug = baseSlug;
     let suffix = 2;
 
-    while (
-      await this.slugExists(executor, repositoryId, slug, excludedTeamId)
-    ) {
+    while (await this.slugExists(executor, repositoryId, slug, excludedTeamId)) {
       slug = `${baseSlug}-${suffix}`;
       suffix++;
     }
@@ -531,9 +483,7 @@ export class PostgresTeamRepository {
       [repositoryId, teamId],
     );
 
-    return z
-      .array(TeamMemberSchema)
-      .parse(rows.map((row) => this.mapTeamMemberRow(row)));
+    return z.array(TeamMemberSchema).parse(rows.map((row) => this.mapTeamMemberRow(row)));
   }
 
   private mapTeamRow(row: TeamRow): Team {
@@ -577,9 +527,7 @@ function slugifyName(name: string): string {
   return slug || "team";
 }
 
-function dedupeGithubMembers(
-  members: GithubTeamMemberUpsert[],
-): GithubTeamMemberUpsert[] {
+function dedupeGithubMembers(members: GithubTeamMemberUpsert[]): GithubTeamMemberUpsert[] {
   const byUserId = new Map<number, GithubTeamMemberUpsert>();
   for (const member of members) {
     if (member.userId > 0) {
@@ -590,7 +538,5 @@ function dedupeGithubMembers(
 }
 
 function toIsoString(value: string | Date): string {
-  return value instanceof Date
-    ? value.toISOString()
-    : new Date(value).toISOString();
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }

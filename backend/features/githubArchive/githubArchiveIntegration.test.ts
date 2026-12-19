@@ -19,18 +19,14 @@ afterEach(() => vi.unstubAllEnvs());
 
 test("GitHub fixture → Postgres → R2 rejection → restart and retry", async () => {
   const sql = createSqlClient(await getCleanTestDatabase());
-  const directory = await mkdtemp(
-    join(tmpdir(), "github-archive-integration-"),
-  );
+  const directory = await mkdtemp(join(tmpdir(), "github-archive-integration-"));
   const originalFetch = globalThis.fetch;
   const repository = { owner: "org", name: "repo" };
   const uploads: Array<{ key: string; body: Buffer }> = [];
   const handlerErrors: unknown[] = [];
   let rejectUpload = true;
   const captures = async () =>
-    (await readdir(directory, { recursive: true })).filter((f) =>
-      f.endsWith(".json.zst"),
-    );
+    (await readdir(directory, { recursive: true })).filter((f) => f.endsWith(".json.zst"));
   const server = createServer(async (request, response) => {
     try {
       const chunks: Buffer[] = [];
@@ -46,9 +42,7 @@ test("GitHub fixture → Postgres → R2 rejection → restart and retry", async
         const files = await captures();
         expect(files).toHaveLength(1);
         expect(files[0]).toMatch(/^\.pending\//);
-        expect(await readFile(join(directory, files[0]))).toEqual(
-          uploads[0].body,
-        );
+        expect(await readFile(join(directory, files[0]))).toEqual(uploads[0].body);
       }
     } catch (error) {
       handlerErrors.push(error);
@@ -66,12 +60,9 @@ test("GitHub fixture → Postgres → R2 rejection → restart and retry", async
     vi.stubEnv("AWS_SECRET_ACCESS_KEY", "test-secret");
     vi.stubEnv("AWS_SESSION_TOKEN", "");
     vi.stubEnv("AWS_PROFILE", "");
-    await new Promise<void>((resolve) =>
-      server.listen(0, "127.0.0.1", resolve),
-    );
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const address = server.address();
-    if (!address || typeof address === "string")
-      throw new Error("Expected TCP address");
+    if (!address || typeof address === "string") throw new Error("Expected TCP address");
     const config = {
       ...readGithubArchiveConfig({
         GH_ARCHIVE_LOCAL: "true",
@@ -90,8 +81,7 @@ test("GitHub fixture → Postgres → R2 rejection → restart and retry", async
         {
           archive: createGithubArchive(repository, config),
           silent: true,
-          computedUserMetricsRepository:
-            new PostgresComputedUserMetricsRepository(sql),
+          computedUserMetricsRepository: new PostgresComputedUserMetricsRepository(sql),
           trendsRepository: new TrendsRepository(sql),
         },
       );
@@ -133,8 +123,7 @@ test("GitHub fixture → Postgres → R2 rejection → restart and retry", async
   } finally {
     globalThis.fetch = originalFetch;
     server.closeAllConnections();
-    if (server.listening)
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
     await sql.end({ timeout: 1 });
     await rm(directory, { recursive: true, force: true });
   }

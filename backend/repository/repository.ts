@@ -30,10 +30,7 @@ export interface IRepository {
   getRepositoryDetails(): Promise<RepositoryDetails[]>;
   getOrCreateUsers(users: User[]): Promise<Map<number, number>>;
   collectUniqueUsers(issue: HydratedIssue): User[];
-  insertIssue(
-    issue: HydratedIssue,
-    stats: PullRequestEnhancedStats | number,
-  ): Promise<void>;
+  insertIssue(issue: HydratedIssue, stats: PullRequestEnhancedStats | number): Promise<void>;
   getLowestIssueId(): Promise<number>;
   getClosedIssues(): Promise<number[]>;
   getOpenNonPullRequestIssues(): Promise<number[]>;
@@ -60,24 +57,15 @@ export interface IRepository {
     endDate: Date,
     repositoryId: number,
   ): Promise<Array<{ bucket: string; count: number }>>;
-  getUserActivityOverview(
-    repositoryId: number,
-  ): Promise<UserActivityOverview[]>;
+  getUserActivityOverview(repositoryId: number): Promise<UserActivityOverview[]>;
   getRepositoryUserLogins(repositoryId: number): Promise<string[]>;
   getDailyMergeMetrics(
     startDate: Date,
     endDate: Date,
     repositoryId: number,
   ): Promise<MergesByDay[]>;
-  getMergedPrTiming(
-    startDate: Date,
-    endDate: Date,
-    repositoryId: number,
-  ): Promise<PrTiming[]>;
-  getUserStatsForUi(
-    repositoryId: number,
-    username: string,
-  ): Promise<UserStatsForUi>;
+  getMergedPrTiming(startDate: Date, endDate: Date, repositoryId: number): Promise<PrTiming[]>;
+  getUserStatsForUi(repositoryId: number, username: string): Promise<UserStatsForUi>;
   getUserPullStats(
     repositoryId: number,
     username: string,
@@ -94,22 +82,11 @@ export interface IRepository {
     repositoryId: number,
     limit: number,
   ): Promise<RenamedFileForBackfill[]>;
-  updatePreviousFilename(
-    pullRequestFileId: number,
-    previousFilename: string,
-  ): Promise<void>;
-  getDirectoryStats(
-    repositoryId: number,
-    directoryPath: string,
-  ): Promise<FileSystemActivity[]>;
-  getRepositoryOverview(
-    repositoryId: number,
-  ): Promise<ComputedRepositoryOverview | null>;
+  updatePreviousFilename(pullRequestFileId: number, previousFilename: string): Promise<void>;
+  getDirectoryStats(repositoryId: number, directoryPath: string): Promise<FileSystemActivity[]>;
+  getRepositoryOverview(repositoryId: number): Promise<ComputedRepositoryOverview | null>;
   updateRepositoryOverview(repositoryId: number): Promise<void>;
-  persistFileSystem(
-    repositoryId: number,
-    nodes: ComputedFileSystemNode[],
-  ): Promise<void>;
+  persistFileSystem(repositoryId: number, nodes: ComputedFileSystemNode[]): Promise<void>;
   getFileSystemNodes(
     repositoryId: number,
     parentPath: string | null,

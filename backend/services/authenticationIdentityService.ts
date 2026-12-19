@@ -34,18 +34,13 @@ export class AuthenticationIdentityService {
   private usersById = new Map<string, AuthUserRecord>();
   private userIdByUsername = new Map<string, string>();
 
-  constructor(
-    repository: AuthRepository,
-    options: AuthenticationIdentityServiceOptions,
-  ) {
+  constructor(repository: AuthRepository, options: AuthenticationIdentityServiceOptions) {
     this.repository = repository;
     this.passwordPepper = options.passwordPepper;
     this.pbkdf2Iterations =
-      options.pbkdf2Iterations ??
-      AuthenticationIdentityService.DEFAULT_PBKDF2_ITERATIONS;
+      options.pbkdf2Iterations ?? AuthenticationIdentityService.DEFAULT_PBKDF2_ITERATIONS;
     this.pbkdf2KeyLengthBytes =
-      options.pbkdf2KeyLengthBytes ??
-      AuthenticationIdentityService.DEFAULT_KEY_LENGTH_BYTES;
+      options.pbkdf2KeyLengthBytes ?? AuthenticationIdentityService.DEFAULT_KEY_LENGTH_BYTES;
   }
 
   async initialize(): Promise<void> {
@@ -64,9 +59,7 @@ export class AuthenticationIdentityService {
   async listUsers(): Promise<AuthUser[]> {
     await this.initialize();
 
-    return Array.from(this.usersById.values()).map((record) =>
-      this.toAuthUser(record),
-    );
+    return Array.from(this.usersById.values()).map((record) => this.toAuthUser(record));
   }
 
   async createUser(
@@ -206,16 +199,10 @@ export class AuthenticationIdentityService {
     return `${AuthenticationIdentityService.HASH_SCHEME}:${saltHex}:${this.pbkdf2Iterations}:${hashHex}`;
   }
 
-  private async verifyPassword(
-    stored: string,
-    password: string,
-  ): Promise<boolean> {
+  private async verifyPassword(stored: string, password: string): Promise<boolean> {
     const parts = stored.split(AuthenticationIdentityService.LEGACY_SEPARATOR);
 
-    if (
-      parts.length === 4 &&
-      parts[0] === AuthenticationIdentityService.HASH_SCHEME
-    ) {
+    if (parts.length === 4 && parts[0] === AuthenticationIdentityService.HASH_SCHEME) {
       const [, saltHex, iterationsRaw, hashHex] = parts;
       const iterations = Number(iterationsRaw);
       if (!Number.isFinite(iterations) || iterations <= 0) {
@@ -312,20 +299,13 @@ export class AuthenticationIdentityService {
       .join("");
   }
 
-  private async verifyLegacyPassword(
-    stored: string,
-    password: string,
-  ): Promise<boolean> {
-    const [saltHex, hashHex] = stored.split(
-      AuthenticationIdentityService.LEGACY_SEPARATOR,
-    );
+  private async verifyLegacyPassword(stored: string, password: string): Promise<boolean> {
+    const [saltHex, hashHex] = stored.split(AuthenticationIdentityService.LEGACY_SEPARATOR);
     if (!saltHex || !hashHex) {
       return false;
     }
 
-    const data = this.textEncoder.encode(
-      `${saltHex}:${password}${this.passwordPepper}`,
-    );
+    const data = this.textEncoder.encode(`${saltHex}:${password}${this.passwordPepper}`);
     const digest = await crypto.subtle.digest("SHA-256", data);
     const computedHash = new Uint8Array(digest);
     const expectedHash = this.hexToBytes(hashHex);

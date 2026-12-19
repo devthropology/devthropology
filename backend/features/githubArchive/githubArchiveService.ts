@@ -12,10 +12,7 @@ import {
   type GithubArchive,
   type GithubArchiveSnapshot,
 } from "./githubArchiveTypes.ts";
-import {
-  createGithubArchiveUploader,
-  type GithubArchiveUpload,
-} from "./githubArchiveUploader.ts";
+import { createGithubArchiveUploader, type GithubArchiveUpload } from "./githubArchiveUploader.ts";
 
 /** Read environment only when a sync is constructed, not for unrelated commands. */
 export function githubArchiveFromEnv(repository: {
@@ -41,11 +38,7 @@ export function createGithubArchive(
 ): GithubArchive | undefined {
   if (!config.local && !config.s3) return undefined;
   for (const segment of [repository.owner, repository.name]) {
-    if (
-      !/^[a-zA-Z0-9_.-]+$/.test(segment) ||
-      segment === "." ||
-      segment === ".."
-    ) {
+    if (!/^[a-zA-Z0-9_.-]+$/.test(segment) || segment === "." || segment === "..") {
       throw new Error("Invalid archive repository path");
     }
   }
@@ -54,26 +47,14 @@ export function createGithubArchive(
   // Isolate pending captures by destination. A config change must not send old
   // private payloads to a different bucket/endpoint. No credentials in this hash.
   const destination = createHash("sha256")
-    .update(
-      JSON.stringify([
-        config.endpoint ?? "aws",
-        config.region,
-        config.bucket,
-        config.prefix,
-      ]),
-    )
+    .update(JSON.stringify([config.endpoint ?? "aws", config.region, config.bucket, config.prefix]))
     .digest("hex")
     .slice(0, 16);
   const pendingRoot = join(config.directory, ".pending", destination);
-  async function deliver(
-    file: string,
-    send: GithubArchiveUpload,
-  ): Promise<boolean> {
+  async function deliver(file: string, send: GithubArchiveUpload): Promise<boolean> {
     let uploaded = false;
     const capturePath = relative(pendingRoot, file);
-    const key = [config.prefix, capturePath.split(sep).join("/")]
-      .filter(Boolean)
-      .join("/");
+    const key = [config.prefix, capturePath.split(sep).join("/")].filter(Boolean).join("/");
     try {
       await send(file, key);
       uploaded = true;
@@ -92,10 +73,9 @@ export function createGithubArchive(
         const sourceMissing = await stat(file).then(() => false, isMissing);
         if (sourceMissing) return uploaded;
       }
-      throw new GithubArchiveError(
-        `GitHub archive delivery failed; capture retained at ${file}`,
-        { cause: error },
-      );
+      throw new GithubArchiveError(`GitHub archive delivery failed; capture retained at ${file}`, {
+        cause: error,
+      });
     }
   }
 
@@ -114,10 +94,7 @@ export function createGithubArchive(
       } catch (error) {
         if (isMissing(error)) return uploaded;
         if (error instanceof GithubArchiveError) throw error;
-        throw new GithubArchiveError(
-          "Unable to upload pending GitHub archives",
-          { cause: error },
-        );
+        throw new GithubArchiveError("Unable to upload pending GitHub archives", { cause: error });
       } finally {
         batch?.close();
       }
@@ -135,11 +112,7 @@ export function createGithubArchive(
         .replace("T", "_")
         .replaceAll(":", "")
         .replace(".", "_");
-      const capturePath = join(
-        repoPath,
-        String(snapshot.number),
-        `${captureId}.json.zst`,
-      );
+      const capturePath = join(repoPath, String(snapshot.number), `${captureId}.json.zst`);
       const file = join(config.s3 ? pendingRoot : localRoot, capturePath);
       try {
         await writeGithubArchive(

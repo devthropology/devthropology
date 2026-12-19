@@ -1,8 +1,5 @@
 import { z } from "zod";
-import {
-  AuthorStatsSchema,
-  ReviewerStatsSchema,
-} from "../../models/dbTypes.ts";
+import { AuthorStatsSchema, ReviewerStatsSchema } from "../../models/dbTypes.ts";
 import {
   getAuthorStats,
   getReviewStats,
@@ -40,12 +37,7 @@ export class ReportsRepository {
     const ids = [...new Set(repositoryIds)];
     if (!ids.length) return [];
     const rows = usernames?.length
-      ? await this.sql.unsafe(getReviewStatsForUsers, [
-          ids,
-          startDate,
-          endDate,
-          usernames,
-        ])
+      ? await this.sql.unsafe(getReviewStatsForUsers, [ids, startDate, endDate, usernames])
       : await this.sql.unsafe(getReviewStats, [ids, startDate, endDate]);
     return z.array(ReviewerStatsSchema).parse(rows);
   }

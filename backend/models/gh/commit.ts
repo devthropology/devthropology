@@ -9,11 +9,7 @@ export type NullableCommit = {
   commitTime: Date;
 };
 const GhNullableCommitSchema = z.object({
-  committer: z.union([
-    UserSchema.nullable(),
-    z.literal(null),
-    z.object({}).nullable(),
-  ]),
+  committer: z.union([UserSchema.nullable(), z.literal(null), z.object({}).nullable()]),
   sha: z.string(),
   commit: z.object({
     message: z.string(),
@@ -22,13 +18,12 @@ const GhNullableCommitSchema = z.object({
     }),
   }),
 });
-export const NullableCommitSchema =
-  GhNullableCommitSchema.transform<NullableCommit>((data) => ({
-    user: isUser(data.committer) ? data.committer : null,
-    commitSha: data.sha,
-    commitTitle: data.commit.message,
-    commitTime: data.commit.committer.date,
-  }));
+export const NullableCommitSchema = GhNullableCommitSchema.transform<NullableCommit>((data) => ({
+  user: isUser(data.committer) ? data.committer : null,
+  commitSha: data.sha,
+  commitTitle: data.commit.message,
+  commitTime: data.commit.committer.date,
+}));
 
 export const CommitSchema = z.object({
   user: UserSchema,

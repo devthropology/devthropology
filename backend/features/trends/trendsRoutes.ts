@@ -25,9 +25,7 @@ export function registerTrendsRoutes(app: Hono, deps: TrendsRouteDeps) {
           return c.json({ error: "Invalid repository ID" }, 400);
         }
 
-        const insights = await deps
-          .getTrendsService()
-          .getInsights(repositoryId, teamSlug);
+        const insights = await deps.getTrendsService().getInsights(repositoryId, teamSlug);
         return c.json(insights);
       } catch (error) {
         console.error("Error fetching trends insights:", error);

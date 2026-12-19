@@ -1,8 +1,4 @@
-import {
-  AuthRepository,
-  AuthUserRecord,
-  CreateAuthUserParams,
-} from "./authRepository.ts";
+import { AuthRepository, AuthUserRecord, CreateAuthUserParams } from "./authRepository.ts";
 import { SqlClient } from "./sqlClient.ts";
 
 type RawAuthUserRow = {
@@ -48,12 +44,7 @@ export class PostgresAuthRepository implements AuthRepository {
 
   async findUserByToken(token: string): Promise<AuthUserRecord | null> {
     // bearer_token is a UUID column; malformed credentials should simply fail auth.
-    if (
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        token,
-      )
-    )
-      return null;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token)) return null;
     const rows = await this.sql<RawAuthUserRow[]>`
       SELECT u.*, r.role FROM auth_users u
       JOIN auth_roles r ON r.auth_role_id = u.auth_role_id
@@ -94,14 +85,8 @@ export class PostgresAuthRepository implements AuthRepository {
   }
 
   private mapRow(row: RawAuthUserRow): AuthUserRecord {
-    const createdAt =
-      row.created_at instanceof Date
-        ? row.created_at
-        : new Date(row.created_at);
-    const updatedAt =
-      row.updated_at instanceof Date
-        ? row.updated_at
-        : new Date(row.updated_at);
+    const createdAt = row.created_at instanceof Date ? row.created_at : new Date(row.created_at);
+    const updatedAt = row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at);
 
     return {
       userId: row.auth_user_id,

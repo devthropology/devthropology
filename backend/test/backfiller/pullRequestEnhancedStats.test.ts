@@ -11,9 +11,7 @@ import {
   ReviewTimingMode,
 } from "../../backfill/pullRequestEnhancedStats.ts";
 
-function buildPullRequestIssue(
-  overrides: Partial<HydratedIssue> = {},
-): HydratedIssue {
+function buildPullRequestIssue(overrides: Partial<HydratedIssue> = {}): HydratedIssue {
   return {
     number: 1,
     title: "Test PR",
@@ -204,14 +202,8 @@ test("computes first review from earliest non-author feedback", () => {
   const stats = computePullRequestEnhancedStats(issue);
 
   assertEquals(stats.firstReviewAt?.toISOString(), "2023-05-21T08:45:00.000Z");
-  assertEquals(
-    stats.firstApprovalAt?.toISOString(),
-    "2023-05-21T09:15:00.000Z",
-  );
-  assertEquals(
-    stats.firstEffectiveApprovalAt?.toISOString(),
-    "2023-05-21T09:15:00.000Z",
-  );
+  assertEquals(stats.firstApprovalAt?.toISOString(), "2023-05-21T09:15:00.000Z");
+  assertEquals(stats.firstEffectiveApprovalAt?.toISOString(), "2023-05-21T09:15:00.000Z");
   assertEquals(stats.roundsOfReview, 0);
   assertEquals(stats.botRoundsOfReview, 0);
   assertEquals(stats.mergedAfterPostApprovalCommit, false);
@@ -232,8 +224,7 @@ test("extracts first AI-assisted model from commit co-author trailers", () => {
         },
         {
           commitSha: "def456",
-          commitTitle:
-            "follow-up\n\nCo-authored-by: Claude Opus 4.6 <noreply@anthropic.com>",
+          commitTitle: "follow-up\n\nCo-authored-by: Claude Opus 4.6 <noreply@anthropic.com>",
           user: { id: 1, login: "author" },
           commitTime: new Date("2023-05-21T09:30:00Z"),
         },
@@ -287,14 +278,8 @@ test("ignores author and bot events for first review and approval", () => {
   const stats = computePullRequestEnhancedStats(issue);
 
   assertEquals(stats.firstReviewAt?.toISOString(), "2023-05-21T09:15:00.000Z");
-  assertEquals(
-    stats.firstApprovalAt?.toISOString(),
-    "2023-05-21T09:15:00.000Z",
-  );
-  assertEquals(
-    stats.firstEffectiveApprovalAt?.toISOString(),
-    "2023-05-21T09:15:00.000Z",
-  );
+  assertEquals(stats.firstApprovalAt?.toISOString(), "2023-05-21T09:15:00.000Z");
+  assertEquals(stats.firstEffectiveApprovalAt?.toISOString(), "2023-05-21T09:15:00.000Z");
   assertEquals(stats.roundsOfReview, 0);
   assertEquals(stats.botRoundsOfReview, 0);
   assertEquals(stats.mergedAfterPostApprovalCommit, false);
@@ -376,14 +361,8 @@ test("formal approval with a review body does not count as a round without inlin
 
   assertEquals(stats.roundsOfReview, 0);
   assertEquals(stats.botRoundsOfReview, 0);
-  assertEquals(
-    stats.firstApprovalAt?.toISOString(),
-    "2023-05-21T09:00:00.000Z",
-  );
-  assertEquals(
-    stats.firstEffectiveApprovalAt?.toISOString(),
-    "2023-05-21T09:00:00.000Z",
-  );
+  assertEquals(stats.firstApprovalAt?.toISOString(), "2023-05-21T09:00:00.000Z");
+  assertEquals(stats.firstEffectiveApprovalAt?.toISOString(), "2023-05-21T09:00:00.000Z");
   assertEquals(stats.mergedAfterPostApprovalCommit, true);
 });
 
@@ -425,14 +404,8 @@ test("merge-only author sync commit after approval still does not count as a rou
 
   assertEquals(stats.roundsOfReview, 0);
   assertEquals(stats.botRoundsOfReview, 0);
-  assertEquals(
-    stats.firstApprovalAt?.toISOString(),
-    "2023-05-21T09:00:00.000Z",
-  );
-  assertEquals(
-    stats.firstEffectiveApprovalAt?.toISOString(),
-    "2023-05-21T09:00:00.000Z",
-  );
+  assertEquals(stats.firstApprovalAt?.toISOString(), "2023-05-21T09:00:00.000Z");
+  assertEquals(stats.firstEffectiveApprovalAt?.toISOString(), "2023-05-21T09:00:00.000Z");
   assertEquals(stats.mergedAfterPostApprovalCommit, true);
 });
 
@@ -622,10 +595,7 @@ test("preserves legacy bot-only windows but uses submission timing with complete
   const stats = computePullRequestEnhancedStats(issue);
 
   // Legacy PRs keep their original timing, including the bot-only second window.
-  assertEquals(
-    getReviewTimingMode(issue.hydrated_pull_request!),
-    ReviewTimingMode.LEGACY,
-  );
+  assertEquals(getReviewTimingMode(issue.hydrated_pull_request!), ReviewTimingMode.LEGACY);
   assertEquals(stats.roundsOfReview, 1);
   assertEquals(stats.botRoundsOfReview, 1);
 
@@ -639,8 +609,7 @@ test("preserves legacy bot-only windows but uses submission timing with complete
     body: "",
     user: comment.user,
     state: ReviewState.COMMENTED,
-    submitted_at:
-      index === 2 ? new Date("2026-01-21T11:05:00Z") : comment.created_at,
+    submitted_at: index === 2 ? new Date("2026-01-21T11:05:00Z") : comment.created_at,
     author_association: comment.author_association,
   }));
   assertEquals(getReviewTimingMode(pr), ReviewTimingMode.REVIEW_LINKED);
@@ -705,14 +674,8 @@ test("keeps first approval separate from effective approval", () => {
 
   assertEquals(stats.roundsOfReview, 1);
   assertEquals(stats.botRoundsOfReview, 0);
-  assertEquals(
-    stats.firstApprovalAt?.toISOString(),
-    "2023-05-21T09:00:00.000Z",
-  );
-  assertEquals(
-    stats.firstEffectiveApprovalAt?.toISOString(),
-    "2023-05-21T10:30:00.000Z",
-  );
+  assertEquals(stats.firstApprovalAt?.toISOString(), "2023-05-21T09:00:00.000Z");
+  assertEquals(stats.firstEffectiveApprovalAt?.toISOString(), "2023-05-21T10:30:00.000Z");
   assertEquals(stats.mergedAfterPostApprovalCommit, false);
 });
 
@@ -752,14 +715,8 @@ test("falls back to first approval when no approval happens after last author co
 
   assertEquals(stats.roundsOfReview, 0);
   assertEquals(stats.botRoundsOfReview, 0);
-  assertEquals(
-    stats.firstApprovalAt?.toISOString(),
-    "2023-05-21T09:00:00.000Z",
-  );
-  assertEquals(
-    stats.firstEffectiveApprovalAt?.toISOString(),
-    "2023-05-21T09:00:00.000Z",
-  );
+  assertEquals(stats.firstApprovalAt?.toISOString(), "2023-05-21T09:00:00.000Z");
+  assertEquals(stats.firstEffectiveApprovalAt?.toISOString(), "2023-05-21T09:00:00.000Z");
   assertEquals(stats.mergedAfterPostApprovalCommit, true);
 });
 
@@ -825,14 +782,8 @@ test("flags merged PRs when the author commits after the latest approval", () =>
 
   assertEquals(stats.roundsOfReview, 1);
   assertEquals(stats.botRoundsOfReview, 0);
-  assertEquals(
-    stats.firstApprovalAt?.toISOString(),
-    "2023-05-21T09:15:00.000Z",
-  );
-  assertEquals(
-    stats.firstEffectiveApprovalAt?.toISOString(),
-    "2023-05-21T09:15:00.000Z",
-  );
+  assertEquals(stats.firstApprovalAt?.toISOString(), "2023-05-21T09:15:00.000Z");
+  assertEquals(stats.firstEffectiveApprovalAt?.toISOString(), "2023-05-21T09:15:00.000Z");
   assertEquals(stats.mergedAfterPostApprovalCommit, true);
 });
 
@@ -943,54 +894,51 @@ test.each([
   { login: "person[bot]", type: "User", bot: false },
   { login: "legacy[bot]", type: undefined, bot: true },
   { login: "person", type: null, bot: false },
-])(
-  "uses GitHub type for review signals and rounds: $login / $type",
-  ({ login, type, bot }) => {
-    const issue = buildPullRequestIssue();
-    const pr = issue.hydrated_pull_request!;
-    const user = { id: 2, login, type };
-    const time = new Date("2023-05-21T09:00:00Z");
-    pr.commentList = [
-      {
-        id: 10,
-        path: "file.ts",
-        body: "feedback",
-        user,
-        created_at: time,
-        updated_at: time,
-        author_association: AuthorAssociation.NONE,
-      },
-    ];
-    pr.issueCommentList = [
-      {
-        id: 11,
-        body: "feedback",
-        user,
-        created_at: time,
-        updated_at: time,
-        author_association: AuthorAssociation.NONE,
-      },
-    ];
-    pr.reviews = [
-      {
-        id: 12,
-        body: "approved",
-        user,
-        state: ReviewState.APPROVED,
-        submitted_at: time,
-        author_association: AuthorAssociation.NONE,
-      },
-    ];
-    pr.commitList.push({
-      commitSha: "fix",
-      commitTitle: "address feedback",
-      user: pr.user,
-      commitTime: new Date("2023-05-21T10:00:00Z"),
-    });
-    const stats = computePullRequestEnhancedStats(issue);
-    assertEquals(stats.roundsOfReview, bot ? 0 : 1);
-    assertEquals(stats.botRoundsOfReview, bot ? 1 : 0);
-    assertEquals(stats.firstReviewAt, bot ? null : time);
-    assertEquals(stats.firstApprovalAt, bot ? null : time);
-  },
-);
+])("uses GitHub type for review signals and rounds: $login / $type", ({ login, type, bot }) => {
+  const issue = buildPullRequestIssue();
+  const pr = issue.hydrated_pull_request!;
+  const user = { id: 2, login, type };
+  const time = new Date("2023-05-21T09:00:00Z");
+  pr.commentList = [
+    {
+      id: 10,
+      path: "file.ts",
+      body: "feedback",
+      user,
+      created_at: time,
+      updated_at: time,
+      author_association: AuthorAssociation.NONE,
+    },
+  ];
+  pr.issueCommentList = [
+    {
+      id: 11,
+      body: "feedback",
+      user,
+      created_at: time,
+      updated_at: time,
+      author_association: AuthorAssociation.NONE,
+    },
+  ];
+  pr.reviews = [
+    {
+      id: 12,
+      body: "approved",
+      user,
+      state: ReviewState.APPROVED,
+      submitted_at: time,
+      author_association: AuthorAssociation.NONE,
+    },
+  ];
+  pr.commitList.push({
+    commitSha: "fix",
+    commitTitle: "address feedback",
+    user: pr.user,
+    commitTime: new Date("2023-05-21T10:00:00Z"),
+  });
+  const stats = computePullRequestEnhancedStats(issue);
+  assertEquals(stats.roundsOfReview, bot ? 0 : 1);
+  assertEquals(stats.botRoundsOfReview, bot ? 1 : 0);
+  assertEquals(stats.firstReviewAt, bot ? null : time);
+  assertEquals(stats.firstApprovalAt, bot ? null : time);
+});

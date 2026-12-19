@@ -18,9 +18,7 @@ export const SyncModeSchema = z.object({
   description: z.string().nullable(),
   inserted_at: z
     .union([z.string(), z.date()])
-    .transform((value) =>
-      value instanceof Date ? value.toISOString() : value,
-    ),
+    .transform((value) => (value instanceof Date ? value.toISOString() : value)),
 });
 
 export type SyncMode = z.infer<typeof SyncModeSchema>;

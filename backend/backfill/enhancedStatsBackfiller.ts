@@ -55,11 +55,10 @@ export class EnhancedStatsBackfiller {
         break;
       }
 
-      const issuesByNumber =
-        await this.repository.getHydratedIssuesForEnhancedStatsBackfill(
-          repositoryId,
-          batch.map((row) => row.ghIssueNumber),
-        );
+      const issuesByNumber = await this.repository.getHydratedIssuesForEnhancedStatsBackfill(
+        repositoryId,
+        batch.map((row) => row.ghIssueNumber),
+      );
 
       for (let index = 0; index < batch.length; index += WRITE_CONCURRENCY) {
         const writeBatch = batch.slice(index, index + WRITE_CONCURRENCY);
@@ -74,18 +73,16 @@ export class EnhancedStatsBackfiller {
               }
 
               const stats = computePullRequestEnhancedStats(hydrated.issue);
-              const writeResult =
-                await this.repository.insertPullRequestEnhancedStats({
-                  pullRequestId: hydrated.pullRequestId,
-                  roundsOfReview: stats.roundsOfReview,
-                  botRoundsOfReview: stats.botRoundsOfReview,
-                  firstReviewAt: stats.firstReviewAt,
-                  firstApprovalAt: stats.firstApprovalAt,
-                  firstEffectiveApprovalAt: stats.firstEffectiveApprovalAt,
-                  mergedAfterPostApprovalCommit:
-                    stats.mergedAfterPostApprovalCommit,
-                  aiAssistedModel: stats.aiAssistedModel,
-                });
+              const writeResult = await this.repository.insertPullRequestEnhancedStats({
+                pullRequestId: hydrated.pullRequestId,
+                roundsOfReview: stats.roundsOfReview,
+                botRoundsOfReview: stats.botRoundsOfReview,
+                firstReviewAt: stats.firstReviewAt,
+                firstApprovalAt: stats.firstApprovalAt,
+                firstEffectiveApprovalAt: stats.firstEffectiveApprovalAt,
+                mergedAfterPostApprovalCommit: stats.mergedAfterPostApprovalCommit,
+                aiAssistedModel: stats.aiAssistedModel,
+              });
 
               return { batchRow, writeResult, error: null };
             } catch (error) {
@@ -127,9 +124,7 @@ export class EnhancedStatsBackfiller {
 
     if (failedPullRequests.length > 0) {
       this.logger.error(
-        `Failed PRs (${failedPullRequests.length}): ${failedPullRequests.join(
-          ", ",
-        )}`,
+        `Failed PRs (${failedPullRequests.length}): ${failedPullRequests.join(", ")}`,
       );
     }
   }

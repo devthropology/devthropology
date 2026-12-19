@@ -9,10 +9,7 @@ import {
 describe("repositoryPublicId", () => {
   it("round-trips encoded repository ids", () => {
     for (const repositoryId of [0, 1, 42, 123, 999999]) {
-      assertEquals(
-        decodeRepositoryId(encodeRepositoryId(repositoryId)),
-        repositoryId,
-      );
+      assertEquals(decodeRepositoryId(encodeRepositoryId(repositoryId)), repositoryId);
     }
   });
 

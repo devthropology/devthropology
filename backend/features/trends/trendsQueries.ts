@@ -19,11 +19,7 @@ function trendsTeamAuthorFilter(sql: Sql, teamSlug?: string) {
   `;
 }
 
-export const getTrendsReviewRoundsInsights = (
-  sql: Sql,
-  repositoryId: number,
-  teamSlug?: string,
-) =>
+export const getTrendsReviewRoundsInsights = (sql: Sql, repositoryId: number, teamSlug?: string) =>
   sql`
     WITH pr_data AS (
       SELECT
@@ -86,11 +82,7 @@ export const getTrendsReviewRoundsInsights = (
     ORDER BY month
   `;
 
-export const getTrendsPrSizeInsights = (
-  sql: Sql,
-  repositoryId: number,
-  teamSlug?: string,
-) =>
+export const getTrendsPrSizeInsights = (sql: Sql, repositoryId: number, teamSlug?: string) =>
   sql`
     WITH pr_data AS (
       SELECT
@@ -179,11 +171,7 @@ export const getTrendsPrSizeInsights = (
       END
   `;
 
-export const getTrendsPrSizePercentiles = (
-  sql: Sql,
-  repositoryId: number,
-  teamSlug?: string,
-) =>
+export const getTrendsPrSizePercentiles = (sql: Sql, repositoryId: number, teamSlug?: string) =>
   sql`
     WITH pr_data AS (
       SELECT
@@ -252,11 +240,7 @@ export const getTrendsAuthorOutputPercentiles = (
     ORDER BY month
   `;
 
-export const getTrendsAiAssistedSummary = (
-  sql: Sql,
-  repositoryId: number,
-  teamSlug?: string,
-) =>
+export const getTrendsAiAssistedSummary = (sql: Sql, repositoryId: number, teamSlug?: string) =>
   sql`
     WITH merged_prs AS (
       SELECT
