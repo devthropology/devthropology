@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getSessionSecrets, requireUserSession, sanitizeRedirectTarget } from "./session.server";

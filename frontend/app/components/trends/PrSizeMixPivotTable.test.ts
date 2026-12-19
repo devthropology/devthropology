@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { TrendsPrSizeMonthlyPoint } from "../../../../shared/models/trendsInsights";
 import { buildPrSizeMixPivotRows, getPrSizeMixPivotCell } from "./PrSizeMixPivotTable";

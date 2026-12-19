@@ -130,6 +130,8 @@ test("HTTP adapter streams SSE and drains active requests on close", async () =>
       remaining += new TextDecoder().decode(chunk.value);
     }
     strictEqual(remaining, "data: last\n\n");
+    // The stream has drained; don't wait for the client's keep-alive timeout.
+    server.closeIdleConnections();
     await finished;
   } finally {
     await close(server);
