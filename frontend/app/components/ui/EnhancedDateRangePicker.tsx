@@ -21,7 +21,7 @@ import { CalendarDate } from "@internationalized/date";
 import { startOfMonth, startOfYear, subMonths } from "date-fns";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "../../lib/utils";
-import { type DateRange } from "react-day-picker";
+import type { DateRange } from "../../utils/dateRange";
 
 interface EnhancedDateRangePickerProps {
   className?: string;

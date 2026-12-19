@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigation, useSearchParams, type ShouldRevalidateFunctionArgs } from "react-router";
-import type { DateRange } from "react-day-picker";
-import { formatDateForQuery, getDateRangeFromSearchParams, isSameDateRange } from "./dateRange";
+import {
+  type DateRange,
+  formatDateForQuery,
+  getDateRangeFromSearchParams,
+  isSameDateRange,
+} from "./dateRange";
 import { parseCommaSeparatedParam } from "./reportTeamFilters";
 
 // The loader needs the date range and team membership, but not the selected users.
