@@ -124,7 +124,11 @@ Adding repositories does not start a sync.
 - **Cloudflare Pages:** build from `frontend/` with `pnpm run build`. Set
   `VITE_BACKEND_API_URL` to the public Railway API base URL at build time.
   The build fails if it is missing. Never put secrets in `VITE_*`.
-- **Pages Functions:** set `SESSION_SECRET` as an encrypted runtime secret
+- **Node SSR:** `pnpm run build:node` in `frontend/` produces a React Router
+  build for a Node host. Route `/api/*` to the backend on the browser's origin
+  and set `BACKEND_API_URL` on the SSR server at runtime. This private URL
+  is not a `VITE_*` variable. The build does not start a server.
+- **Pages Functions and Node SSR:** set `SESSION_SECRET` as an encrypted runtime secret
   (`openssl rand -base64 32`). For rotation, comma-separate secrets; the first
   signs, all verify. Production session cookies require HTTPS.
 - **Railway:** `pnpm start` runs the API. Set `DATABASE_URL_PG` and

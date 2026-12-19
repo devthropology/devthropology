@@ -9,7 +9,10 @@ import { ReviewerReportsPage, loadReviewerReportsData } from "../pages/reportsRe
 import { shouldRevalidateReport } from "../utils/useReportFilters";
 
 const fetchReport = vi.hoisted(() => vi.fn<(url: string) => Promise<Response>>());
-vi.mock("../config", () => ({ API_URL: "http://backend.test", authenticatedFetch: fetchReport }));
+vi.mock("../config", () => ({
+  apiBase: () => "http://backend.test",
+  authenticatedFetch: fetchReport,
+}));
 
 // Focus these regression tests on page-owned URL/team behavior, not calendar rendering.
 vi.mock("../components/ui/EnhancedDateRangePicker", () => ({

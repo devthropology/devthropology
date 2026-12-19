@@ -1,6 +1,6 @@
 import process, { env } from "node:process";
 import { createCli, type CreateUserOptions, type EnhancedStatsOptions } from "./cli/commands.ts";
-import { createSqlClient } from "./repository/sqlClient.ts";
+import { createSqlClient, resolveDatabaseUrl } from "./repository/sqlClient.ts";
 import { PostgresAuthRepository } from "./repository/postgresAuthRepository.ts";
 import { AuthenticationIdentityService } from "./services/authenticationIdentityService.ts";
 import { loadEnv } from "./util/loadEnv.ts";
@@ -34,14 +34,17 @@ function parseRepo(repo: string): { org: string; repoName: string } {
   return { org, repoName };
 }
 
-function getAuthContext(): AuthContext {
-  const connectionString = env.DATABASE_URL_PG;
-
-  if (!connectionString) {
-    console.error("DATABASE_URL_PG must be provided via environment variable");
+function requireDatabaseUrl(override?: string): string {
+  const url = resolveDatabaseUrl(env, override);
+  if (!url) {
+    console.error("DATABASE_URL_PG or a command-specific --databaseUrl is required");
     process.exit(1);
   }
+  return url;
+}
 
+function getAuthContext(): AuthContext {
+  const connectionString = requireDatabaseUrl();
   const passwordPepper = env.AUTH_PASSWORD_PEPPER;
   if (!passwordPepper) {
     console.error("AUTH_PASSWORD_PEPPER must be provided via environment variable");
@@ -64,14 +67,7 @@ function getAuthContext(): AuthContext {
 function getEnhancedStatsBackfillContext(
   databaseUrl: string | undefined,
 ): EnhancedStatsBackfillContext {
-  const connectionString = databaseUrl ?? env.DATABASE_URL_PG;
-
-  if (!connectionString) {
-    console.error("DATABASE_URL_PG must be provided via --databaseUrl or environment variable");
-    process.exit(1);
-  }
-
-  const sql = createSqlClient(connectionString);
+  const sql = createSqlClient(requireDatabaseUrl(databaseUrl));
   const backfillRepository = new PostgresBackfillRepository(sql);
   const repositoryRepository = new RepositoryRepository(sql);
   const backfiller = new EnhancedStatsBackfiller(backfillRepository);
@@ -175,14 +171,7 @@ async function enhancedStats(options: EnhancedStatsOptions) {
 }
 
 async function syncCron(options: { databaseUrl?: string }) {
-  const connectionString = options.databaseUrl ?? env.DATABASE_URL_PG;
-
-  if (!connectionString) {
-    console.error("DATABASE_URL_PG must be provided via --databaseUrl or environment variable");
-    process.exit(1);
-  }
-
-  const sql = createSqlClient(connectionString);
+  const sql = createSqlClient(requireDatabaseUrl(options.databaseUrl));
   let exitCode = 0;
   const maxAttempts = 4;
 

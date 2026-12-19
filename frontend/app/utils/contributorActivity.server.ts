@@ -1,6 +1,6 @@
 import { data, type LoaderFunctionArgs } from "react-router";
 import type { z } from "zod";
-import { API_URL, authenticatedFetch } from "../config";
+import { apiBase, authenticatedFetch } from "../config";
 import { getRepositoryIdFromCookie, requireUserSession } from "./session.server";
 
 export async function loadActivityPage<T>(
@@ -22,7 +22,7 @@ export async function loadActivityPage<T>(
   // Keep the profile and already loaded pages available if this page fails.
   try {
     const response = await authenticatedFetch(
-      `${API_URL}/api/${path}/stats/${kind}?${query}`,
+      `${apiBase()}/api/${path}/stats/${kind}?${query}`,
       session.token,
       { request, signal: request.signal },
     );

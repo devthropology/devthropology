@@ -15,7 +15,7 @@ const {
 }));
 
 vi.mock("~/config", () => ({
-  API_URL: "http://backend.test",
+  apiBase: () => "http://backend.test",
   apiFetch: apiFetchMock,
 }));
 

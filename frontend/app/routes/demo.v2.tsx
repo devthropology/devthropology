@@ -1,5 +1,5 @@
 import type { LoaderFunction } from "react-router";
-import { API_URL, apiFetch } from "~/config";
+import { apiBase, apiFetch } from "~/config";
 import { REPO_ID_KEY } from "~/utils/repositoryPreferences";
 import { fetchRepositoriesWithRetry } from "~/utils/repositoryRequests";
 import { buildRepoScopedPath } from "~/utils/repositoryRoutes";
@@ -31,7 +31,7 @@ export const loader: LoaderFunction = async ({ request }) => {
   }
 
   try {
-    const response = await apiFetch(`${API_URL}/api/auth/demo-login`, {
+    const response = await apiFetch(`${apiBase()}/api/auth/demo-login`, {
       method: "POST",
       request,
       retryCount: 2,

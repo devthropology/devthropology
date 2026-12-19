@@ -1,6 +1,6 @@
 import { createCookie } from "react-router";
 import { z } from "zod";
-import { API_URL } from "~/config";
+import { apiBase } from "~/config";
 import { createUserSession, getUserSession, sanitizeRedirectTarget } from "./session.server";
 import { REPO_ID_KEY } from "./repositoryPreferences";
 import {
@@ -43,7 +43,7 @@ async function loginFailure(request: Request, code: GithubLoginErrorCode) {
 async function backendRequest(operation: "start" | "callback", body: unknown) {
   // Server-to-server only. No automatic retries of single-use authorization codes,
   // no browser redirect containing a bearer token, and no credential logging.
-  const response = await fetch(`${API_URL}/api/auth/github/${operation}`, {
+  const response = await fetch(`${apiBase()}/api/auth/github/${operation}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

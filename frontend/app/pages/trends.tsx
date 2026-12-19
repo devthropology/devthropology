@@ -7,7 +7,7 @@ import {
 } from "react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { API_URL, authenticatedFetch } from "~/config";
+import { apiBase, authenticatedFetch } from "~/config";
 import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { CellTooltip } from "~/components/ui/cell-tooltip";
@@ -112,7 +112,7 @@ const EMPTY_TRENDS: TrendsInsightsResponse = { monthly: [] };
 const USE_EXPERIMENTAL_PR_SIZE_MIX_TABLE = true;
 
 function buildTrendsApiUrl(path: string, repositoryId: string, teamSlug?: string | null) {
-  const url = new URL(`${API_URL}/api/repository/${repositoryId}${path}`);
+  const url = new URL(`${apiBase()}/api/repository/${repositoryId}${path}`);
   if (teamSlug) {
     url.searchParams.set("team", teamSlug);
   }
@@ -167,7 +167,7 @@ export async function loadTrendsData(
       EMPTY_TRENDS,
     ),
     fetchTrendsData(
-      `${API_URL}/api/repository/${repositoryId}/teams`,
+      `${apiBase()}/api/repository/${repositoryId}/teams`,
       userToken,
       request,
       EMPTY_TEAMS,

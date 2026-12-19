@@ -1,3 +1,4 @@
+import { apiBase } from "./config";
 import { HydratedRouter } from "react-router/dom";
 import {
   createRoutesFromChildren,
@@ -37,9 +38,7 @@ if (SENTRY_DSN) {
 
         tracesSampleRate: TRACES_SAMPLE_RATE,
 
-        tracePropagationTargets: ["localhost", import.meta.env.VITE_BACKEND_API_URL].filter(
-          (target): target is string => Boolean(target),
-        ),
+        tracePropagationTargets: ["localhost", apiBase()],
 
         environment: SENTRY_ENVIRONMENT,
         release: SENTRY_RELEASE,

@@ -3,7 +3,7 @@ import { EnhancedDateRangePicker } from "../components/ui/EnhancedDateRangePicke
 import { Form, useNavigation, useRouteLoaderData } from "react-router";
 import { Layers, Loader2, Search } from "lucide-react";
 import { z } from "zod";
-import { API_URL, authenticatedFetch } from "../config";
+import { apiBase, authenticatedFetch } from "../config";
 import { requireUserSession } from "../utils/session.server";
 import {
   type DateRange,
@@ -51,7 +51,7 @@ export async function loader({ request, url }: Route.LoaderArgs) {
   let loadError: string | null = null;
   try {
     const response = await authenticatedFetch(
-      `${API_URL}/api/workspaces?includeRepositories=1`,
+      `${apiBase()}/api/workspaces?includeRepositories=1`,
       user.token,
       { request },
     );
@@ -90,7 +90,7 @@ export async function loader({ request, url }: Route.LoaderArgs) {
   let result: CombinedReportResult | null = null;
   let reportError: string | null = null;
   if (applied) {
-    const url = new URL(`${API_URL}/api/reports/${applied.report}`);
+    const url = new URL(`${apiBase()}/api/reports/${applied.report}`);
     url.searchParams.set("workspaceId", applied.workspaceId);
     url.searchParams.set("startDate", applied.startDate);
     url.searchParams.set("endDate", applied.endDate);

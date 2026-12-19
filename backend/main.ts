@@ -85,10 +85,6 @@ import {
   resolveRepositoryRef,
 } from "./repositoryPublicId.ts";
 
-// Load environment variables from .env file
-await loadEnv();
-initSentry();
-
 const processStartedAt = Date.now();
 
 const ROBOTS_TXT = `User-agent: *
@@ -127,7 +123,7 @@ function clearExpectedStartupDbErrorSuppression(): void {
 }
 
 function shouldWriteRequestLogFile(): boolean {
-  if (env.REQUEST_LOG_FILE === "false") {
+  if (!import.meta.main || env.REQUEST_LOG_FILE === "false") {
     return false;
   }
 
@@ -209,8 +205,6 @@ const cacheMiddleware = async (c: Context, next: Next) => {
     }
   }
 };
-await appendRequestLogFile(`\n--- Server Restarted at ${new Date().toISOString()} ---\n`);
-console.log(`[${new Date().toISOString()}] Server starting...`);
 
 // The logging middleware
 app.use("*", async (c: Context, next: Next) => {
@@ -417,31 +411,15 @@ function registerFatalErrorHandlers(): void {
   process.on("unhandledRejection", (reason) => {
     if (shouldSuppressExpectedStartupDbError(reason)) return;
 
-    console.error("Unhandled promise rejection:", reason);
-    captureSentryException(reason, {
-      tags: { source: "unhandledrejection" },
-    });
-
-    if (import.meta.main) {
-      void exitFromFatalError("unhandledrejection", reason);
-    }
+    void exitFromFatalError("unhandledrejection", reason);
   });
 
   process.on("uncaughtException", (error) => {
     if (shouldSuppressExpectedStartupDbError(error)) return;
 
-    console.error("Uncaught error:", error);
-    captureSentryException(error, {
-      tags: { source: "global_error" },
-    });
-
-    if (import.meta.main) {
-      void exitFromFatalError("global_error", error);
-    }
+    void exitFromFatalError("global_error", error);
   });
 }
-
-registerFatalErrorHandlers();
 
 // Initialize with default configuration from environment
 async function initializeFromEnv(config: ApiConfig) {
@@ -2077,8 +2055,12 @@ function registerSignalHandlers(shutdown: (signal: "SIGTERM" | "SIGINT") => void
   }
 }
 
-// Only serve when run directly (not when imported for testing)
+// Embedded hosts own their environment, instrumentation and process lifecycle.
 if (import.meta.main) {
+  await loadEnv();
+  initSentry();
+  registerFatalErrorHandlers();
+  await appendRequestLogFile(`\n--- Server Restarted at ${new Date().toISOString()} ---\n`);
   logStartup(
     `boot env=${getRuntimeEnvironment()} runtime=node/${process.versions.node} railway_service=${env.RAILWAY_SERVICE_NAME ?? "unset"}`,
   );

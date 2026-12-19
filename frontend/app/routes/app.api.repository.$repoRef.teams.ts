@@ -1,5 +1,5 @@
 import { type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
-import { API_URL, authenticatedFetch } from "../config";
+import { apiBase, authenticatedFetch } from "../config";
 import { requireUserSession } from "../utils/session.server";
 
 export async function loader({ params, request, url }: LoaderFunctionArgs) {
@@ -13,8 +13,8 @@ export async function loader({ params, request, url }: LoaderFunctionArgs) {
 
   const targetUrl =
     view === "available-users"
-      ? `${API_URL}/api/repository/${repoRef}/teams/available-users`
-      : `${API_URL}/api/repository/${repoRef}/teams`;
+      ? `${apiBase()}/api/repository/${repoRef}/teams/available-users`
+      : `${apiBase()}/api/repository/${repoRef}/teams`;
 
   const response = await authenticatedFetch(targetUrl, userSession.token, { request });
 
@@ -42,7 +42,7 @@ export async function action({ params, request, url }: ActionFunctionArgs) {
 
   const body = await request.text();
   const response = await authenticatedFetch(
-    `${API_URL}/api/repository/${repoRef}/teams`,
+    `${apiBase()}/api/repository/${repoRef}/teams`,
     userSession.token,
     {
       method: "POST",

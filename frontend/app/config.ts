@@ -1,8 +1,14 @@
 import { MAX_DEBUG_SLEEP_MS, parseDurationMs } from "../../shared/util/debugSleep";
+import { parseApiBase } from "../apiBase";
 import { captureException } from "./utils/sentry";
 
-// Vite resolves the same public API base for browser requests and SSR.
-export const API_URL: string = import.meta.env.VITE_BACKEND_API_URL;
+// Pages and dev have a public build-time URL. Node service bindings only exist at request time.
+export function apiBase(): string {
+  const configured = import.meta.env.VITE_BACKEND_API_URL;
+  if (configured) return configured;
+  if (import.meta.env.SSR) return parseApiBase(process.env.BACKEND_API_URL, "BACKEND_API_URL");
+  return window.location.origin;
+}
 
 const DEFAULT_TIMEOUT_MS = 7000;
 // Keep safe GETs alive long enough for Railway's sleeping Postgres service to wake.

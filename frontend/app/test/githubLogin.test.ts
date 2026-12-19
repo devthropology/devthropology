@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { completeGithubLogin, startGithubLogin } from "../utils/githubLogin.server";
 import { getUserSession } from "../utils/session.server";
 
-vi.mock("~/config", () => ({ API_URL: "https://backend.test" }));
+vi.mock("~/config", () => ({ apiBase: () => "https://backend.test" }));
 
 const fetchMock = vi.fn();
 const state = "a".repeat(64);

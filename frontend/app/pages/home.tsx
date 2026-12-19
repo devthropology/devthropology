@@ -23,7 +23,7 @@ import {
   RepositoryContributorsMonthlyResponseSchema,
 } from "../../../shared/models/repositoryContributors";
 import type { UserActivityByMonth } from "~/routes/types";
-import { API_URL, authenticatedFetch, type RequestLabel } from "~/config";
+import { apiBase, authenticatedFetch, type RequestLabel } from "~/config";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { Loader2 } from "lucide-react";
 
@@ -214,15 +214,15 @@ export function loadHomePageData(
   if (!repositoryId) return null;
 
   const monthsWindow = resolveMonthlyWindow(request);
-  const monthlyUrl = new URL(`${API_URL}/api/repository/${repositoryId}/contributors/monthly`);
+  const monthlyUrl = new URL(`${apiBase()}/api/repository/${repositoryId}/contributors/monthly`);
   monthlyUrl.searchParams.set("months", monthsWindow);
 
-  const dashboardUrl = new URL(`${API_URL}/api/repository/${repositoryId}/dashboard`);
+  const dashboardUrl = new URL(`${apiBase()}/api/repository/${repositoryId}/dashboard`);
   dashboardUrl.searchParams.set("months", monthsWindow);
 
   const overviewData = fetchRequiredJson(
     "overview",
-    `${API_URL}/api/repository/${repositoryId}/overview`,
+    `${apiBase()}/api/repository/${repositoryId}/overview`,
     userToken,
     request,
     "home.overview",

@@ -1,10 +1,15 @@
 import { reactRouter } from "@react-router/dev/vite";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { defineConfig, loadEnv } from "vite";
+import { z } from "zod";
 import { backendApiPlugin } from "./backendApiPlugin.ts";
 import { sentryMetadata } from "./sentryMetadata.ts";
 
 export default defineConfig(({ command, mode }) => {
+  const runtime = z
+    .enum(["cloudflare", "node"])
+    .default("cloudflare")
+    .parse(process.env.FRONTEND_RUNTIME);
   const authToken = process.env.SENTRY_AUTH_TOKEN;
   const publicEnv = loadEnv(mode, import.meta.dirname, ["VITE_", "CF_PAGES_"]);
   const metadata = sentryMetadata(publicEnv, command === "serve" ? "development" : "production");
@@ -12,7 +17,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     plugins: [
       reactRouter(),
-      backendApiPlugin(command, publicEnv),
+      backendApiPlugin(command, publicEnv, runtime),
       sentryVitePlugin({
         org: "devthropology",
         project: "javascript-remix",

@@ -1,5 +1,5 @@
 import { type LoaderFunctionArgs } from "react-router";
-import { API_URL, authenticatedFetch } from "../config";
+import { apiBase, authenticatedFetch } from "../config";
 import { getRepositoryIdFromCookie, requireUserSession } from "../utils/session.server";
 
 export async function loader({ request, url }: LoaderFunctionArgs) {
@@ -16,7 +16,7 @@ export async function loader({ request, url }: LoaderFunctionArgs) {
   const offset = url.searchParams.get("offset") || "0";
 
   const response = await authenticatedFetch(
-    `${API_URL}/api/filesystem/${repositoryId}/prs?path=${encodeURIComponent(path)}&type=${type}&limit=${limit}&offset=${offset}`,
+    `${apiBase()}/api/filesystem/${repositoryId}/prs?path=${encodeURIComponent(path)}&type=${type}&limit=${limit}&offset=${offset}`,
     userSession.token,
     { request },
   );

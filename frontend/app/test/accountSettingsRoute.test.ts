@@ -9,7 +9,7 @@ const { authenticatedFetchMock, requireUserSessionMock, fetchRepositoriesMock } 
 );
 
 vi.mock("../config", () => ({
-  API_URL: "http://backend.test",
+  apiBase: () => "http://backend.test",
   authenticatedFetch: authenticatedFetchMock,
 }));
 vi.mock("../utils/session.server", () => ({

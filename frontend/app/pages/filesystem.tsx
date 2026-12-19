@@ -1,6 +1,6 @@
 import { Await, useLocation, useNavigation, useOutletContext, useSearchParams } from "react-router";
 import { Suspense, useCallback, useState } from "react";
-import { API_URL, authenticatedFetch } from "../config";
+import { apiBase, authenticatedFetch } from "../config";
 import { FileSystemLayout } from "../components/FileSystemLayout";
 import { Button } from "../components/ui/button";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -53,7 +53,7 @@ export async function loadFilesystemData(
     return { treeData: null, repositoryId: null, token: userToken };
   }
 
-  const url = new URL(`${API_URL}/api/filesystem/${repositoryId}/tree`);
+  const url = new URL(`${apiBase()}/api/filesystem/${repositoryId}/tree`);
   url.searchParams.set("levels", "1");
   url.searchParams.set("contributors", "top");
 
