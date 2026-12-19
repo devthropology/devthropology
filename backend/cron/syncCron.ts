@@ -111,19 +111,21 @@ async function runRepositorySync(
 
       processedCount += progress.processedCount;
 
-      if (progress.hitRateLimit) {
-        exhaustedApiKeys.add(apiKey.sync_api_key_id);
+      if (progress.interruption) {
         nextStartIssueNumber = progress.nextStartIssueNumber;
-        outcomeCode = "PARTIAL_RATE_LIMIT";
-        continue;
+        throw progress.rateLimit ?? progress.interruption;
       }
 
       outcomeCode = "COMPLETE";
       break;
     } catch (error) {
       if (error instanceof RateExceededError) {
-        exhaustedApiKeys.add(apiKey.sync_api_key_id);
         outcomeCode = "PARTIAL_RATE_LIMIT";
+        if (error.secondary) {
+          console.warn(error.message);
+          break;
+        }
+        exhaustedApiKeys.add(apiKey.sync_api_key_id);
         continue;
       }
 

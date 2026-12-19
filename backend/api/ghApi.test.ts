@@ -1,4 +1,4 @@
-import { test } from "vitest";
+import { expect, test, vi } from "vitest";
 import {
   deepStrictEqual as assertEquals,
   ok as assert,
@@ -227,6 +227,153 @@ test("GhApi collections include endpoint, status, and response for non-OK payloa
       return true;
     },
   );
+});
+
+function closedPullRequest() {
+  return {
+    ...closedPullRequestIssue(),
+    merged_at: null,
+    merge_commit_sha: null,
+    head: { ref: "branch" },
+    base: { ref: "main" },
+    comments: 0,
+    review_comments: 0,
+    commits: 1,
+    changed_files: 1,
+    additions: 1,
+    deletions: 0,
+  };
+}
+
+test("concurrent PR fetches keep each raw response and page with its own issue", async () => {
+  const api = new GhApi(owner, repo, "", undefined);
+  const file = { filename: "x", status: "added", additions: 1, deletions: 0, changes: 1 };
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = new URL(String(input));
+    const [kind, id, component] = url.pathname.split("/").slice(4);
+    const number = Number(id);
+    if (kind === "issues") return Response.json({ ...closedPullRequestIssue(), number });
+    if (!component) return Response.json({ ...closedPullRequest(), number });
+    if (component === "files" && url.searchParams.get("page") === "1") {
+      return Response.json(Array(100).fill({ ...file, raw: number }));
+    }
+    return Response.json([]);
+  });
+  try {
+    const results = await Promise.all([api.getFullIssue(42), api.getFullIssue(41)]);
+    for (const { issue, responses } of results) {
+      expect(responses).toHaveLength(6);
+      expect(responses.every((page) => page.endpoint.includes(`/${issue.number}`))).toBe(true);
+      const files = responses.filter((page) => page.endpoint.includes("/files?"));
+      expect(files[0].response).toEqual(Array(100).fill({ ...file, raw: issue.number }));
+      expect(files[1].response).toEqual([]);
+    }
+  } finally {
+    fetch.mockRestore();
+  }
+});
+
+test.each([500, 403])("another issue's 429 does not replace a component's %i", async (status) => {
+  const api = new GhApi(owner, repo, "", undefined);
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = String(input);
+    if (url === issueUrl) return Response.json(closedPullRequestIssue());
+    if (url === pullUrl) return Response.json(closedPullRequest());
+    if (url.includes("/files?")) {
+      started.resolve();
+      await release.promise;
+      // The next page will be blocked locally by #41, not rejected by GitHub.
+      return Response.json(
+        Array(100).fill({ filename: "x", status: "added", additions: 1, deletions: 0, changes: 1 }),
+      );
+    }
+    if (url.includes("/commits?")) {
+      await release.promise;
+      return Response.json({}, { status, headers: { "x-ratelimit-remaining": "0" } });
+    }
+    if (url.endsWith("/issues/41")) {
+      return Response.json({}, { status: 429, headers: { "Retry-After": "60" } });
+    }
+    return Response.json([]);
+  });
+  try {
+    const first = api.getFullIssue(issueNumber);
+    await started.promise;
+    await expect(api.getFullIssue(41)).rejects.toMatchObject({ secondary: true });
+    release.resolve();
+    if (status === 500) {
+      await expect(first).rejects.toBeInstanceOf(GithubResponseStatusError);
+    } else {
+      await expect(first).rejects.toMatchObject({ secondary: false });
+    }
+    expect(fetch).toHaveBeenCalledTimes(6);
+    expect(api.getActiveRateLimit()?.secondary).toBe(true);
+  } finally {
+    release.resolve();
+    fetch.mockRestore();
+  }
+});
+
+test("a failed component waits for sibling requests and throttling stops further pages", async () => {
+  const api = new GhApi(owner, repo, "", undefined);
+  const release = Promise.withResolvers<void>();
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = String(input);
+    if (url === issueUrl) return Response.json(closedPullRequestIssue());
+    if (url === pullUrl) return Response.json(closedPullRequest());
+    if (url.includes("/commits?"))
+      return Response.json({}, { status: 429, headers: { "Retry-After": "120" } });
+    if (url.includes("/files?")) {
+      await release.promise;
+      return Response.json(
+        Array(100).fill({ filename: "x", status: "added", additions: 1, deletions: 0, changes: 1 }),
+      );
+    }
+    return Response.json([]);
+  });
+  try {
+    const done = vi.fn();
+    const run = api.getFullIssue(issueNumber).then(done, done);
+    await vi.waitFor(() => expect(api.getActiveRateLimit()?.secondary).toBe(true));
+    expect(done).not.toHaveBeenCalled();
+    release.resolve();
+    await run;
+    expect(done).toHaveBeenCalledWith(expect.any(RateExceededError));
+    expect(fetch).toHaveBeenCalledTimes(5);
+  } finally {
+    release.resolve();
+    fetch.mockRestore();
+  }
+});
+
+test.each([
+  [403, {}, "Resource not accessible", "denied"],
+  [403, { "x-ratelimit-remaining": "0" }, "API rate limit exceeded", "primary"],
+  [403, {}, "You have exceeded a secondary rate limit", "secondary"],
+  [429, { "retry-after": "90" }, "Too many requests", "secondary"],
+] as const)("GitHub status %i: %s (%s)", async (status, headers, message, expected) => {
+  const api = new GhApi(owner, repo, "", undefined);
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(Response.json({ message }, { status, headers }));
+  try {
+    const start = Date.now();
+    if (expected === "denied") {
+      await expect(api.getIssue(10)).rejects.toBeInstanceOf(GithubResponseStatusError);
+      expect(api.getActiveRateLimit()).toBeUndefined();
+    } else {
+      await expect(api.getIssue(10)).rejects.toBeInstanceOf(RateExceededError);
+      expect(api.getActiveRateLimit()?.secondary).toBe(expected === "secondary");
+      if (status === 429)
+        expect(api.getActiveRateLimit()?.retryAt).toBeGreaterThanOrEqual(start + 90_000);
+      await expect(api.getIssue(9)).rejects.toBeInstanceOf(RateExceededError);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    }
+  } finally {
+    fetch.mockRestore();
+  }
 });
 
 function closedPullRequestIssue() {

@@ -56,12 +56,10 @@ describe("review comment context plumbing", () => {
   it("preserves real threads, shared reviews and reactions through parsing, SQL insertion and reload", async () => {
     const raw = await loadThreadFixture();
     const api = new GhApi("tailscale", "tailscale", "test", "test");
-    const issue = await api.getFullIssue(fixturePrNumber);
-    const recorded = api
-      .getEndpointResponses()
-      [fixturePrNumber].find((entry) =>
-        entry.endpoint.includes(`/pulls/${fixturePrNumber}/comments?`),
-      );
+    const { issue, responses } = await api.getFullIssue(fixturePrNumber);
+    const recorded = responses.find((entry) =>
+      entry.endpoint.includes(`/pulls/${fixturePrNumber}/comments?`),
+    );
     expect(recorded!.response).toEqual(raw.comments);
     const repo = new PostgresRepository("tailscale", "tailscale", sql);
     const beforeInsert = Date.now();

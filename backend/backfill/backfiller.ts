@@ -3,11 +3,10 @@ import {
   type GithubArchive,
 } from "../features/githubArchive/githubArchiveTypes.ts";
 import { IRepository, PostgresRepository } from "../repository/repository.ts";
-import { GhApi } from "../api/ghApi.ts";
+import { GhApi, type FetchedIssue } from "../api/ghApi.ts";
 import { FileSystemService } from "../services/fileSystemService.ts";
 import { RateExceededError } from "../models/errors/RateExceededError.ts";
 import { GithubUserFetchError } from "../models/errors/GithubUserFetchError.ts";
-import { Stopwatch } from "../util/stopwatch.ts";
 import { computePullRequestEnhancedStats } from "./pullRequestEnhancedStats.ts";
 import { HydratedIssue } from "../models/gh/issue.ts";
 import { State } from "../models/gh/state.ts";
@@ -27,6 +26,15 @@ import { PostgresTeamRepository } from "../repository/postgresTeamRepository.ts"
 import { TrendsRepository } from "../features/trends/trendsRepository.ts";
 import { RepositoryContributorsRepository } from "../features/repositoryContributors/repositoryContributorsRepository.ts";
 
+// Bound both GitHub fan-out and the number of hydrated issues held in memory.
+const ISSUE_FETCH_CONCURRENCY = 2;
+
+interface PreparedIssue extends FetchedIssue {
+  fetchedAt: string;
+  fetchMs: number;
+  message?: string;
+}
+
 export type BackfillLogLevel = "info" | "error";
 
 export interface BackfillLogEvent {
@@ -43,8 +51,10 @@ export type PullRequestSyncOptions = { count: number } & (
 export interface BackfillProgress {
   requestedCount: number;
   processedCount: number;
-  hitRateLimit: boolean;
+  readonly hitRateLimit: boolean;
+  rateLimit?: RateExceededError;
   nextStartIssueNumber: number | null;
+  interruption?: Error;
 }
 
 // Simple hook for streaming log output today. We can extend this to
@@ -162,14 +172,6 @@ export class Backfiller {
     this.emitLog("error", args);
   }
 
-  private printStopwatch(stopWatch: Stopwatch, name: string): void {
-    stopWatch.print(
-      name,
-      (...args: unknown[]) => this.log(...args),
-      (durationMs) => this.formatDuration(durationMs),
-    );
-  }
-
   private formatDuration(durationMs: number): string {
     return prettyMilliseconds(durationMs);
   }
@@ -187,8 +189,11 @@ export class Backfiller {
     return result;
   }
 
-  private printTimingSummary(name: string, startedAt: number, timings: Map<string, number>): void {
-    const totalElapsed = Date.now() - startedAt;
+  private printTimingSummary(
+    name: string,
+    totalElapsed: number,
+    timings: Map<string, number>,
+  ): void {
     const entries = [...timings.entries(), ["Total", totalElapsed] as const];
 
     let longestKeyLength = 0;
@@ -306,9 +311,12 @@ export class Backfiller {
   }
 
   async syncPullRequests(options: PullRequestSyncOptions): Promise<BackfillProgress> {
+    const startedAt = Date.now();
+    const initialRequests = this.api.requestCount;
+    const timings = new Map<string, number>();
     let outcome: { ok: true; progress: BackfillProgress } | { ok: false; error: unknown };
     try {
-      outcome = { ok: true, progress: await this.runPullRequestSync(options) };
+      outcome = { ok: true, progress: await this.runPullRequestSync(options, timings) };
     } catch (error) {
       outcome = { ok: false, error };
     }
@@ -318,6 +326,7 @@ export class Backfiller {
       const uploadStartedAt = Date.now();
       try {
         const uploaded = await this.archive.uploadPending();
+        timings.set("Archive upload", Date.now() - uploadStartedAt);
         if (uploaded > 0) {
           this.log(
             `Uploaded ${uploaded} GitHub archives to S3/R2 in ${this.formatDuration(Date.now() - uploadStartedAt)}`,
@@ -332,6 +341,12 @@ export class Backfiller {
       }
     }
     if (!outcome.ok) throw outcome.error;
+    const elapsed = Date.now() - startedAt;
+    const throughput = (outcome.progress.processedCount * 1000) / Math.max(1, elapsed);
+    this.printTimingSummary("Sync summary", elapsed, timings);
+    this.log(
+      `GitHub requests: ${this.api.requestCount - initialRequests} | Throughput: ${throughput.toFixed(2)} issues/s`,
+    );
     return outcome.progress;
   }
 
@@ -384,35 +399,74 @@ export class Backfiller {
     return { start: latestIssue, skip: processed };
   }
 
-  private async runPullRequestSync(options: PullRequestSyncOptions): Promise<BackfillProgress> {
-    const startingLimit = await this.printRateLimit();
+  private async runPullRequestSync(
+    options: PullRequestSyncOptions,
+    timings: Map<string, number>,
+  ): Promise<BackfillProgress> {
+    const preparing = Date.now();
+    const startingLimit = await this.printRateLimit(true);
     const { start, skip } = await this.prepareSync(options);
-    let recordsProcessed = 0;
-    let nextStartIssueNumber: number | null = null;
-    let skippedCount = 0;
-    const skippedIssues: number[] = [];
-    for (let i = start; i > 0 && recordsProcessed < options.count; i--) {
-      if (skip.has(i)) {
-        skippedCount++;
-        skippedIssues.push(i);
-        continue;
+    timings.set("Preparation", Date.now() - preparing);
+    const progress: BackfillProgress = {
+      requestedCount: options.count,
+      processedCount: 0,
+      get hitRateLimit() {
+        return this.rateLimit !== undefined;
+      },
+      nextStartIssueNumber: null,
+    };
+
+    let cursor = start;
+    let nextToLog = start;
+    let skipped = 0;
+    let fetching = 0;
+    let persisting = 0;
+    while (cursor > 0 && progress.processedCount < options.count && !progress.interruption) {
+      const batch: number[] = [];
+      const size = Math.min(ISSUE_FETCH_CONCURRENCY, options.count - progress.processedCount);
+      while (cursor > 0 && batch.length < size) {
+        if (!skip.has(cursor)) batch.push(cursor);
+        cursor--;
       }
-      this.printSkippedIssues(skippedIssues);
-      try {
-        await this.processIssue(i);
-        recordsProcessed++;
-      } catch (e) {
-        if (e instanceof GithubArchiveError) throw e;
-        if (e instanceof RateExceededError) {
-          nextStartIssueNumber = i;
-          this.logError("Aborting: " + e.message);
-        } else {
-          this.logError("Unknown error for issue " + i, e);
+
+      // Measure batch wall time, not the sum of overlapping request durations.
+      const fetchStart = Date.now();
+      const results = await Promise.allSettled(batch.map((number) => this.fetchIssue(number)));
+      fetching += Date.now() - fetchStart;
+
+      // Only commit a contiguous prefix. LAST_SEEN resumes below the lowest
+      // stored number, and cron retries the interrupted number with a new key.
+      const persistStart = Date.now();
+      for (const [index, result] of results.entries()) {
+        const number = batch[index];
+        skipped += this.logSkipped(nextToLog, number);
+        nextToLog = number - 1;
+        try {
+          if (result.status === "rejected") throw result.reason;
+          await this.persistIssue(result.value);
+          progress.processedCount++;
+        } catch (error) {
+          if (error instanceof GithubArchiveError) throw error;
+          // Cron needs the whole batch's throttle, but the first gap determines
+          // the error shown to the user and the issue to retry.
+          // A successful response can also consume the last request on this key.
+          progress.rateLimit =
+            RateExceededError.fromSettled(results) ?? this.api.getActiveRateLimit();
+          const action = result.status === "rejected" ? "fetch" : "insert";
+          progress.interruption =
+            error instanceof RateExceededError
+              ? error
+              : new Error(`Could not ${action} issue #${number}`);
+          progress.nextStartIssueNumber = number;
+          this.logError(`Stopping at issue #${number}:`, error);
+          break;
         }
-        break;
       }
+      persisting += Date.now() - persistStart;
     }
-    this.printSkippedIssues(skippedIssues);
+    if (!progress.interruption) skipped += this.logSkipped(nextToLog, cursor);
+    timings.set("GitHub fetch (batches)", fetching);
+    timings.set("Persistence (incl. disk archive)", persisting);
 
     const timingStart = Date.now();
     const timingSummary = new Map<string, number>();
@@ -423,90 +477,88 @@ export class Backfiller {
     );
     await this.runPostProcessing(timingSummary);
 
-    // Print consolidated timing summary
-    this.printTimingSummary("Total Processing", timingStart, timingSummary);
+    const postProcessing = Date.now() - timingStart;
+    timings.set("Post-processing", postProcessing);
+    this.printTimingSummary("Post-processing", postProcessing, timingSummary);
 
-    const endLimit = await this.printRateLimit();
-    this.log("Rate limit used: " + (startingLimit - endLimit));
-    this.log(`Records processed: ${recordsProcessed} Skipped: ${skippedCount}`);
-
-    return {
-      requestedCount: options.count,
-      processedCount: recordsProcessed,
-      hitRateLimit: nextStartIssueNumber !== null,
-      nextStartIssueNumber,
-    };
+    if (!progress.interruption && !this.api.getActiveRateLimit()) {
+      // A final quota probe must never make cron replay committed work.
+      const quotaStart = Date.now();
+      try {
+        const endLimit = await this.printRateLimit();
+        timings.set("Final quota check", Date.now() - quotaStart);
+        this.log("Rate limit used: " + (startingLimit - endLimit));
+      } catch (error) {
+        this.logError("Unable to read final GitHub quota:", error);
+        if (error instanceof RateExceededError && error.secondary) {
+          progress.interruption = error;
+          progress.rateLimit = error;
+        }
+      }
+    }
+    this.log(`Records processed: ${progress.processedCount} Skipped: ${skipped}`);
+    return progress;
   }
 
-  private printSkippedIssues(skippedIssues: number[]): void {
-    if (skippedIssues.length == 0) {
-      return;
-    }
-    if (skippedIssues.length == 1) {
-      this.log(`Skipped issue ${skippedIssues[0]} \n`);
-      skippedIssues.length = 0;
-      return;
-    }
-    this.log(
-      `Skipped issues: ${skippedIssues[0]} - ${
-        skippedIssues[skippedIssues.length - 1]
-      } (${skippedIssues.length}) \n`,
-    );
-
-    skippedIssues.length = 0;
+  private logSkipped(first: number, stop: number): number {
+    const count = first - stop;
+    if (count === 1) this.log(`Skipped issue ${first}`);
+    if (count > 1) this.log(`Skipped issues: ${first} - ${stop + 1} (${count})`);
+    return count;
   }
 
-  private async processIssue(num: number) {
-    let issue: HydratedIssue;
-    const fetchedAt = new Date().toISOString();
-    const stopWatch = new Stopwatch();
+  private async fetchIssue(num: number): Promise<PreparedIssue> {
+    const start = Date.now();
+    const fetchedAt = new Date(start).toISOString();
     try {
-      stopWatch.start("Fetch");
-      issue = await this.api.getFullIssue(num);
+      const fetched = await this.api.getFullIssue(num);
+      return { ...fetched, fetchedAt, fetchMs: Date.now() - start };
     } catch (e) {
+      let issue: HydratedIssue;
+      let message: string;
       if (e instanceof NotFound) {
         issue = this.buildProblematicIssue(ProblematicIssueType.NOT_FOUND, num);
-        this.log("Could not find issue for " + num + " assuming discussion");
+        message = "Could not find issue for " + num + " assuming discussion";
       } else if (e instanceof InvalidPullError) {
         issue = this.buildProblematicIssue(
           ProblematicIssueType.PULL_REQUEST_NOT_FOUND,
           num,
           e.issueClosedAt,
         );
-        this.log(
-          `Issue #${num} exists, but its pull request returned 404 (pull_request_not_found).`,
-        );
+        message = `Issue #${num} exists, but its pull request returned 404 (pull_request_not_found).`;
       } else if (e instanceof IssueMoved) {
         issue = this.buildProblematicIssue(ProblematicIssueType.MOVED, num);
-        this.log(e.message);
+        message = e.message;
       } else if (e instanceof IssueDeleted) {
         issue = this.buildProblematicIssue(ProblematicIssueType.DELETED, num);
-        this.log(e.message);
+        message = e.message;
       } else {
         throw e;
       }
+      return { issue, message, responses: [], fetchedAt, fetchMs: Date.now() - start };
     }
-    try {
-      stopWatch.start("Insert (" + issue.state + ")");
-      const enhancedStats = computePullRequestEnhancedStats(issue);
-      await this.repo.insertIssue(issue, enhancedStats);
-    } catch (e) {
-      this.logError("Error inserting issue " + num, e);
-      return; // No capture unless insertIssue's transaction committed.
-    }
+  }
+
+  private async persistIssue({ issue, message, responses, fetchedAt, fetchMs }: PreparedIssue) {
+    if (message) this.log(message);
+    const timings = new Map([["Fetch", fetchMs]]);
+    const start = Date.now();
+    await this.repo.insertIssue(issue, computePullRequestEnhancedStats(issue));
+    timings.set(`Insert (${issue.state})`, Date.now() - start);
 
     if (
       this.archive &&
       (issue.type === IssueType.ISSUE ||
         (issue.type === IssueType.PULL_REQUEST && issue.state === State.CLOSED))
     ) {
-      stopWatch.start("Archive (disk)");
+      const archiveStart = Date.now();
       await this.archive.save({
         number: issue.number,
         type: issue.type === IssueType.PULL_REQUEST ? "pull_request" : "issue",
         fetchedAt,
-        responses: this.api.getEndpointResponses()[num] ?? [],
+        responses,
       });
+      timings.set("Archive (disk)", Date.now() - archiveStart);
     }
 
     const options: Intl.DateTimeFormatOptions = {
@@ -515,11 +567,15 @@ export class Backfiller {
       year: "2-digit",
     };
     const prettyDate = issue.created_at.toLocaleDateString("en-US", options);
-    this.printStopwatch(stopWatch, `Issue ${num} (${prettyDate})`);
+    this.printTimingSummary(
+      `Issue ${issue.number} (${prettyDate})`,
+      fetchMs + Date.now() - start,
+      timings,
+    );
     this.log();
   }
 
-  private async printRateLimit(): Promise<number> {
+  private async printRateLimit(requireQuota = false): Promise<number> {
     const rateLimit = await this.api.getRateLimit();
     const resetTime = new Date(rateLimit.rate.reset * 1000);
     const timeLeft = resetTime.getTime() - new Date().getTime();
@@ -528,6 +584,9 @@ export class Backfiller {
       " Reset: " + resetTime.toLocaleTimeString(),
       ` (${this.formatDuration(Math.max(0, timeLeft))})`,
     );
+    if (requireQuota && rateLimit.rate.remaining === 0) {
+      throw new RateExceededError(resetTime.getTime());
+    }
     return rateLimit.rate.remaining;
   }
 
@@ -628,15 +687,12 @@ export class Backfiller {
       }
     }
 
-    const endLimit = await this.printRateLimit();
+    const endLimit = this.api.getActiveRateLimit() ? null : await this.printRateLimit();
     const parts = [`${synced} synced`];
     if (notFound > 0) parts.push(`${notFound} not found on GitHub`);
     if (failed > 0) parts.push(`${failed} failed`);
-    this.log(
-      `GitHub profile sync complete: ${parts.join(", ")}, ${
-        startingLimit - endLimit
-      } API calls used`,
-    );
+    if (endLimit !== null) parts.push(`${startingLimit - endLimit} API calls used`);
+    this.log(`GitHub profile sync complete: ${parts.join(", ")}`);
   }
 
   async syncGithubTeams(): Promise<void> {
