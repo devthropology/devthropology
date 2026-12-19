@@ -304,7 +304,10 @@ export function HomePageContent({ loaderData }: { loaderData: HomePageLoaderData
           <Await
             resolve={monthlyData}
             errorElement={
-              <ErrorStateWithRetry context="monthly" message="Unable to load contributor activity." />
+              <ErrorStateWithRetry
+                context="monthly"
+                message="Unable to load contributor activity."
+              />
             }
           >
             {(months) => <ContributorInsights monthlyData={months} />}
