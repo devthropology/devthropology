@@ -166,6 +166,7 @@ export function WeeklyLinesChart({ weeklyTrends, viewMode }: Props) {
         ] as CustomDataset[],
       },
       options: {
+        animation: false,
         responsive: true,
         maintainAspectRatio: false,
         plugins: {

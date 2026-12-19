@@ -29,15 +29,11 @@ import { Loader2 } from "lucide-react";
 
 const DEFAULT_MONTH_WINDOW = 18;
 
-type HomePageData = {
-  monthlyData: UserActivityByMonth[];
-  dashboardData: DashboardData;
-};
-
 export type HomePageLoaderData = {
-  overviewData: Promise<RepositoryOverview | null>;
-  homePageData: Promise<HomePageData | null>;
-};
+  overviewData: Promise<RepositoryOverview>;
+  monthlyData: Promise<UserActivityByMonth[]>;
+  dashboardData: Promise<DashboardData>;
+} | null;
 
 function resolveMonthlyWindow(request: Request): string {
   const requestUrl = new URL(request.url);
@@ -215,12 +211,7 @@ export function loadHomePageData(
   userToken: string,
   repositoryId: string,
 ): HomePageLoaderData {
-  if (!repositoryId) {
-    return {
-      overviewData: Promise.resolve(null as RepositoryOverview | null),
-      homePageData: Promise.resolve(null as HomePageData | null),
-    };
-  }
+  if (!repositoryId) return null;
 
   const monthsWindow = resolveMonthlyWindow(request);
   const monthlyUrl = new URL(`${API_URL}/api/repository/${repositoryId}/contributors/monthly`);
@@ -237,29 +228,27 @@ export function loadHomePageData(
     "home.overview",
   ).then((data) => parseRequiredData("overview", data, RepositoryOverviewSchema));
 
-  const homePageData = Promise.all([
-    fetchRequiredJson("monthly", monthlyUrl.toString(), userToken, request, "home.monthly").then(
-      (data) =>
-        toMonthlyData(
-          parseRequiredData("monthly data", data, RepositoryContributorsMonthlyResponseSchema),
-        ),
+  const monthlyData = fetchRequiredJson(
+    "monthly",
+    monthlyUrl.toString(),
+    userToken,
+    request,
+    "home.monthly",
+  ).then((data) =>
+    toMonthlyData(
+      parseRequiredData("monthly data", data, RepositoryContributorsMonthlyResponseSchema),
     ),
-    fetchRequiredJson(
-      "dashboard",
-      dashboardUrl.toString(),
-      userToken,
-      request,
-      "home.dashboard",
-    ).then((data) => parseRequiredData("dashboard data", data, DashboardDataSchema)),
-  ]).then(([monthlyData, dashboardData]) => ({
-    monthlyData,
-    dashboardData,
-  }));
+  );
 
-  return {
-    overviewData,
-    homePageData,
-  };
+  const dashboardData = fetchRequiredJson(
+    "dashboard",
+    dashboardUrl.toString(),
+    userToken,
+    request,
+    "home.dashboard",
+  ).then((data) => parseRequiredData("dashboard data", data, DashboardDataSchema));
+
+  return { overviewData, monthlyData, dashboardData };
 }
 
 function LoadingState() {
@@ -295,130 +284,51 @@ function ErrorStateWithRetry({ message, context }: { message: string; context: s
 }
 
 export function HomePageContent({ loaderData }: { loaderData: HomePageLoaderData }) {
-  const { overviewData, homePageData } = loaderData;
+  if (!loaderData) return <EmptyState message="Select a repository to load homepage data." />;
 
+  const { overviewData, monthlyData, dashboardData } = loaderData;
   return (
     <div className="flex-1 flex flex-col w-full gap-12">
-      <Suspense
-        fallback={
-          <>
-            <div className="w-full">
-              <EmptyState message="Loading repository overview..." />
-            </div>
-            <LoadingState />
-          </>
-        }
-      >
+      {/* Fetch in parallel, but reveal sections from the top so later charts don't jump. */}
+      <Suspense fallback={<EmptyState message="Loading repository overview..." />}>
         <Await
           resolve={overviewData}
           errorElement={
-            <ErrorStateWithRetry
-              context="homepage overview promise rejected"
-              message="Unable to load repository overview. Please check your connection and try again."
-            />
+            <ErrorStateWithRetry context="overview" message="Unable to load repository overview." />
           }
         >
-          {(resolvedOverviewData) => {
-            if (!resolvedOverviewData) {
-              return (
-                <div className="w-full">
-                  <EmptyState message="Select a repository to load homepage data." />
-                </div>
-              );
-            }
-
-            const repositoryHeaderData = transformOverviewData(resolvedOverviewData);
-
-            return (
-              <>
-                <div className="w-full">
-                  <RepositoryHeader data={repositoryHeaderData} />
-                </div>
-
-                <Suspense fallback={<LoadingState />}>
-                  <Await
-                    resolve={homePageData}
-                    errorElement={
-                      <ErrorStateWithRetry
-                        context="homepage secondary data promise rejected"
-                        message="Unable to load the rest of the homepage data. Please check your connection and try again."
-                      />
-                    }
-                  >
-                    {(resolvedHomePageData) => {
-                      if (!resolvedHomePageData) {
-                        return (
-                          <ErrorStateWithRetry
-                            context="homepage secondary data missing"
-                            message="Unable to load the rest of the homepage data. Please check your connection and try again."
-                          />
-                        );
-                      }
-
-                      return (
-                        <>
-                          <div className="w-full">
-                            <ContributorInsights monthlyData={resolvedHomePageData.monthlyData} />
-                          </div>
-
-                          <div className="w-full space-y-8">
-                            <MergeTimeSection
-                              current7d={resolvedHomePageData.dashboardData.volumeMetrics.current7d}
-                              current30d={
-                                resolvedHomePageData.dashboardData.volumeMetrics.current30d
-                              }
-                              weeklyTrends={
-                                resolvedHomePageData.dashboardData.volumeMetrics.weeklyTrends
-                              }
-                            />
-                            <MergedPRsUnit
-                              current7d={resolvedHomePageData.dashboardData.volumeMetrics.current7d}
-                              current30d={
-                                resolvedHomePageData.dashboardData.volumeMetrics.current30d
-                              }
-                              weeklyTrends={
-                                resolvedHomePageData.dashboardData.volumeMetrics.weeklyTrends
-                              }
-                            />
-                            <ContributorAgeTrendUnit
-                              current7d={resolvedHomePageData.dashboardData.volumeMetrics.current7d}
-                              current30d={
-                                resolvedHomePageData.dashboardData.volumeMetrics.current30d
-                              }
-                              weeklyTrends={
-                                resolvedHomePageData.dashboardData.volumeMetrics.weeklyTrends
-                              }
-                            />
-
-                            <LinesChangedUnit
-                              current7d={resolvedHomePageData.dashboardData.volumeMetrics.current7d}
-                              current30d={
-                                resolvedHomePageData.dashboardData.volumeMetrics.current30d
-                              }
-                              weeklyTrends={
-                                resolvedHomePageData.dashboardData.volumeMetrics.weeklyTrends
-                              }
-                            />
-
-                            <FilesChangedUnit
-                              current7d={resolvedHomePageData.dashboardData.volumeMetrics.current7d}
-                              current30d={
-                                resolvedHomePageData.dashboardData.volumeMetrics.current30d
-                              }
-                              weeklyTrends={
-                                resolvedHomePageData.dashboardData.volumeMetrics.weeklyTrends
-                              }
-                            />
-                          </div>
-                        </>
-                      );
-                    }}
-                  </Await>
-                </Suspense>
-              </>
-            );
-          }}
+          {(overview) => <RepositoryHeader data={transformOverviewData(overview)} />}
         </Await>
+
+        <Suspense fallback={<LoadingState />}>
+          <Await
+            resolve={monthlyData}
+            errorElement={
+              <ErrorStateWithRetry context="monthly" message="Unable to load contributor activity." />
+            }
+          >
+            {(months) => <ContributorInsights monthlyData={months} />}
+          </Await>
+
+          <Suspense fallback={<LoadingState />}>
+            <Await
+              resolve={dashboardData}
+              errorElement={
+                <ErrorStateWithRetry context="dashboard" message="Unable to load weekly trends." />
+              }
+            >
+              {({ volumeMetrics }) => (
+                <div className="w-full space-y-8">
+                  <MergeTimeSection {...volumeMetrics} />
+                  <MergedPRsUnit {...volumeMetrics} />
+                  <ContributorAgeTrendUnit {...volumeMetrics} />
+                  <LinesChangedUnit {...volumeMetrics} />
+                  <FilesChangedUnit {...volumeMetrics} />
+                </div>
+              )}
+            </Await>
+          </Suspense>
+        </Suspense>
       </Suspense>
     </div>
   );

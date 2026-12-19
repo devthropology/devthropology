@@ -191,6 +191,7 @@ export function WeeklyCombinedMergeTimesChart({ weeklyTrends }: Props) {
         ],
       },
       options: {
+        animation: false,
         responsive: true,
         maintainAspectRatio: false,
         plugins: {

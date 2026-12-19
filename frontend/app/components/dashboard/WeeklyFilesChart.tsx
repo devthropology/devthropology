@@ -191,6 +191,7 @@ export function WeeklyFilesChart({ weeklyTrends, viewMode }: Props) {
         ] as CustomDataset[],
       },
       options: {
+        animation: false,
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
