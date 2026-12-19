@@ -7,6 +7,7 @@ import {
 } from "react";
 import { FileSystemExplorerPanel } from "./FileSystemExplorerPanel";
 import { FileSystemDetailPanel } from "./FileSystemDetailPanel";
+import { useFileSystemContributors } from "./useFileSystemContributors";
 import type { FileSystemNode, FileSystemTreeResponse } from "../../../shared/models/fileSystemTree";
 import type { RepositoryDetails } from "../routes/types";
 
@@ -49,6 +50,12 @@ export function FileSystemLayout({
   const isDragging = useRef(false);
   const activePointerIdRef = useRef<number | null>(null);
   const [selectedNode, setSelectedNode] = useState<FileSystemNode | null>(null);
+  const { contributors, retry } = useFileSystemContributors(
+    repositoryId,
+    token,
+    treeData,
+    selectedNodePath,
+  );
   const hasSelection = selectedNode !== null;
   const closeDetails = useCallback(() => onNodeSelect(null), [onNodeSelect]);
 
@@ -167,6 +174,8 @@ export function FileSystemLayout({
             <FileSystemDetailPanel
               onClose={closeDetails}
               selectedNode={selectedNode}
+              contributors={selectedNode.path === selectedNodePath ? contributors : undefined}
+              onRetryContributors={retry}
               repository={repository}
               repositoryId={repositoryId}
               onNavigateToPath={onRelatedPathNavigate}

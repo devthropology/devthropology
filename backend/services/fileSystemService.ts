@@ -1,6 +1,7 @@
 import { IRepository } from "../repository/repository.ts";
 import { FileSystemTreeBuilder } from "./fileSystemTreeBuilder.ts";
 import {
+  FileSystemContributor,
   FileSystemNode,
   FileSystemPRsResponse,
   FileSystemTreeResponse,
@@ -34,6 +35,7 @@ export class FileSystemService {
     repositoryId: number,
     parentPath: string,
     levels: number[],
+    topContributorOnly = false,
   ): Promise<FileSystemTreeResponse> {
     this.logFn(
       `Filtering tree for repository ${repositoryId}, parent: "${parentPath}", levels: ${levels}`,
@@ -45,6 +47,7 @@ export class FileSystemService {
         repositoryId,
         parentPath,
         levels,
+        topContributorOnly,
       );
 
       if (computedNodes.length > 0) {
@@ -91,6 +94,15 @@ export class FileSystemService {
         nodes: [],
       };
     }
+  }
+
+  async getFileSystemContributors(
+    repositoryId: number,
+    path: string,
+  ): Promise<FileSystemContributor[] | null> {
+    const node = await this.repository.getFileSystemNodeByPath(repositoryId, path);
+    if (!node) return null;
+    return (node.node_data as FileSystemNode).contributors ?? [];
   }
 
   /**

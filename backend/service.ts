@@ -298,8 +298,18 @@ export class Service {
     repositoryId: number,
     parentPath: string,
     levels: number[],
+    topContributorOnly = false,
   ): Promise<FileSystemTreeResponse> {
-    return await this.fileSystemService.getFileSystemTree(repositoryId, parentPath, levels);
+    return this.fileSystemService.getFileSystemTree(
+      repositoryId,
+      parentPath,
+      levels,
+      topContributorOnly,
+    );
+  }
+
+  getFileSystemContributors(repositoryId: number, path: string) {
+    return this.fileSystemService.getFileSystemContributors(repositoryId, path);
   }
 
   /**
