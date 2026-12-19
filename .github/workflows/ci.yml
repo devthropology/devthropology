@@ -146,3 +146,9 @@ jobs:
 
       - name: Run frontend tests
         run: pnpm run test:frontend
+
+      - name: Build Cloudflare Pages client and SSR bundles
+        working-directory: frontend
+        env:
+          VITE_BACKEND_API_URL: https://api.example.invalid
+        run: pnpm run build

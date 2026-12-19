@@ -75,8 +75,10 @@ import { IWorkspaceRepository } from "./repository/workspaceRepository.ts";
 import { PostgresTeamRepository } from "./features/teams/teamsRepository.ts";
 import { registerTeamsRoutes } from "./features/teams/teamsRoutes.ts";
 import { TeamsService } from "./features/teams/teamsService.ts";
+import { type ApiConfig, readApiConfig } from "./apiConfig.ts";
 import {
   captureException as captureSentryException,
+  getRuntimeEnvironment,
   flushSentry,
   initSentry,
   isSentryConfigured,
@@ -375,34 +377,12 @@ let sharedSqlClient: SqlClient | null = null;
 let reportSqlClient: SqlClient | null = null;
 let shutdownStarted = false;
 
-function getRuntimeEnvironment(): string {
-  return env.RAILWAY_ENVIRONMENT ?? env.SENTRY_ENVIRONMENT ?? env.NODE_ENV ?? "development";
-}
-
 function logStartup(message: string): void {
   console.log(`[startup] ${message}`);
 }
 
 function logShutdown(message: string): void {
   console.log(`[shutdown] ${message}`);
-}
-
-function logStartupEnvPresence(): void {
-  const names = [
-    "DATABASE_URL_PG",
-    "AUTH_PASSWORD_PEPPER",
-    "GH_TOKEN",
-    "GH_USER",
-    "REPO_OWNER",
-    "REPO_NAME",
-  ];
-
-  const presence = names.map((name) => {
-    const status = env[name] ? "set" : "MISSING";
-    return `${name}=${status}`;
-  });
-
-  logStartup(`env presence ${presence.join(" ")}`);
 }
 
 async function flushSentrySafely(): Promise<void> {
@@ -471,19 +451,9 @@ function registerFatalErrorHandlers(): void {
 registerFatalErrorHandlers();
 
 // Initialize with default configuration from environment
-async function initializeFromEnv() {
+async function initializeFromEnv(config: ApiConfig) {
   const start = Date.now();
-
-  const pgUrl = env.DATABASE_URL_PG;
-  if (!pgUrl) {
-    throw new Error("DATABASE_URL_PG must be configured for authentication services");
-  }
-
-  const passwordPepper = env.AUTH_PASSWORD_PEPPER;
-  if (!passwordPepper) {
-    throw new Error("AUTH_PASSWORD_PEPPER must be configured for authentication services");
-  }
-
+  const { DATABASE_URL_PG: pgUrl, AUTH_PASSWORD_PEPPER: passwordPepper } = config;
   const repoOwner = env.REPO_OWNER!;
   const repoName = env.REPO_NAME!;
 
@@ -542,14 +512,14 @@ async function initializeFromEnv() {
   console.log(`[init] complete: ${Date.now() - start}ms`);
 }
 
-async function initializeFromEnvWithRetry(): Promise<void> {
+async function initializeFromEnvWithRetry(config: ApiConfig): Promise<void> {
   const maxAttempts = 4;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     suppressExpectedStartupDbErrorsFor(10_000);
 
     try {
-      await initializeFromEnv();
+      await initializeFromEnv(config);
       clearExpectedStartupDbErrorSuppression();
       return;
     } catch (error) {
@@ -653,7 +623,7 @@ export async function createApp(deps?: AppDependencies) {
   if (deps) {
     await initializeWithDeps(deps);
   } else {
-    await initializeFromEnvWithRetry();
+    await initializeFromEnvWithRetry(readApiConfig(env));
   }
 
   return {
@@ -665,21 +635,6 @@ export async function createApp(deps?: AppDependencies) {
     authzService,
     authenticationIdentityService,
   };
-}
-
-// Initialize with environment variables by default (for production)
-// Only run when this file is the main entry point, not when imported
-if (import.meta.main) {
-  logStartup(
-    `boot env=${getRuntimeEnvironment()} runtime=node/${process.versions.node} railway_service=${env.RAILWAY_SERVICE_NAME ?? "unset"}`,
-  );
-  logStartupEnvPresence();
-
-  try {
-    await initializeFromEnvWithRetry();
-  } catch (error) {
-    await exitFromFatalError("startup_initialization", error);
-  }
 }
 
 type ApiRepositoryDetails = {
@@ -2567,17 +2522,6 @@ app.get("/api/repository/:repositoryId/sync/stream", async (c: Context) => {
   }
 });
 
-function resolveListenOptions(): { hostname: string; port: number } {
-  const rawPort = env.BACKEND_PORT ?? env.PORT;
-  const port = rawPort ? Number(rawPort) : 8000;
-
-  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-    throw new Error(`Invalid PORT/BACKEND_PORT value: ${rawPort ?? "unset"}`);
-  }
-
-  return { hostname: "0.0.0.0", port };
-}
-
 function registerSignalHandlers(shutdown: (signal: "SIGTERM" | "SIGINT") => void): void {
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     try {
@@ -2590,8 +2534,18 @@ function registerSignalHandlers(shutdown: (signal: "SIGTERM" | "SIGINT") => void
 
 // Only serve when run directly (not when imported for testing)
 if (import.meta.main) {
+  logStartup(
+    `boot env=${getRuntimeEnvironment()} runtime=node/${process.versions.node} railway_service=${env.RAILWAY_SERVICE_NAME ?? "unset"}`,
+  );
+
+  let phase = "startup_initialization";
   try {
-    const { hostname, port } = resolveListenOptions();
+    const config = readApiConfig(env);
+    await initializeFromEnvWithRetry(config);
+
+    phase = "server_start";
+    const hostname = "0.0.0.0";
+    const { port } = config;
     logStartup(`binding hostname=${hostname} port=${port}`);
 
     const server = createHttpServer(app.fetch, (error) => {
@@ -2635,6 +2589,6 @@ if (import.meta.main) {
     logShutdown("complete");
     process.exit(0);
   } catch (error) {
-    await exitFromFatalError(shutdownStarted ? "server_shutdown" : "server_start", error);
+    await exitFromFatalError(shutdownStarted ? "server_shutdown" : phase, error);
   }
 }

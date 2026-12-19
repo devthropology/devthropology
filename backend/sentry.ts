@@ -43,6 +43,10 @@ function normalizeError(error: unknown): Error {
   }
 }
 
+export function getRuntimeEnvironment(): string {
+  return env.SENTRY_ENVIRONMENT || env.RAILWAY_ENVIRONMENT || env.NODE_ENV || "development";
+}
+
 export function initSentry(): void {
   const dsn = env.SENTRY_DSN;
   if (!dsn) {
@@ -50,8 +54,8 @@ export function initSentry(): void {
     return;
   }
 
-  const environment = env.SENTRY_ENVIRONMENT ?? "development";
-  const release = env.SENTRY_RELEASE ?? undefined;
+  const environment = getRuntimeEnvironment();
+  const release = env.SENTRY_RELEASE || undefined;
   const tracesSampleRate = parseSampleRate(env.SENTRY_TRACES_SAMPLE_RATE);
 
   const Sentry = require("@sentry/node") as SentryNodeModule;

@@ -66,15 +66,28 @@ pnpm cli backfill -r yourorg/yourrepo -u yourusername -a
 ## Local development
 
 Use `.env.example` as a template for the root `.env`. Set `POSTGRES_PASSWORD`
-(not `POSTGRES_PASSWORD_TEST`) to match the password in `DATABASE_URL_PG` and
-`DATABASE_URL_PG_DBMATE`. Start local Postgres with `docker compose up -d postgres`.
+to match the password in `DATABASE_URL_PG` and `DATABASE_URL_PG_DBMATE`.
+Set `AUTH_PASSWORD_PEPPER` to a local random secret. Start local Postgres with
+`docker compose up -d postgres`.
 Before migrating or creating users, check that both URLs point to `localhost:5433`.
 
 For a new local login, use `pnpm cli auth create-user -u <username> -p <one-off-password> -r user`
 with a disposable password, then start or restart the API to refresh its auth cache.
 
-Start the API first, then the frontend in a second terminal. Keep the port
-suffixes paired; if either is busy, increment both (e.g. 8002/3002).
+Start both development servers from the repository root:
+
+```sh
+pnpm dev:all                                      # frontend 3000, API 8000
+pnpm dev:all --instance 1                         # frontend 3001, API 8001
+pnpm dev:all --frontend-port 4000 --backend-port 9000
+```
+
+Pick a different instance (0–999) for each worktree. Either explicit port
+overrides the corresponding instance port. The launcher targets its own local
+API even if `VITE_BACKEND_API_URL` is set, fails if a port is busy, and stops
+both servers on Ctrl+C. Match any GitHub App callbacks to the frontend port.
+
+To run independently or target a remote API, use separate terminals:
 
 ```sh
 BACKEND_PORT=8001 pnpm run dev
@@ -82,7 +95,10 @@ VITE_BACKEND_PORT=8001 VITE_FRONTEND_PORT=3001 pnpm run startFe
 ```
 
 Check http://localhost:8001/healthz and open http://localhost:3001/app.
-If set, `VITE_BACKEND_API_URL` takes precedence over `VITE_BACKEND_PORT`.
+The frontend reads exported variables or `frontend/.env`, not the root `.env`.
+Vite uses the same backend URL for SSR, browser calls and its `/api` proxy.
+When run independently, `VITE_BACKEND_API_URL` overrides `VITE_BACKEND_PORT`
+(default `8000`).
 
 ## Connect GitHub repositories (GitHub App)
 
@@ -109,50 +125,23 @@ Then sign in with GitHub, open `/app/settings`, click **Add repositories**,
 install the app on an account or organization you own, and select repositories.
 Adding repositories does not start a sync.
 
-## Self-hosted production server
+## Production configuration
 
-Runs the built frontend on Node with `@react-router/serve` (no Cloudflare,
-Vite, or file watchers). The backend runs as a separate process. Migrations do
-not run automatically.
+- **Cloudflare Pages:** build from `frontend/` with `pnpm run build`. Set
+  `VITE_BACKEND_API_URL` to the public Railway API base URL at build time.
+  The build fails if it is missing. Never put secrets in `VITE_*`.
+- **Pages Functions:** set `SESSION_SECRET` as an encrypted runtime secret
+  (`openssl rand -base64 32`). For rotation, comma-separate secrets; the first
+  signs, all verify. Production session cookies require HTTPS.
+- **Railway:** `pnpm start` runs the API. Set `DATABASE_URL_PG` and
+  `AUTH_PASSWORD_PEPPER`. The server uses `BACKEND_PORT` if set, otherwise
+  Railway's `PORT` (local default `8000`). Run migrations separately with
+  `pnpm db:migrate` and `DATABASE_URL_PG_DBMATE`.
 
-```sh
-pnpm install --frozen-lockfile
-pnpm run build:prod
-
-# Terminal 1
-BACKEND_PORT=8003 pnpm run start:api
-
-# Terminal 2
-VITE_FRONTEND_PORT=3003 VITE_BACKEND_PORT=8003 \
-  ALLOW_INSECURE_LOCAL_HTTP=true pnpm run start:prod
-```
-
-Open http://localhost:3003/login. Restart the backend after creating users via
-the CLI to refresh its auth cache.
-
-The frontend does not load `.env`; export its variables in the shell or service
-environment. They are read at runtime, so no rebuild is needed:
-
-- `VITE_FRONTEND_PORT` (default `3000`).
-- `VITE_BACKEND_API_URL`, or `VITE_BACKEND_PORT` (default `8000`). Keep the
-  backend's `BACKEND_PORT` aligned.
-- `FRONTEND_HOST` (default `localhost`). Use the same hostname in the browser
-  and OAuth callbacks; cookies are not shared with `127.0.0.1`.
-- `ALLOW_INSECURE_LOCAL_HTTP` (default off). Loopback-only local testing; keep
-  it off for HTTPS deployments.
-- `SESSION_SECRET` (required in production). Signs session cookies; use a
-  long random value (`openssl rand -base64 32`). Comma-separate values to
-  rotate; the first signs. On Cloudflare Pages, set it as an encrypted secret.
-  Development falls back to an insecure built-in value.
-
-Error reporting is opt-in: Sentry stays disabled unless a DSN is set
-(`SENTRY_DSN` for the backend and Pages Functions, `VITE_SENTRY_DSN` at build
-time for the browser). Cloudflare Pages builds require `VITE_BACKEND_API_URL`
-(your API's URL) at build time; the build fails without it.
-
-Build output goes to `frontend/build-self-hosted/`. At runtime, keep it along
-with the frontend and root `node_modules` and workspace manifests. TLS and
-process supervision are not provided.
+Error reporting is opt-in: `SENTRY_DSN` for the API and Pages Functions,
+`VITE_SENTRY_DSN` at build time for the browser. Pages uses the branch and
+commit for environment and release unless explicitly overridden. See the
+[frontend README](frontend/README.md) for local Pages previews.
 
 ## GitHub archive storage (optional)
 

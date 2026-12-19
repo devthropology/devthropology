@@ -1,7 +1,23 @@
-import { test } from "vitest";
+import { test, vi } from "vitest";
+import { getRuntimeEnvironment } from "./sentry.ts";
 import { strictEqual } from "node:assert/strict";
 import process from "node:process";
 import { runCommand } from "./util/runCommand.ts";
+
+test("startup and error reporting use the explicit environment before platform defaults", () => {
+  try {
+    vi.stubEnv("NODE_ENV", "local");
+    vi.stubEnv("RAILWAY_ENVIRONMENT", "preview");
+    vi.stubEnv("SENTRY_ENVIRONMENT", "configured");
+    strictEqual(getRuntimeEnvironment(), "configured");
+    vi.stubEnv("SENTRY_ENVIRONMENT", "");
+    strictEqual(getRuntimeEnvironment(), "preview");
+    vi.stubEnv("RAILWAY_ENVIRONMENT", undefined);
+    strictEqual(getRuntimeEnvironment(), "local");
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 
 test("Sentry cannot consume startup or fatal errors while its transport is stalled", async () => {
   // Real Node SDK/event dispatch in child processes. Telemetry stays on loopback.

@@ -13,6 +13,7 @@
   "include": [
     "backend/**/*.ts",
     "shared/**/*.ts",
+    "tools/devAll.ts",
     "tools/nodeCompatibilitySmoke.ts",
     "tools/backfill-issue-types.ts",
     "tools/recompute-relationships.ts"
