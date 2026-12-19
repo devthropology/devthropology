@@ -43,7 +43,7 @@ async function resolveSentryModule(): Promise<SentryCaptureModule> {
     };
   }
 
-  const Sentry = await import("@sentry/react");
+  const Sentry = await import("./browserSentry");
   return {
     captureException(error, context) {
       return Sentry.captureException(
