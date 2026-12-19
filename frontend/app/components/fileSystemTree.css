@@ -30,7 +30,7 @@
   }
 }
 @media (hover: hover) {
-  [data-health-hint]:has([data-truncate-container]:hover) {
+  [data-health-hint]:has([data-truncate-container]:hover, [data-item-flattened-subitems]:hover) {
     z-index: 5;
     &::after {
       content: attr(data-health-hint);

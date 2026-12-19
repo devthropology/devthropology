@@ -68,7 +68,7 @@ export function FileSystemBrowser({
   const [roots] = useState(() => listing(initialTreeData.nodes));
   const previousTree = useRef(initialTreeData);
   const expanded = useRef(new Set<string>());
-  const singleFolders = useRef(new Set<string>());
+  const singleFolders = useRef(new Map<string, string>());
   const lastCollapse = useRef(collapseAllVersion);
   const [retry, setRetry] = useState(0);
   const [nodes] = useState(() => new Map(initialTreeData.nodes.map((n) => [n.path, n])));
@@ -129,8 +129,9 @@ export function FileSystemBrowser({
       const data: FileSystemTreeResponse = await response.json();
       signal.throwIfAborted();
       for (const node of data.nodes) nodes.set(node.path, node);
-      if (data.nodes.length === 1 && data.nodes[0]?.type === "folder") {
-        singleFolders.current.add(path);
+      const [child] = data.nodes;
+      if (data.nodes.length === 1 && child?.type === "folder") {
+        singleFolders.current.set(path, treePath(child));
       } else {
         singleFolders.current.delete(path);
       }
@@ -147,13 +148,8 @@ export function FileSystemBrowser({
       const page = await load(path, signal);
       // Pierre flattens a single directory into its parent, but doesn't open it.
       // Queue that child before the loader commits the listing so one click follows the chain.
-      const [child] = page.unloadedDirectories;
-      if (
-        child &&
-        singleFolders.current.has(path) &&
-        expanded.current.has(path) &&
-        !signal.aborted
-      ) {
+      const child = singleFolders.current.get(path);
+      if (child && expanded.current.has(path) && !signal.aborted) {
         expanded.current.add(child);
         model.setExpandedPaths([...expanded.current]);
         saveExpansion(repositoryId, expanded.current);
@@ -231,10 +227,26 @@ export function FileSystemBrowser({
       for (const parent of parents) expanded.current.add(parent);
       model.setExpandedPaths([...expanded.current]);
       if (parents.length) saveExpansion(repositoryId, expanded.current);
-      const key = treePath(node);
-      syncSelection(key);
+      // Pierre renders a compact chain under its last directory. Only the row
+      // follows that chain; the URL and detail panel keep the requested node.
+      let rowPath = treePath(node);
+      function selectRow() {
+        let child = singleFolders.current.get(rowPath);
+        while (child && model.getItem(child)) {
+          rowPath = child;
+          child = singleFolders.current.get(rowPath);
+        }
+        syncSelection(rowPath);
+        model.scrollToPath(rowPath, { offset: "nearest" });
+      }
+      selectRow();
+      if (node.type === "folder") {
+        const unsubscribe = model.onMutation("*", () => {
+          if (singleFolders.current.has(rowPath)) selectRow();
+        });
+        signal.addEventListener("abort", unsubscribe, { once: true });
+      }
       onSelectedNodeChange(node);
-      model.scrollToPath(key, { offset: "nearest" });
     }
     void reveal(selectedNodePath).catch(() => {
       if (!signal.aborted) setFailed(true);
@@ -296,8 +308,7 @@ export function FileSystemBrowser({
           item.toggle();
           return;
         }
-        const nextPath = plainPath(path);
-        onNodeSelect(nextPath === selectedNodePath ? null : nextPath);
+        onNodeSelect(item.isSelected() ? null : plainPath(path));
       }}
     >
       {failed && (

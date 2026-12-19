@@ -20,7 +20,13 @@ describe("fileSystemTreeState", () => {
   });
 
   it("collapses a whole flattened chain without affecting siblings or the branching parent", () => {
-    const root = compactRoot("src/a/b/c/", new Set(["src/a/", "src/a/b/"]));
+    const root = compactRoot(
+      "src/a/b/c/",
+      new Map([
+        ["src/a/", "src/a/b/"],
+        ["src/a/b/", "src/a/b/c/"],
+      ]),
+    );
     const expanded = new Set([
       "src/",
       "src/a/",

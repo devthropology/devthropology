@@ -37,10 +37,10 @@ export function saveExpansion(repositoryId: string, paths: Set<string>) {
 
 // A flattened row toggles the last directory, but collapsing it must also
 // forget its single-child ancestors so restoring the tree won't reopen it.
-export function compactRoot(path: string, singleFolders: Set<string>) {
+export function compactRoot(path: string, singleFolders: ReadonlyMap<string, string>) {
   let root = path;
   for (const parent of getAncestorPaths(path).reverse()) {
-    if (!singleFolders.has(parent + "/")) break;
+    if (singleFolders.get(parent + "/") !== root) break;
     root = parent + "/";
   }
   return root;
