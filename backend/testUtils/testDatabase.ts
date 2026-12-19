@@ -40,7 +40,7 @@ const CLEAN_WORKER_PREFIX = "test_clean_worker_";
 const EMPTY_WORKER_PREFIX = "test_empty_worker_";
 const FIXTURE_LOCK_KEYS = [71423, 92017] as const;
 // Bump when the fixture input or derived seeded data setup changes.
-const SEEDED_FIXTURE_REVISION = "tailscale-v3-pr-metadata-and-patches";
+const SEEDED_FIXTURE_REVISION = "tailscale-v4-overview-file-types";
 const EMPTY_TEMPLATE_REVISION = "empty-v1";
 
 let schemaMigrationVersionPromise: Promise<string> | undefined;
