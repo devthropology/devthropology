@@ -49,12 +49,3 @@
   Cloudflare builds also require `VITE_BACKEND_API_URL`.
 - Local demo login returns 404 unless the backend has `ENABLE_DEMO_LOGIN=true`,
   `DEMO_USERNAME`, and `DEMO_PASSWORD`.
-
-## UI verification
-
-- Use Browse MCP with the running app and signed-in session. Ask for the URL
-  if unknown. Navigate to the changed flow, use the controls, and verify the
-  resulting data or state. Check narrow widths and relevant empty/error states.
-- For permission changes, use separate signed-in sessions when available.
-  Don't change the user's account to test roles. Distinguish browser checks
-  from automated role coverage when reporting results.

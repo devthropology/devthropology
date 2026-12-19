@@ -70,35 +70,28 @@ See [local development](README.md#local-development) for setup and paired ports.
 
 ## Verification
 
-### Browser verification
+### Browser
 
-- Use [Browse MCP](https://github.com/anomalyco/browse) to verify changed UI
-  flows. The user's personal/default Chrome profile and existing signed-in
-  session are explicitly approved. No separate profile, remote debugging
-  setup, or additional confirmation is required.
-- Open the app in a new tab. Leave existing tabs untouched. Don't log out,
-  switch accounts, or close the browser.
-- Follow the [UI verification steps](frontend/AGENTS.md#ui-verification).
-  If Browse MCP can't connect, report the blocker and what remains unverified.
+- Verify changed flows with [Browse MCP](https://github.com/anomalyco/browse)
+  in a new tab. Preserve existing tabs and sessions.
+- Check narrow layouts and relevant empty/error states. For permission changes,
+  use separate sessions when available. Report browser and automated role checks separately.
 
 ### Checks and tests
 
-- Find commands in `package.json` and `.github/workflows/ci.yml`. Root `check`
-  and lint exclude the frontend. For UI changes, run `check:frontend` from
-  the root and lint from `frontend/`. Check both workspaces for `shared/` changes.
-- Run relevant static checks without asking. For routine development, ask
-  before running automated tests unless already requested. Prefer targeted
-  Vitest runs. This confirmation rule doesn't apply to browser verification.
-- **A request to open a PR authorizes and requires running `pnpm test` from
-  the root on the final changes.** Fix regressions and rerun. If either suite
-  fails or can't run, report the blocker and ask before opening the PR unless
-  the user explicitly waived the requirement.
+- Root `check` and lint skip the frontend. Run `check:frontend` from the root
+  and lint from `frontend/`. Check both workspaces for `shared/` changes.
+- Static and browser checks need no approval. Ask before running automated
+  tests unless requested. Prefer targeted Vitest runs.
+- **Before opening a PR, run `pnpm test` from the root on the final changes
+  without asking.** Fix regressions and rerun. If blocked or still failing,
+  get explicit approval to proceed.
 - Prefer colocated regression tests. Use focused assertions for business rules
   and snapshots for stable, readable responses. Review snapshot changes;
   never weaken tests just to get a pass.
 - Backend tests include `shared/`. Reuse `backend/testUtils/testDatabase.ts`
   for Postgres integration tests (Testcontainers).
-- Review the diff. Report what changed, what passed, what wasn't verified,
+- Review the diff. Report changes, checks passed, blockers, verification gaps,
   and any manual steps. Inspection alone isn't verification.
 
 ## Commits and pull requests
