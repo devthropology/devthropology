@@ -263,6 +263,7 @@ function ContributorTrendsChart({ monthlyData }: { monthlyData: UserActivityByMo
         ],
       },
       options: {
+        animation: false,
         responsive: true,
         maintainAspectRatio: false,
         layout: {
@@ -580,6 +581,7 @@ function TotalContributorsChart({ monthlyData }: { monthlyData: UserActivityByMo
         ],
       },
       options: {
+        animation: false,
         responsive: true,
         maintainAspectRatio: false,
         layout: {

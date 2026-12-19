@@ -197,6 +197,7 @@ export function WeeklyPRTrendsChart({ weeklyTrends, viewMode }: Props) {
         datasets,
       },
       options: {
+        animation: false,
         responsive: true,
         maintainAspectRatio: false,
         plugins: {

@@ -187,6 +187,7 @@ export function WeeklyContributorAgeChart({ weeklyTrends }: Props) {
         ],
       },
       options: {
+        animation: false,
         responsive: true,
         maintainAspectRatio: false,
         plugins: {

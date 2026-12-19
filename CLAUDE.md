@@ -6,6 +6,17 @@
   metrics, velocity, and knowledge risk.
 - Pipeline: GitHub PR data -> Postgres -> Remix UI dashboards and reports.
 
+## Engineering Principles
+
+- Bias toward simple, readable, maintainable code.
+- Prefer removing complexity over adding abstractions or special cases.
+- When a change is difficult, consider a small preparatory refactor:
+  "Make the change easy, then make the easy change."
+- Prefer most of the benefit with substantially less complexity over
+  marginal gains that require brittle or overfit solutions.
+- Measure performance improvements rather than assuming them.
+- Preserve existing behavior unless a change is intentional.
+
 ## Project Structure & Module Organization
 
 - `backend/` — Hono API server (`main.ts`), services, middleware, tests.
@@ -138,13 +149,26 @@
 
 ## Commit & Pull Request Guidelines
 
-- Commits: short imperative subject; include scope/ticket as needed (e.g.,
-  `Filesystem: handle removed files`, `[DEV-36] …`).
-- PRs: clear description, steps to verify, screenshots for UI changes, and
-  linked issues.
-- When asked to create a PR, use a succinct title and body with bullet points
-  explaining the work. Include extra details like "why" if the change is
-  non-obvious or has architectural impact.
+- Keep changes focused. Review the diff before opening a PR and exclude
+  unrelated changes.
+- Prefer simple, maintainable solutions over marginal improvements that
+  introduce disproportionate complexity.
+- Commits: short imperative subject; include scope/ticket as needed.
+
+### Pull requests
+
+- Use a short, imperative title describing the concrete change.
+- Write for an engineer familiar with the codebase. Be concise, technical,
+  and factual.
+- Lead with a few bullets explaining what changed and why. Mention
+  non-obvious trade-offs, preserved behavior, or architectural decisions.
+- For performance changes, include measured before → after comparisons
+  under `Numbers:` where available. Be precise about what was measured.
+- Include verification details, screenshots, linked issues, and rollout
+  instructions when useful.
+- Avoid boilerplate, unnecessary headings, and generic claims.
+- When in doubt, look at recent merged PRs for examples of the project's
+  style.
 
 ## Legacy & Migration Notes
 
