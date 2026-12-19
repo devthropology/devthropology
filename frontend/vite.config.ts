@@ -46,6 +46,7 @@ export default defineConfig(({ command, mode }) => {
         ? {
             noExternal: [
               /^react-aria/,
+              /^react-stately/,
               /^@react-aria\//,
               /^@react-stately\//,
               /^@internationalized\//,

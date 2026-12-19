@@ -7,7 +7,10 @@ const serverRoot = new URL("./build/server/", import.meta.url).href;
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (context.parentURL?.startsWith(serverRoot)) {
-      doesNotMatch(specifier, /^(react-aria|@react-aria\/|@react-stately\/|@internationalized\/)/);
+      doesNotMatch(
+        specifier,
+        /^(react-aria|react-stately|@react-aria\/|@react-stately\/|@internationalized\/)/,
+      );
     }
     return nextResolve(specifier, context);
   },
