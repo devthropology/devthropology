@@ -33,7 +33,6 @@ jobs:
               - 'Dockerfile.devthropology'
               - '.dockerignore'
               - '.oxlintrc.json'
-              - '.oxfmtrc.json'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
@@ -48,6 +47,19 @@ jobs:
               - 'frontend/**'
               - 'shared/**'
               - '.github/workflows/ci.yml'
+
+  format:
+    name: Check formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run format:check
 
   test-backend:
     name: Run Backend Tests
@@ -64,14 +76,11 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: '26'
+          node-version: "26"
           cache: pnpm
 
       - name: Install backend dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Check backend formatting
-        run: pnpm run format:check
 
       - name: Run lint
         run: pnpm run lint
@@ -95,7 +104,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '26'
+          node-version: "26"
           cache: pnpm
       - name: Install Node dependencies
         run: pnpm install --frozen-lockfile
@@ -117,7 +126,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '26'
+          node-version: "26"
           cache: pnpm
 
       - name: Install frontend deps
@@ -133,10 +142,6 @@ jobs:
 
       - name: Run type-aware oxlint
         run: pnpm exec oxlint --type-aware --type-check .
-        working-directory: frontend
-
-      - name: Check formatting
-        run: pnpm exec oxfmt --check .
         working-directory: frontend
 
       - name: Run frontend tests

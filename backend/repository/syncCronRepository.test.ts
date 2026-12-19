@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, it } from "vitest";
-import {
-  deepStrictEqual as assertEquals,
-  ok as assert,
-} from "node:assert/strict";
+import { deepStrictEqual as assertEquals, ok as assert } from "node:assert/strict";
 import { getTestDatabase } from "../testUtils/testDatabase.ts";
 import { RepositoryRepository } from "./repositoryRepository.ts";
 import { createSqlClient } from "./sqlClient.ts";
@@ -22,13 +19,9 @@ describe("SyncCronRepository", () => {
     const testDb = await getTestDatabase();
     connectionString = testDb.connectionString;
     cleanupSql = createSqlClient(connectionString);
-    syncCronRepository = new SyncCronRepository(
-      createSqlClient(connectionString),
-    );
+    syncCronRepository = new SyncCronRepository(createSqlClient(connectionString));
     syncRepository = new SyncRepository(createSqlClient(connectionString));
-    repositoryRepository = new RepositoryRepository(
-      createSqlClient(connectionString),
-    );
+    repositoryRepository = new RepositoryRepository(createSqlClient(connectionString));
     createdRepositoryIds = [];
     createdApiKeys = [];
   });
@@ -87,15 +80,11 @@ describe("SyncCronRepository", () => {
 
     const repositories = await syncCronRepository.getActiveRepositories();
     const createdRepositories = repositories.filter((repository) =>
-      [repoA.repository_id, repoB.repository_id].includes(
-        repository.repository_id,
-      ),
+      [repoA.repository_id, repoB.repository_id].includes(repository.repository_id),
     );
 
     assertEquals(
-      createdRepositories
-        .map((repository) => repository.repository_id)
-        .sort((a, b) => a - b),
+      createdRepositories.map((repository) => repository.repository_id).sort((a, b) => a - b),
       [repoA.repository_id, repoB.repository_id].sort((a, b) => a - b),
     );
 

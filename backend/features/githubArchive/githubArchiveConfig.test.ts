@@ -21,9 +21,7 @@ test("disabled by default; local and S3 are independent", () => {
 });
 
 test("prefix can be local/ without a format-version path segment", () => {
-  expect(readGithubArchiveConfig({ GH_ARCHIVE_PREFIX: "local/" }).prefix).toBe(
-    "local",
-  );
+  expect(readGithubArchiveConfig({ GH_ARCHIVE_PREFIX: "local/" }).prefix).toBe("local");
   expect(readGithubArchiveConfig({}).prefix).toBe("gh_api_archive");
 });
 

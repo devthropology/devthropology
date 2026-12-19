@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { deepStrictEqual as assertEquals } from "node:assert/strict";
 import { createSqlClient } from "../../repository/sqlClient.ts";
-import {
-  getCleanTestDatabase,
-  getTestDatabase,
-} from "../../testUtils/testDatabase.ts";
+import { getCleanTestDatabase, getTestDatabase } from "../../testUtils/testDatabase.ts";
 import { PostgresTeamRepository } from "../../repository/postgresTeamRepository.ts";
 import { TrendsRepository } from "./trendsRepository.ts";
 import { TrendsService } from "./trendsService.ts";
@@ -84,9 +81,7 @@ describe("TrendsService", () => {
           "Selected authors",
           [91001, 91002],
         );
-        const summarize = (
-          insights: Awaited<ReturnType<TrendsService["getInsights"]>>,
-        ) =>
+        const summarize = (insights: Awaited<ReturnType<TrendsService["getInsights"]>>) =>
           insights.monthly.map((entry) => ({
             year: entry.year,
             month: entry.month,

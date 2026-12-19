@@ -1,12 +1,6 @@
 import { test } from "vitest";
-import {
-  deepStrictEqual as assertEquals,
-  throws as assertThrows,
-} from "node:assert/strict";
-import {
-  parseDeleteArgs,
-  repositoryDeletionScopes,
-} from "./deleteRepository.ts";
+import { deepStrictEqual as assertEquals, throws as assertThrows } from "node:assert/strict";
+import { parseDeleteArgs, repositoryDeletionScopes } from "./deleteRepository.ts";
 
 test("deleteRepository defaults to dry-run", () => {
   assertEquals(parseDeleteArgs(["calcom/cal.com"]), {
@@ -18,14 +12,8 @@ test("deleteRepository defaults to dry-run", () => {
 
 test("deleteRepository accepts wet-run in either position", () => {
   const expected = { org: "openai", repo: "openai-agents-js", wetRun: true };
-  assertEquals(
-    parseDeleteArgs(["openai/openai-agents-js", "--wet-run"]),
-    expected,
-  );
-  assertEquals(
-    parseDeleteArgs(["--wet-run", "openai/openai-agents-js"]),
-    expected,
-  );
+  assertEquals(parseDeleteArgs(["openai/openai-agents-js", "--wet-run"]), expected);
+  assertEquals(parseDeleteArgs(["--wet-run", "openai/openai-agents-js"]), expected);
 });
 
 test("deleteRepository rejects malformed targets and unknown flags", () => {
@@ -60,13 +48,7 @@ test("deletion scopes include sync metadata but exclude shared entities", () => 
   ]) {
     assertEquals(tables.includes(table), true);
   }
-  for (const table of [
-    "user",
-    "github_user_profile",
-    "sync_api_keys",
-    "workspace",
-    "auth_users",
-  ]) {
+  for (const table of ["user", "github_user_profile", "sync_api_keys", "workspace", "auth_users"]) {
     assertEquals(tables.includes(table), false);
   }
   for (const scope of scopes) assertEquals(scope.where.includes("$1"), true);

@@ -21,6 +21,4 @@ export const GithubUserProfileSnapshotSchema = z.object({
 });
 
 export type GithubUser = z.infer<typeof GithubUserSchema>;
-export type GithubUserProfileSnapshot = z.infer<
-  typeof GithubUserProfileSnapshotSchema
->;
+export type GithubUserProfileSnapshot = z.infer<typeof GithubUserProfileSnapshotSchema>;

@@ -5,10 +5,7 @@ import {
   FileSystemNode,
   NodeHealth,
 } from "../../shared/models/index.ts";
-import {
-  CodeAdjacencyBuilder,
-  CodeAdjacencyOptions,
-} from "./codeAdjacencyBuilder.ts";
+import { CodeAdjacencyBuilder, CodeAdjacencyOptions } from "./codeAdjacencyBuilder.ts";
 
 // Internal working model during tree building
 export interface PathNode {
@@ -67,11 +64,7 @@ export class FileSystemTreeBuilder {
     this.attachRelatedEntities(pathNodes, aggregatedNodes);
 
     // Enrich contributors with last_seen_anywhere from user_activity
-    this.populateContributorLastSeenAnyWhere(
-      aggregatedNodes,
-      activities,
-      userLastSeenByUserId,
-    );
+    this.populateContributorLastSeenAnyWhere(aggregatedNodes, activities, userLastSeenByUserId);
 
     // After enriching contributors with last_seen_anywhere, recompute folder health
     this.recomputeFolderHealth(aggregatedNodes);
@@ -104,9 +97,7 @@ export class FileSystemTreeBuilder {
     const renameActivities = activities
       .filter(
         (activity) =>
-          activity.status === "renamed" &&
-          activity.previous_filename &&
-          activity.merged_at,
+          activity.status === "renamed" && activity.previous_filename && activity.merged_at,
       )
       .sort((a, b) => {
         const dateA = new Date(a.merged_at!).getTime();
@@ -170,8 +161,7 @@ export class FileSystemTreeBuilder {
     });
 
     sortedActivities.forEach((activity) => {
-      const ultimateFilename =
-        renameChains.get(activity.filename) || activity.filename;
+      const ultimateFilename = renameChains.get(activity.filename) || activity.filename;
       const pathParts = ultimateFilename.split("/");
 
       let currentPath = "";
@@ -262,9 +252,7 @@ export class FileSystemTreeBuilder {
    * Aggregates stats bottom-up from files to folders
    * Produces final FileSystemNode objects with complete contributor data
    */
-  aggregateStatsBottomUp(
-    pathNodes: Map<string, PathNode>,
-  ): Map<string, FileSystemNode> {
+  aggregateStatsBottomUp(pathNodes: Map<string, PathNode>): Map<string, FileSystemNode> {
     const result = new Map<string, FileSystemNode>();
     // Internal maps to track unique PR sets per node and per-user PR sets for accurate rollups
     const nodePRs = new Map<string, Set<number>>();
@@ -277,16 +265,11 @@ export class FileSystemTreeBuilder {
     // First pass: Calculate stats for all files
     pathNodes.forEach((pathNode, path) => {
       if (pathNode.type === "file") {
-        const fileStats = this.calculateFileStats(
-          pathNode.activities,
-          this.userLastSeenByUserId,
-        );
+        const fileStats = this.calculateFileStats(pathNode.activities, this.userLastSeenByUserId);
 
         // Track recent PR ids (last 30 days) for rollup
         const recentSet = new Set<number>();
-        const cutoff = new Date(
-          this.currentNow.getTime() - 30 * 24 * 60 * 60 * 1000,
-        );
+        const cutoff = new Date(this.currentNow.getTime() - 30 * 24 * 60 * 60 * 1000);
         pathNode.activities.forEach((a) => {
           if (a.merged_at && new Date(a.merged_at) >= cutoff) {
             recentSet.add(a.gh_issue_id);
@@ -313,10 +296,7 @@ export class FileSystemTreeBuilder {
 
         // Track unique PR ids and per-user PR ids for rollup
         nodePRs.set(path, new Set<number>(fileStats.pr_ids));
-        nodeUserPRs.set(
-          path,
-          new Map<string, Set<number>>(fileStats.user_pr_ids),
-        );
+        nodeUserPRs.set(path, new Map<string, Set<number>>(fileStats.user_pr_ids));
         nodeRecentPRs.set(path, recentSet);
         this.recentPRCountByPath.set(path, recentSet.size);
       }
@@ -380,10 +360,7 @@ export class FileSystemTreeBuilder {
 
           // Persist computed PR sets for this folder for upper-level rollups
           nodePRs.set(path, new Set<number>(folderStats.pr_ids));
-          nodeUserPRs.set(
-            path,
-            new Map<string, Set<number>>(folderStats.user_pr_ids),
-          );
+          nodeUserPRs.set(path, new Map<string, Set<number>>(folderStats.user_pr_ids));
           // Persist recent PR sets for this folder for upper-level rollups
           nodeRecentPRs.set(path, new Set<number>(folderStats.recent_pr_ids));
           this.recentPRCountByPath.set(path, folderStats.recent_pr_ids.size);
@@ -398,8 +375,7 @@ export class FileSystemTreeBuilder {
     pathNodes: Map<string, PathNode>,
     nodes: Map<string, FileSystemNode>,
   ) {
-    const adjacencyByPath =
-      this.codeAdjacencyBuilder.buildFileAdjacency(pathNodes);
+    const adjacencyByPath = this.codeAdjacencyBuilder.buildFileAdjacency(pathNodes);
 
     adjacencyByPath.forEach((relatedEntities, path) => {
       const node = nodes.get(path);
@@ -409,10 +385,7 @@ export class FileSystemTreeBuilder {
     });
   }
 
-  private attachFileHistory(
-    pathNodes: Map<string, PathNode>,
-    nodes: Map<string, FileSystemNode>,
-  ) {
+  private attachFileHistory(pathNodes: Map<string, PathNode>, nodes: Map<string, FileSystemNode>) {
     pathNodes.forEach((pathNode, path) => {
       if (pathNode.type !== "file") {
         return;
@@ -430,15 +403,11 @@ export class FileSystemTreeBuilder {
     });
   }
 
-  private buildFileHistory(
-    activities: FileSystemActivity[],
-  ): FileHistoryEvent[] {
+  private buildFileHistory(activities: FileSystemActivity[]): FileHistoryEvent[] {
     return activities
       .filter(
         (activity) =>
-          activity.status === "renamed" &&
-          activity.previous_filename &&
-          activity.merged_at,
+          activity.status === "renamed" && activity.previous_filename && activity.merged_at,
       )
       .sort((a, b) => {
         const dateA = new Date(a.merged_at!).getTime();
@@ -446,10 +415,7 @@ export class FileSystemTreeBuilder {
         return dateA - dateB;
       })
       .map((activity) => ({
-        kind: this.classifyHistoryEvent(
-          activity.previous_filename!,
-          activity.filename,
-        ),
+        kind: this.classifyHistoryEvent(activity.previous_filename!, activity.filename),
         from_path: activity.previous_filename!,
         to_path: activity.filename,
         gh_issue_id: activity.gh_issue_id,
@@ -458,10 +424,7 @@ export class FileSystemTreeBuilder {
       }));
   }
 
-  private classifyHistoryEvent(
-    fromPath: string,
-    toPath: string,
-  ): FileHistoryEvent["kind"] {
+  private classifyHistoryEvent(fromPath: string, toPath: string): FileHistoryEvent["kind"] {
     const fromParts = fromPath.split("/");
     const toParts = toPath.split("/");
     const fromName = fromParts[fromParts.length - 1];
@@ -503,9 +466,7 @@ export class FileSystemTreeBuilder {
     };
 
     if (activities.length === 0) {
-      throw new Error(
-        `File has no activities - cannot calculate temporal data`,
-      );
+      throw new Error(`File has no activities - cannot calculate temporal data`);
     }
 
     // Calculate temporal data from activities - should never be null for merged PRs
@@ -513,9 +474,7 @@ export class FileSystemTreeBuilder {
       .map((activity) => {
         if (activity.merged_at === null) {
           throw new Error(
-            `Activity has null merged_at - expected only merged PRs: ${JSON.stringify(
-              activity,
-            )}`,
+            `Activity has null merged_at - expected only merged PRs: ${JSON.stringify(activity)}`,
           );
         }
         return new Date(activity.merged_at);
@@ -542,9 +501,7 @@ export class FileSystemTreeBuilder {
     activities.forEach((activity) => {
       if (!activity.merged_at) {
         throw new Error(
-          `Activity has null merged_at - expected only merged PRs: ${JSON.stringify(
-            activity,
-          )}`,
+          `Activity has null merged_at - expected only merged PRs: ${JSON.stringify(activity)}`,
         );
       }
       stats.total_adds += activity.additions;
@@ -603,12 +560,9 @@ export class FileSystemTreeBuilder {
           total_subs: user.total_subs,
           total_changes: user.total_changes,
           pct_of_changes:
-            stats.total_changes > 0
-              ? (user.total_changes / stats.total_changes) * 100
-              : 0,
+            stats.total_changes > 0 ? (user.total_changes / stats.total_changes) * 100 : 0,
           num_prs: user.prs.size,
-          pct_of_prs:
-            stats.total_prs > 0 ? (user.prs.size / stats.total_prs) * 100 : 0,
+          pct_of_prs: stats.total_prs > 0 ? (user.prs.size / stats.total_prs) * 100 : 0,
           // Temporal data for this file scope (always present)
           first_seen_in_directory: user.first_seen!.toISOString(),
           last_seen_in_directory: user.last_seen!.toISOString(),
@@ -761,12 +715,9 @@ export class FileSystemTreeBuilder {
           total_subs: user.total_subs,
           total_changes: user.total_changes,
           pct_of_changes:
-            stats.total_changes > 0
-              ? (user.total_changes / stats.total_changes) * 100
-              : 0,
+            stats.total_changes > 0 ? (user.total_changes / stats.total_changes) * 100 : 0,
           num_prs: user.prs.size,
-          pct_of_prs:
-            stats.total_prs > 0 ? (user.prs.size / stats.total_prs) * 100 : 0,
+          pct_of_prs: stats.total_prs > 0 ? (user.prs.size / stats.total_prs) * 100 : 0,
           // Temporal data rolled up for this folder scope (always present)
           first_seen_in_directory: user.first_seen!.toISOString(),
           last_seen_in_directory: user.last_seen!.toISOString(),
@@ -780,10 +731,7 @@ export class FileSystemTreeBuilder {
       pr_ids: uniquePRs,
       recent_pr_ids: recentUniquePRs,
       user_pr_ids: new Map(
-        Array.from(userAggregates.entries()).map(([login, u]) => [
-          login,
-          new Set(u.prs),
-        ]),
+        Array.from(userAggregates.entries()).map(([login, u]) => [login, new Set(u.prs)]),
       ),
     };
   }
@@ -819,9 +767,7 @@ export class FileSystemTreeBuilder {
       if (!node.contributors) return;
       node.contributors.forEach((contributor) => {
         if (!contributor.last_seen_anywhere) {
-          throw new Error(
-            `Missing last_seen_anywhere for contributor ${contributor.gh_login}`,
-          );
+          throw new Error(`Missing last_seen_anywhere for contributor ${contributor.gh_login}`);
         }
       });
     });
@@ -840,9 +786,7 @@ export class FileSystemTreeBuilder {
     const threeMonthsAgo = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
     // Configurable threshold for caution state (18 months = 540 days)
     const cautionThresholdDays = 540;
-    const eighteenMonthsAgo = new Date(
-      now.getTime() - cautionThresholdDays * 24 * 60 * 60 * 1000,
-    );
+    const eighteenMonthsAgo = new Date(now.getTime() - cautionThresholdDays * 24 * 60 * 60 * 1000);
 
     // Critical: All contributors inactive for >3 months
     const allContributorsInactive = contributors.every(
@@ -932,9 +876,7 @@ export class FileSystemTreeBuilder {
 
     // Find the healthiest (least severe) state
     const healthiest = childHealths.reduce((best, current) => {
-      return severityOrder[current.state] < severityOrder[best.state]
-        ? current
-        : best;
+      return severityOrder[current.state] < severityOrder[best.state] ? current : best;
     });
 
     return {
@@ -964,11 +906,7 @@ export class FileSystemTreeBuilder {
   /**
    * Counts PRs in the last N days for a file's activities
    */
-  private countRecentPRs(
-    activities: FileSystemActivity[],
-    days: number,
-    now: Date,
-  ): number {
+  private countRecentPRs(activities: FileSystemActivity[], days: number, now: Date): number {
     const cutoff = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
     const recentPRIds = new Set<number>();
 

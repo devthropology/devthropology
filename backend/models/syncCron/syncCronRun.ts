@@ -17,9 +17,7 @@ export const SyncCronRunSchema = z.object({
   api_keys_used: z.coerce.number(),
   started_at: z
     .union([z.string(), z.date()])
-    .transform((value) =>
-      value instanceof Date ? value.toISOString() : value,
-    ),
+    .transform((value) => (value instanceof Date ? value.toISOString() : value)),
   completed_at: z.union([z.string(), z.date(), z.null()]).transform((value) => {
     if (value === null) {
       return null;
@@ -28,9 +26,7 @@ export const SyncCronRunSchema = z.object({
   }),
   inserted_at: z
     .union([z.string(), z.date()])
-    .transform((value) =>
-      value instanceof Date ? value.toISOString() : value,
-    ),
+    .transform((value) => (value instanceof Date ? value.toISOString() : value)),
 });
 
 export type SyncCronRun = z.infer<typeof SyncCronRunSchema>;

@@ -18,18 +18,13 @@ export const ComputedUserMetricRecordSchema = z.object({
   insertedAt: z.date(),
 });
 
-export type ComputedUserMetricRecord = z.infer<
-  typeof ComputedUserMetricRecordSchema
->;
+export type ComputedUserMetricRecord = z.infer<typeof ComputedUserMetricRecordSchema>;
 
 export interface ComputedUserMetricsRepository {
   close(): Promise<void>;
   recomputeAllMetricsForRepository(repositoryId: number): Promise<void>;
   recomputePullRequestMetricsForRepository(repositoryId: number): Promise<void>;
-  getMetricsForUser(
-    repositoryId: number,
-    ghLogin: string,
-  ): Promise<ComputedUserMetrics>;
+  getMetricsForUser(repositoryId: number, ghLogin: string): Promise<ComputedUserMetrics>;
 }
 
 export const emptyComputedUserMetrics = (): ComputedUserMetrics =>

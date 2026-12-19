@@ -34,9 +34,7 @@ try {
   }));
 
   for (const r of repositories) {
-    console.log(
-      `Recomputing relationships for ${r.org}/${r.name} (id=${r.repository_id})...`,
-    );
+    console.log(`Recomputing relationships for ${r.org}/${r.name} (id=${r.repository_id})...`);
 
     for (const { key, label } of periods) {
       const start = performance.now();

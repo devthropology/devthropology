@@ -1,8 +1,6 @@
 const FORWARDED_CLIENT_IP_HEADER = "x-devthropology-client-ip";
 
-function extractFirstForwardedIp(
-  forwardedFor: string | null | undefined,
-): string | undefined {
+function extractFirstForwardedIp(forwardedFor: string | null | undefined): string | undefined {
   if (!forwardedFor) {
     return undefined;
   }
@@ -16,24 +14,14 @@ function getAppForwardedClientIp(headers: Headers): string | undefined {
 }
 
 function getGenericProxyClientIp(headers: Headers): string | undefined {
-  return (
-    headers.get("x-real-ip") ||
-    extractFirstForwardedIp(headers.get("x-forwarded-for"))
-  );
+  return headers.get("x-real-ip") || extractFirstForwardedIp(headers.get("x-forwarded-for"));
 }
 
 function getCloudflareClientIp(headers: Headers): string | undefined {
-  return (
-    headers.get("true-client-ip") ||
-    headers.get("cf-connecting-ip") ||
-    undefined
-  );
+  return headers.get("true-client-ip") || headers.get("cf-connecting-ip") || undefined;
 }
 
-export function getRequestIp(
-  headers: Headers,
-  remoteAddr?: string | null,
-): string | undefined {
+export function getRequestIp(headers: Headers, remoteAddr?: string | null): string | undefined {
   const appForwardedClientIp = getAppForwardedClientIp(headers);
 
   // Prefer the app's dedicated forwarded header first. For direct traffic to
@@ -50,11 +38,7 @@ export function getRequestIp(
 
 export function getRequestUserAgent(headers: Headers): string | undefined {
   if (headers.get("cf-worker")) {
-    return (
-      headers.get("x-original-user-agent") ||
-      headers.get("user-agent") ||
-      undefined
-    );
+    return headers.get("x-original-user-agent") || headers.get("user-agent") || undefined;
   }
 
   return headers.get("user-agent") || undefined;

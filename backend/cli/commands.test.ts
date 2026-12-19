@@ -40,8 +40,7 @@ function fixture() {
   return {
     calls,
     output: () => output,
-    parse: (args: string[]) =>
-      cli.parseAsync(normalizeCliArgs(args), { from: "user" }),
+    parse: (args: string[]) => cli.parseAsync(normalizeCliArgs(args), { from: "user" }),
   };
 }
 
@@ -76,14 +75,7 @@ test("CLI keeps legacy aliases, variadic users, env token and camel-case databas
       ],
     ]);
     const all = fixture();
-    await all.parse([
-      "backfill",
-      "--repo",
-      "org/repo",
-      "--username",
-      "me",
-      "--all",
-    ]);
+    await all.parse(["backfill", "--repo", "org/repo", "--username", "me", "--all"]);
     deepStrictEqual(all.calls, [
       [
         "backfill",
@@ -124,15 +116,7 @@ test("CLI validates required values before invoking actions", async () => {
 
 test("CLI preserves auth defaults, token flag and maintenance commands", async () => {
   const auth = fixture();
-  await auth.parse([
-    "auth",
-    "create-user",
-    "-u",
-    "me",
-    "-p",
-    "-als",
-    "--print-token",
-  ]);
+  await auth.parse(["auth", "create-user", "-u", "me", "-p", "-als", "--print-token"]);
   deepStrictEqual(auth.calls, [
     [
       "createUser",
@@ -170,11 +154,7 @@ test("CLI preserves auth defaults, token flag and maintenance commands", async (
       },
     ],
   ]);
-  deepStrictEqual(normalizeCliArgs(["backfill", "--", "-als"]), [
-    "backfill",
-    "--",
-    "-als",
-  ]);
+  deepStrictEqual(normalizeCliArgs(["backfill", "--", "-als"]), ["backfill", "--", "-als"]);
 });
 
 test("CLI help/version exit successfully without running actions or needing credentials", async () => {
@@ -187,8 +167,7 @@ test("CLI help/version exit successfully without running actions or needing cred
     const f = fixture();
     await rejects(
       f.parse(args),
-      (error: unknown) =>
-        error instanceof CommanderError && error.exitCode === 0,
+      (error: unknown) => error instanceof CommanderError && error.exitCode === 0,
     );
     strictEqual(f.output().length > 0, true);
     deepStrictEqual(f.calls, []);

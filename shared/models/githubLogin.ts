@@ -11,9 +11,7 @@ export const GithubLoginErrorCodeSchema = z.enum([
 
 export type GithubLoginErrorCode = z.infer<typeof GithubLoginErrorCodeSchema>;
 
-export function parseGithubLoginErrorCode(
-  value: unknown,
-): GithubLoginErrorCode {
+export function parseGithubLoginErrorCode(value: unknown): GithubLoginErrorCode {
   const result = GithubLoginErrorCodeSchema.safeParse(value);
   return result.success ? result.data : "unavailable";
 }

@@ -18,9 +18,7 @@ const CallbackSchema = z.object({
 });
 // PostgreSQL accepts the non-RFC-versioned UUIDs used by seeded workspaces.
 const ConnectionSchema = z.object({
-  workspaceId: z
-    .string()
-    .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i),
+  workspaceId: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i),
   installationId: z.string().regex(/^[1-9][0-9]{0,18}$/),
 });
 const AddSchema = ConnectionSchema.extend({
@@ -40,9 +38,7 @@ export function createGithubConnectionsRoutes(
   routes.onError((error, c) => {
     // Never log error objects, provider payloads, SQL parameters, or request URLs.
     const databaseCode =
-      "code" in error &&
-      typeof error.code === "string" &&
-      /^[0-9A-Z]{5}$/.test(error.code)
+      "code" in error && typeof error.code === "string" && /^[0-9A-Z]{5}$/.test(error.code)
         ? error.code
         : undefined;
     console.error("[github-connections] request failed", {
@@ -78,26 +74,18 @@ export function createGithubConnectionsRoutes(
       503,
     );
   });
-  routes.get("/workspaces", async (c) =>
-    c.json(await getService().listWorkspaces(c.get("user"))),
-  );
+  routes.get("/workspaces", async (c) => c.json(await getService().listWorkspaces(c.get("user"))));
   routes.post("/start", async (c) => {
     const input = ConnectionSchema.partial({ installationId: true }).safeParse(
       await c.req.json().catch(() => null),
     );
     if (!input.success) return c.json({ error: "Select a workspace." }, 400);
     return c.json(
-      await getService().start(
-        c.get("user"),
-        input.data.workspaceId,
-        input.data.installationId,
-      ),
+      await getService().start(c.get("user"), input.data.workspaceId, input.data.installationId),
     );
   });
   routes.post("/callback", async (c) => {
-    const input = CallbackSchema.safeParse(
-      await c.req.json().catch(() => null),
-    );
+    const input = CallbackSchema.safeParse(await c.req.json().catch(() => null));
     if (!input.success) {
       return c.json(
         {

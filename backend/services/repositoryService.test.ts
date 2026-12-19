@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, it } from "vitest";
-import {
-  deepStrictEqual as assertEquals,
-  rejects as assertRejects,
-} from "node:assert/strict";
+import { deepStrictEqual as assertEquals, rejects as assertRejects } from "node:assert/strict";
 import { RepositoryService } from "./repositoryService.ts";
 import { RepositoryRepository } from "../repository/repositoryRepository.ts";
 import { getTestDatabase } from "../testUtils/testDatabase.ts";
@@ -62,9 +59,7 @@ describe("RepositoryService", () => {
         },
         (error: unknown) =>
           error instanceof Error &&
-          error.message.includes(
-            "Organization and repository name are required",
-          ),
+          error.message.includes("Organization and repository name are required"),
       );
 
       await assertRejects(
@@ -73,23 +68,16 @@ describe("RepositoryService", () => {
         },
         (error: unknown) =>
           error instanceof Error &&
-          error.message.includes(
-            "Organization and repository name are required",
-          ),
+          error.message.includes("Organization and repository name are required"),
       );
 
       await assertRejects(
         async () => {
-          await service.onboardRepository(
-            `test/org${testId}invalid3`,
-            `testrepo${testId}invalid3`,
-          );
+          await service.onboardRepository(`test/org${testId}invalid3`, `testrepo${testId}invalid3`);
         },
         (error: unknown) =>
           error instanceof Error &&
-          error.message.includes(
-            "Organization and repository name cannot contain slashes",
-          ),
+          error.message.includes("Organization and repository name cannot contain slashes"),
       );
     });
   });
@@ -109,12 +97,8 @@ describe("RepositoryService", () => {
 
       // Should include the test repositories plus existing ones
       assertEquals(repositories.length >= 3, true);
-      const repo1 = repositories.find(
-        (r) => r.org === org1 && r.name === name1,
-      );
-      const repo2 = repositories.find(
-        (r) => r.org === org2 && r.name === name2,
-      );
+      const repo1 = repositories.find((r) => r.org === org1 && r.name === name1);
+      const repo2 = repositories.find((r) => r.org === org2 && r.name === name2);
 
       assertEquals(repo1?.org, org1);
       assertEquals(repo1?.name, name1);

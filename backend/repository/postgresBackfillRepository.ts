@@ -203,10 +203,9 @@ export class PostgresBackfillRepository {
     const pullRequestIds = baseRows.map((row) => Number(row.pull_request_id));
     const issueIds = baseRows.map((row) => Number(row.issue_id));
 
-    const [reviewCommentRows, issueCommentRows, reviewRows, commitRows] =
-      await Promise.all([
-        this.sql.unsafe<ReviewCommentRow[]>(
-          `
+    const [reviewCommentRows, issueCommentRows, reviewRows, commitRows] = await Promise.all([
+      this.sql.unsafe<ReviewCommentRow[]>(
+        `
             SELECT
               prc.pull_request_id,
               prc.gh_pull_request_comment_id,
@@ -237,10 +236,10 @@ export class PostgresBackfillRepository {
             WHERE prc.pull_request_id = ANY($1)
             ORDER BY prc.created_at ASC
           `,
-          [pullRequestIds],
-        ),
-        this.sql.unsafe<IssueCommentRow[]>(
-          `
+        [pullRequestIds],
+      ),
+      this.sql.unsafe<IssueCommentRow[]>(
+        `
             SELECT
               ic.issue_id,
               ic.gh_issue_comment_id,
@@ -256,10 +255,10 @@ export class PostgresBackfillRepository {
             WHERE ic.issue_id = ANY($1)
             ORDER BY ic.created_at ASC
           `,
-          [issueIds],
-        ),
-        this.sql.unsafe<ReviewRow[]>(
-          `
+        [issueIds],
+      ),
+      this.sql.unsafe<ReviewRow[]>(
+        `
             SELECT
               prr.pull_request_id,
               prr.gh_pull_request_review_id,
@@ -276,10 +275,10 @@ export class PostgresBackfillRepository {
             WHERE prr.pull_request_id = ANY($1)
             ORDER BY prr.submitted_at ASC NULLS LAST
           `,
-          [pullRequestIds],
-        ),
-        this.sql.unsafe<CommitRow[]>(
-          `
+        [pullRequestIds],
+      ),
+      this.sql.unsafe<CommitRow[]>(
+        `
             SELECT
               prc.pull_request_id,
               prc.sha,
@@ -293,27 +292,16 @@ export class PostgresBackfillRepository {
             WHERE prc.pull_request_id = ANY($1)
             ORDER BY prc.committed_at ASC
           `,
-          [pullRequestIds],
-        ),
-      ]);
+        [pullRequestIds],
+      ),
+    ]);
 
-    const reviewCommentsByPrId = groupBy(reviewCommentRows, (row) =>
-      Number(row.pull_request_id),
-    );
-    const issueCommentsByIssueId = groupBy(issueCommentRows, (row) =>
-      Number(row.issue_id),
-    );
-    const reviewsByPrId = groupBy(reviewRows, (row) =>
-      Number(row.pull_request_id),
-    );
-    const commitsByPrId = groupBy(commitRows, (row) =>
-      Number(row.pull_request_id),
-    );
+    const reviewCommentsByPrId = groupBy(reviewCommentRows, (row) => Number(row.pull_request_id));
+    const issueCommentsByIssueId = groupBy(issueCommentRows, (row) => Number(row.issue_id));
+    const reviewsByPrId = groupBy(reviewRows, (row) => Number(row.pull_request_id));
+    const commitsByPrId = groupBy(commitRows, (row) => Number(row.pull_request_id));
 
-    const issues = new Map<
-      number,
-      { pullRequestId: number; issue: HydratedIssue }
-    >();
+    const issues = new Map<number, { pullRequestId: number; issue: HydratedIssue }>();
 
     for (const row of baseRows) {
       const pullRequestId = Number(row.pull_request_id);
@@ -356,61 +344,53 @@ export class PostgresBackfillRepository {
             additions: Number(row.additions),
             deletions: Number(row.deletions),
             changed_files: Number(row.changed_files),
-            commentList: (reviewCommentsByPrId.get(pullRequestId) ?? []).map(
-              (comment) => ({
-                id: Number(comment.gh_pull_request_comment_id),
-                pull_request_review_id:
-                  comment.gh_pull_request_review_id == null
-                    ? null
-                    : Number(comment.gh_pull_request_review_id),
-                in_reply_to_id:
-                  comment.gh_in_reply_to_comment_id == null
-                    ? null
-                    : Number(comment.gh_in_reply_to_comment_id),
-                line: comment.line,
-                start_line: comment.start_line,
-                original_line: comment.original_line,
-                original_start_line: comment.original_start_line,
-                side: comment.side,
-                start_side: comment.start_side,
-                subject_type: comment.subject_type,
-                commit_id: comment.commit_id,
-                original_commit_id: comment.original_commit_id,
-                diff_hunk: comment.diff_hunk,
-                reactions: comment.reactions,
-                reactions_observed_at: comment.reactions_observed_at
-                  ? new Date(comment.reactions_observed_at)
-                  : null,
-                path: comment.path,
-                body: comment.body,
-                user: {
-                  id: Number(comment.gh_user_id),
-                  login: comment.gh_login,
-                  type: comment.gh_type,
-                },
-                created_at: new Date(comment.created_at),
-                updated_at: new Date(comment.updated_at),
-                author_association: normalizeAuthorAssociation(
-                  comment.author_association,
-                ),
-              }),
-            ),
-            issueCommentList: (issueCommentsByIssueId.get(issueId) ?? []).map(
-              (comment) => ({
-                id: Number(comment.gh_issue_comment_id),
-                body: comment.body,
-                user: {
-                  id: Number(comment.gh_user_id),
-                  login: comment.gh_login,
-                  type: comment.gh_type,
-                },
-                created_at: new Date(comment.created_at),
-                updated_at: new Date(comment.updated_at),
-                author_association: normalizeAuthorAssociation(
-                  comment.author_association,
-                ),
-              }),
-            ),
+            commentList: (reviewCommentsByPrId.get(pullRequestId) ?? []).map((comment) => ({
+              id: Number(comment.gh_pull_request_comment_id),
+              pull_request_review_id:
+                comment.gh_pull_request_review_id == null
+                  ? null
+                  : Number(comment.gh_pull_request_review_id),
+              in_reply_to_id:
+                comment.gh_in_reply_to_comment_id == null
+                  ? null
+                  : Number(comment.gh_in_reply_to_comment_id),
+              line: comment.line,
+              start_line: comment.start_line,
+              original_line: comment.original_line,
+              original_start_line: comment.original_start_line,
+              side: comment.side,
+              start_side: comment.start_side,
+              subject_type: comment.subject_type,
+              commit_id: comment.commit_id,
+              original_commit_id: comment.original_commit_id,
+              diff_hunk: comment.diff_hunk,
+              reactions: comment.reactions,
+              reactions_observed_at: comment.reactions_observed_at
+                ? new Date(comment.reactions_observed_at)
+                : null,
+              path: comment.path,
+              body: comment.body,
+              user: {
+                id: Number(comment.gh_user_id),
+                login: comment.gh_login,
+                type: comment.gh_type,
+              },
+              created_at: new Date(comment.created_at),
+              updated_at: new Date(comment.updated_at),
+              author_association: normalizeAuthorAssociation(comment.author_association),
+            })),
+            issueCommentList: (issueCommentsByIssueId.get(issueId) ?? []).map((comment) => ({
+              id: Number(comment.gh_issue_comment_id),
+              body: comment.body,
+              user: {
+                id: Number(comment.gh_user_id),
+                login: comment.gh_login,
+                type: comment.gh_type,
+              },
+              created_at: new Date(comment.created_at),
+              updated_at: new Date(comment.updated_at),
+              author_association: normalizeAuthorAssociation(comment.author_association),
+            })),
             reviews: (reviewsByPrId.get(pullRequestId) ?? []).map((review) => ({
               id: Number(review.gh_pull_request_review_id),
               commit_id: review.commit_id,
@@ -421,25 +401,19 @@ export class PostgresBackfillRepository {
               },
               body: review.body ?? "",
               state: normalizeReviewState(review.state),
-              submitted_at: review.submitted_at
-                ? new Date(review.submitted_at)
-                : undefined,
-              author_association: normalizeAuthorAssociation(
-                review.author_association,
-              ),
+              submitted_at: review.submitted_at ? new Date(review.submitted_at) : undefined,
+              author_association: normalizeAuthorAssociation(review.author_association),
             })),
-            commitList: (commitsByPrId.get(pullRequestId) ?? []).map(
-              (commit) => ({
-                commitSha: commit.sha,
-                commitTitle: commit.message,
-                user: {
-                  id: Number(commit.gh_user_id),
-                  login: commit.gh_login,
-                  type: commit.gh_type,
-                },
-                commitTime: new Date(commit.committed_at),
-              }),
-            ),
+            commitList: (commitsByPrId.get(pullRequestId) ?? []).map((commit) => ({
+              commitSha: commit.sha,
+              commitTitle: commit.message,
+              user: {
+                id: Number(commit.gh_user_id),
+                login: commit.gh_login,
+                type: commit.gh_type,
+              },
+              commitTime: new Date(commit.committed_at),
+            })),
             files: [],
           },
         },
@@ -503,10 +477,7 @@ export class PostgresBackfillRepository {
   }
 }
 
-function groupBy<T, TKey>(
-  items: T[],
-  keyFn: (item: T) => TKey,
-): Map<TKey, T[]> {
+function groupBy<T, TKey>(items: T[], keyFn: (item: T) => TKey): Map<TKey, T[]> {
   const grouped = new Map<TKey, T[]>();
   for (const item of items) {
     const key = keyFn(item);

@@ -14,9 +14,9 @@ test("publishes complete zstd JSON and never replaces another writer's files", a
     expect(JSON.parse(zstdDecompressSync(original).toString())).toEqual({
       original: true,
     });
-    await expect(
-      writeGithubArchive(file, { original: false }, 6),
-    ).rejects.toMatchObject({ code: "EEXIST" });
+    await expect(writeGithubArchive(file, { original: false }, 6)).rejects.toMatchObject({
+      code: "EEXIST",
+    });
     expect(await readFile(file)).toEqual(original);
     expect(await readdir(dir)).toEqual(["capture.json.zst"]);
   } finally {

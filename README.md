@@ -198,8 +198,13 @@ conventions.
 
 ## Contributing
 
-```
-brew install pre-commit
+Local `pnpm install` installs the pre-commit hook using the pinned version of
+prek. Run `pnpm run setup` to reinstall it manually. The hook and CI run the same
+repository-wide formatting check. Markdown and `pnpm-lock.yaml` are excluded.
+
+```sh
+pnpm run format        # Fix formatting
+pnpm run format:check  # Check without writing
 ```
 
 ---

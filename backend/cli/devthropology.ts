@@ -38,12 +38,7 @@ Files must be repository-relative paths:
 export async function main() {
   const [command, ...rawArgs] = process.argv.slice(2);
 
-  if (
-    !command ||
-    command === "help" ||
-    command === "--help" ||
-    command === "-h"
-  ) {
+  if (!command || command === "help" || command === "--help" || command === "-h") {
     console.log(HELP);
     return;
   }
@@ -54,11 +49,7 @@ export async function main() {
 
   const missingEnvVars = REQUIRED_ENV_VARS.filter((name) => !env[name]);
   if (missingEnvVars.length > 0) {
-    fail(
-      `Missing required environment variables: ${missingEnvVars.join(
-        ", ",
-      )}\n\n${HELP}`,
-    );
+    fail(`Missing required environment variables: ${missingEnvVars.join(", ")}\n\n${HELP}`);
   }
 
   const paths = rawArgs
@@ -76,17 +67,14 @@ export async function main() {
   const repo = encodeURIComponent(env.DEVTHROPOLOGY_REPO!);
   const limit = parseLimit(env.DEVTHROPOLOGY_RELATED_FILES_LIMIT);
 
-  const response = await fetch(
-    `${apiUrl}/api/agent-context/${owner}/${repo}/related-files`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ paths, limit }),
+  const response = await fetch(`${apiUrl}/api/agent-context/${owner}/${repo}/related-files`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
     },
-  );
+    body: JSON.stringify({ paths, limit }),
+  });
 
   const responseText = await response.text();
   if (!response.ok) {

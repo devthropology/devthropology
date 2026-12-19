@@ -26,10 +26,8 @@ export class FileSystemService {
     this.repository = repository;
     this.fileSystemTreeBuilder = new FileSystemTreeBuilder();
     this.logFn = loggers?.log ?? ((...args: unknown[]) => console.log(...args));
-    this.warnFn =
-      loggers?.warn ?? ((...args: unknown[]) => console.warn(...args));
-    this.errorFn =
-      loggers?.error ?? ((...args: unknown[]) => console.error(...args));
+    this.warnFn = loggers?.warn ?? ((...args: unknown[]) => console.warn(...args));
+    this.errorFn = loggers?.error ?? ((...args: unknown[]) => console.error(...args));
   }
 
   async getFileSystemTree(
@@ -77,9 +75,7 @@ export class FileSystemService {
         };
       } else {
         // No data in database - return empty result (no fallback computation)
-        this.logFn(
-          `No data in database for repository ${repositoryId} - returning empty result`,
-        );
+        this.logFn(`No data in database for repository ${repositoryId} - returning empty result`);
         return {
           parent_path: parentPath,
           requested_levels: levels,
@@ -87,10 +83,7 @@ export class FileSystemService {
         };
       }
     } catch (error) {
-      this.warnFn(
-        `Database query failed for repository ${repositoryId}:`,
-        error,
-      );
+      this.warnFn(`Database query failed for repository ${repositoryId}:`, error);
       // Return empty result on database error
       return {
         parent_path: parentPath,
@@ -132,19 +125,10 @@ export class FileSystemService {
     // Previously this fetched all sibling nodes via getFileSystemNodes, which for
     // top-level folders loaded the entire tree (~110K rows, ~800ms). The unique
     // index on (repository_id, path) makes this a ~2ms lookup instead.
-    const node = await this.repository.getFileSystemNodeByPath(
-      repositoryId,
-      path,
-    );
+    const node = await this.repository.getFileSystemNodeByPath(repositoryId, path);
     const total = node ? (node.node_data as FileSystemNode).total_prs : 0;
 
-    const prs = await this.repository.getFileSystemPRs(
-      repositoryId,
-      path,
-      type,
-      limit,
-      offset,
-    );
+    const prs = await this.repository.getFileSystemPRs(repositoryId, path, type, limit, offset);
 
     return {
       path,
@@ -168,10 +152,7 @@ export class FileSystemService {
       const pathFilter = "";
       stopWatch.start("Read directory stats");
       // TODO DAN: rename this and move to separate repository
-      const fsActivity = await this.repository.getDirectoryStats(
-        repositoryId,
-        pathFilter,
-      );
+      const fsActivity = await this.repository.getDirectoryStats(repositoryId, pathFilter);
 
       if (fsActivity.length === 0) {
         this.logFn(`No activities found for repository ${repositoryId}`);
@@ -199,9 +180,7 @@ export class FileSystemService {
       );
 
       if (treeData.nodes.size === 0) {
-        this.logFn(
-          `No filesystem data to persist for repository ${repositoryId}`,
-        );
+        this.logFn(`No filesystem data to persist for repository ${repositoryId}`);
         return;
       }
 
@@ -237,9 +216,7 @@ export class FileSystemService {
     }));
   }
 
-  private transformFromComputedNodes(
-    computedNodes: ComputedFileSystemNode[],
-  ): FileSystemNode[] {
+  private transformFromComputedNodes(computedNodes: ComputedFileSystemNode[]): FileSystemNode[] {
     return computedNodes.map((computed) => {
       return computed.node_data as FileSystemNode;
     });

@@ -1,10 +1,5 @@
 import { test } from "vitest";
-import {
-  deepStrictEqual,
-  rejects,
-  strictEqual,
-  throws,
-} from "node:assert/strict";
+import { deepStrictEqual, rejects, strictEqual, throws } from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -64,10 +59,7 @@ test("loadEnv preserves existing env, loads UTF-8 and only ignores missing files
     env.ENV_TEST_EXISTING = "external";
     env.ENV_TEST_EMPTY = "";
     delete env.ENV_TEST_LOADED;
-    await writeFile(
-      path,
-      "ENV_TEST_EXISTING=file\nENV_TEST_EMPTY=file\nENV_TEST_LOADED=é中文\n",
-    );
+    await writeFile(path, "ENV_TEST_EXISTING=file\nENV_TEST_EMPTY=file\nENV_TEST_LOADED=é中文\n");
     await loadEnv(path);
     strictEqual(env.ENV_TEST_EXISTING, "external");
     strictEqual(env.ENV_TEST_EMPTY, "");

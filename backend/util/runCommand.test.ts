@@ -27,10 +27,7 @@ test("runCommand captures UTF-8 output, inherits env and passes arguments withou
     strictEqual(result.success, true);
     strictEqual(result.code, 0);
     strictEqual(result.signal, null);
-    strictEqual(
-      result.stdout,
-      "inherited\noverride\n$(echo not-a-shell); spaces\n",
-    );
+    strictEqual(result.stdout, "inherited\noverride\n$(echo not-a-shell); spaces\n");
     strictEqual(result.stderr, "é中文\n");
   } finally {
     if (previous === undefined) delete process.env[key];

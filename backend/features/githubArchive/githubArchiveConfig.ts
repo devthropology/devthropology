@@ -26,20 +26,14 @@ const s3Schema = z.object({
     .refine((value) => {
       const url = new URL(value);
       return (
-        url.protocol === "https:" &&
-        !url.username &&
-        !url.password &&
-        !url.search &&
-        !url.hash
+        url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash
       );
     }, "Expected HTTPS endpoint without credentials, query or fragment")
     .optional(),
 });
 
 export function readGithubArchiveConfig(env: NodeJS.ProcessEnv) {
-  const values = Object.fromEntries(
-    Object.entries(env).filter(([, v]) => v !== ""),
-  );
+  const values = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== ""));
   const v = schema.parse(values);
   // An unused S3 setting must not prevent local-only archival.
   const s3 = v.GH_ARCHIVE_S3 ? s3Schema.safeParse(values) : undefined;

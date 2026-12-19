@@ -10,10 +10,7 @@ import { RepositoryDetails } from "./models/dbTypes.ts";
 import { mockFetch } from "./test/mock_fetch.ts";
 import { GithubUserFetchError } from "./models/errors/GithubUserFetchError.ts";
 
-async function getRepositoryIdByName(
-  service: Service,
-  name: string,
-): Promise<number> {
+async function getRepositoryIdByName(service: Service, name: string): Promise<number> {
   const repos = await service.getRepositoryDetails();
   const repo = repos.find((r) => r.name === name);
 
@@ -30,8 +27,7 @@ async function createService(): Promise<Service> {
 }
 
 async function createServiceWithGhApi(): Promise<Service> {
-  const { repository, computedUserMetricsRepository, ghApi } =
-    await getTestDatabase();
+  const { repository, computedUserMetricsRepository, ghApi } = await getTestDatabase();
   return new Service(repository, ghApi, computedUserMetricsRepository);
 }
 
@@ -71,9 +67,7 @@ describe("Service Layer Tests", () => {
           () => service.getGithubUserProfile(username),
           (error: unknown) =>
             error instanceof GithubUserFetchError &&
-            error.message.includes(
-              "GitHub user request failed with status 404",
-            ),
+            error.message.includes("GitHub user request failed with status 404"),
         );
       } finally {
         globalThis.fetch = originalFetch;
@@ -98,9 +92,7 @@ describe("Service Layer Tests", () => {
 
       assert(overview?.computedAt);
 
-      const sanitizedOverview = overview
-        ? { ...overview, computedAt: "<computedAt>" }
-        : overview;
+      const sanitizedOverview = overview ? { ...overview, computedAt: "<computedAt>" } : overview;
 
       expect(sanitizedOverview).toMatchSnapshot();
     });
@@ -111,16 +103,11 @@ describe("Service Layer Tests", () => {
       const service = await createService();
       const repoId = await getRepositoryIdByName(service, "tailscale");
 
-      const data = await service.getDashboardData(
-        repoId,
-        new Date("2021-03-15"),
-        12,
-      );
+      const data = await service.getDashboardData(repoId, new Date("2021-03-15"), 12);
 
       for (const week of data.volumeMetrics.weeklyTrends) {
         const avgIsValid =
-          typeof week.avgContributorAgeDays === "number" ||
-          week.avgContributorAgeDays === null;
+          typeof week.avgContributorAgeDays === "number" || week.avgContributorAgeDays === null;
         const medianIsValid =
           typeof week.medianContributorAgeDays === "number" ||
           week.medianContributorAgeDays === null;
@@ -135,16 +122,11 @@ describe("Service Layer Tests", () => {
       const service = await createService();
       const repoId = await getRepositoryIdByName(service, "tailscale");
 
-      const data = await service.getDashboardData(
-        repoId,
-        new Date("2020-05-01"),
-        12,
-      );
+      const data = await service.getDashboardData(repoId, new Date("2020-05-01"), 12);
 
       for (const week of data.volumeMetrics.weeklyTrends) {
         const avgIsValid =
-          typeof week.avgContributorAgeDays === "number" ||
-          week.avgContributorAgeDays === null;
+          typeof week.avgContributorAgeDays === "number" || week.avgContributorAgeDays === null;
         const medianIsValid =
           typeof week.medianContributorAgeDays === "number" ||
           week.medianContributorAgeDays === null;
@@ -179,11 +161,7 @@ describe("Service Layer Tests", () => {
       const service = await createService();
       const repoId = await getRepositoryIdByName(service, "tailscale");
 
-      const tree = await service.getFileSystemTree(
-        repoId,
-        "cmd/tailscale",
-        [3],
-      );
+      const tree = await service.getFileSystemTree(repoId, "cmd/tailscale", [3]);
 
       expect(tree).toMatchSnapshot();
     });
@@ -201,11 +179,7 @@ describe("Service Layer Tests", () => {
       const service = await createService();
       const repoId = await getRepositoryIdByName(service, "tailscale");
 
-      const tree = await service.getFileSystemTree(
-        repoId,
-        "non-existent-path",
-        [2],
-      );
+      const tree = await service.getFileSystemTree(repoId, "non-existent-path", [2]);
 
       expect(tree).toMatchSnapshot();
     });
@@ -216,13 +190,7 @@ describe("Service Layer Tests", () => {
       const service = await createService();
       const repoId = await getRepositoryIdByName(service, "tailscale");
 
-      const result = await service.getFileSystemPRs(
-        repoId,
-        "cmd",
-        "folder",
-        10,
-        0,
-      );
+      const result = await service.getFileSystemPRs(repoId, "cmd", "folder", 10, 0);
 
       expect(result).toMatchSnapshot();
     });
@@ -231,13 +199,7 @@ describe("Service Layer Tests", () => {
       const service = await createService();
       const repoId = await getRepositoryIdByName(service, "tailscale");
 
-      const result = await service.getFileSystemPRs(
-        repoId,
-        "go.sum",
-        "file",
-        10,
-        0,
-      );
+      const result = await service.getFileSystemPRs(repoId, "go.sum", "file", 10, 0);
 
       expect(result).toMatchSnapshot();
     });
@@ -246,13 +208,7 @@ describe("Service Layer Tests", () => {
       const service = await createService();
       const repoId = await getRepositoryIdByName(service, "tailscale");
 
-      const result = await service.getFileSystemPRs(
-        repoId,
-        "non-existent-path",
-        "folder",
-        10,
-        0,
-      );
+      const result = await service.getFileSystemPRs(repoId, "non-existent-path", "folder", 10, 0);
 
       expect(result).toMatchSnapshot();
     });
@@ -261,20 +217,8 @@ describe("Service Layer Tests", () => {
       const service = await createService();
       const repoId = await getRepositoryIdByName(service, "tailscale");
 
-      const page1 = await service.getFileSystemPRs(
-        repoId,
-        "cmd",
-        "folder",
-        2,
-        0,
-      );
-      const page2 = await service.getFileSystemPRs(
-        repoId,
-        "cmd",
-        "folder",
-        2,
-        2,
-      );
+      const page1 = await service.getFileSystemPRs(repoId, "cmd", "folder", 2, 0);
+      const page2 = await service.getFileSystemPRs(repoId, "cmd", "folder", 2, 2);
 
       // Pages should not overlap
       const page1Ids = page1.prs.map((pr) => pr.gh_issue_id);
@@ -344,11 +288,7 @@ describe("Service Layer Tests", () => {
       const service = await createService();
       const repoId = await getRepositoryIdByName(service, "tailscale");
 
-      const pullStats = await service.getUserPullStats(
-        "nonexistentuser",
-        25,
-        repoId,
-      );
+      const pullStats = await service.getUserPullStats("nonexistentuser", 25, repoId);
 
       expect(pullStats).toMatchSnapshot();
     });
@@ -357,18 +297,8 @@ describe("Service Layer Tests", () => {
       const service = await createService();
       const repoId = await getRepositoryIdByName(service, "tailscale");
 
-      const firstPage = await service.getUserPullStats(
-        "danderson",
-        5,
-        repoId,
-        0,
-      );
-      const secondPage = await service.getUserPullStats(
-        "danderson",
-        5,
-        repoId,
-        5,
-      );
+      const firstPage = await service.getUserPullStats("danderson", 5, repoId, 0);
+      const secondPage = await service.getUserPullStats("danderson", 5, repoId, 5);
 
       assertEquals(firstPage.recentPulls.length, 5);
       // Second page should have different items than first page
@@ -470,11 +400,7 @@ describe("Service Layer Tests", () => {
       const service = await createService();
       const repoId = await getRepositoryIdByName(service, "tailscale");
 
-      const reviewStats = await service.getUserReviewStats(
-        "danderson",
-        50,
-        repoId,
-      );
+      const reviewStats = await service.getUserReviewStats("danderson", 50, repoId);
 
       expect(reviewStats).toMatchSnapshot();
     });
@@ -483,11 +409,7 @@ describe("Service Layer Tests", () => {
       const service = await createService();
       const repoId = await getRepositoryIdByName(service, "tailscale");
 
-      const reviewStats = await service.getUserReviewStats(
-        "bradfitz",
-        50,
-        repoId,
-      );
+      const reviewStats = await service.getUserReviewStats("bradfitz", 50, repoId);
 
       expect(reviewStats).toMatchSnapshot();
     });
@@ -496,11 +418,7 @@ describe("Service Layer Tests", () => {
       const service = await createService();
       const repoId = await getRepositoryIdByName(service, "tailscale");
 
-      const reviewStats = await service.getUserReviewStats(
-        "nonexistentuser",
-        50,
-        repoId,
-      );
+      const reviewStats = await service.getUserReviewStats("nonexistentuser", 50, repoId);
 
       assertEquals(reviewStats.recentReviews, []);
     });
@@ -509,18 +427,8 @@ describe("Service Layer Tests", () => {
       const service = await createService();
       const repoId = await getRepositoryIdByName(service, "tailscale");
 
-      const firstPage = await service.getUserReviewStats(
-        "danderson",
-        5,
-        repoId,
-        0,
-      );
-      const secondPage = await service.getUserReviewStats(
-        "danderson",
-        5,
-        repoId,
-        5,
-      );
+      const firstPage = await service.getUserReviewStats("danderson", 5, repoId, 0);
+      const secondPage = await service.getUserReviewStats("danderson", 5, repoId, 5);
 
       assertEquals(firstPage.recentReviews.length, 5);
       // Second page should have different items than first page
@@ -597,10 +505,7 @@ describe("Service Layer Tests", () => {
       const service = await createService();
       const repoId = await getRepositoryIdByName(service, "tailscale");
 
-      const metrics = await service.getUserMonthlyMetrics(
-        repoId,
-        "nonexistentuser",
-      );
+      const metrics = await service.getUserMonthlyMetrics(repoId, "nonexistentuser");
 
       assertEquals(metrics.months.length, 0);
       assertEquals(metrics.prsMerged.length, 0);

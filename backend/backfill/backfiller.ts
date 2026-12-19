@@ -55,10 +55,7 @@ export interface BackfillerOptions {
   repositoryContributorsRepository?: RepositoryContributorsRepository;
 }
 
-export function formatError(
-  error: Error,
-  seen: Set<Error> = new Set(),
-): string {
+export function formatError(error: Error, seen: Set<Error> = new Set()): string {
   if (seen.has(error)) {
     return `[Circular ${error.name}]`;
   }
@@ -73,10 +70,7 @@ export function formatError(
     details[key] = value;
   }
   if (error.cause !== undefined) {
-    details.cause =
-      error.cause instanceof Error
-        ? formatError(error.cause, seen)
-        : error.cause;
+    details.cause = error.cause instanceof Error ? formatError(error.cause, seen) : error.cause;
   }
   if (Object.keys(details).length === 0) {
     return label;
@@ -130,8 +124,7 @@ export class Backfiller {
     this.userRelationshipService = options?.userRelationshipService;
     this.teamRepository = options?.teamRepository;
     this.trendsRepository = options?.trendsRepository;
-    this.repositoryContributorsRepository =
-      options?.repositoryContributorsRepository;
+    this.repositoryContributorsRepository = options?.repositoryContributorsRepository;
 
     // Always create FileSystemService - persistence will only work for PostgreSQL
     // NOTE: Cache and fallback computation disabled for testing database performance
@@ -141,19 +134,12 @@ export class Backfiller {
       error: (...args: unknown[]) => this.logError(...args),
     });
 
-    if (
-      repo instanceof PostgresRepository &&
-      !this.computedUserMetricsRepository
-    ) {
-      throw new Error(
-        "ComputedUserMetricsRepository must be provided for PostgreSQL backfills",
-      );
+    if (repo instanceof PostgresRepository && !this.computedUserMetricsRepository) {
+      throw new Error("ComputedUserMetricsRepository must be provided for PostgreSQL backfills");
     }
 
     if (repo instanceof PostgresRepository && !this.trendsRepository) {
-      throw new Error(
-        "TrendsRepository must be provided for PostgreSQL backfills",
-      );
+      throw new Error("TrendsRepository must be provided for PostgreSQL backfills");
     }
   }
 
@@ -196,11 +182,7 @@ export class Backfiller {
     return result;
   }
 
-  private printTimingSummary(
-    name: string,
-    startedAt: number,
-    timings: Map<string, number>,
-  ): void {
+  private printTimingSummary(name: string, startedAt: number, timings: Map<string, number>): void {
     const totalElapsed = Date.now() - startedAt;
     const entries = [...timings.entries(), ["Total", totalElapsed] as const];
 
@@ -215,9 +197,7 @@ export class Backfiller {
     const lines: string[] = [];
     lines.push(`${name}:`);
     for (const [key, value] of entries) {
-      const msg = `  ${key}${" ".repeat(spacesBetween - key.length)}${this.formatDuration(
-        value,
-      )}`;
+      const msg = `  ${key}${" ".repeat(spacesBetween - key.length)}${this.formatDuration(value)}`;
       lines.push(msg);
     }
 
@@ -241,18 +221,13 @@ export class Backfiller {
     }
   }
 
-  private async runPostProcessing(
-    timingSummary: Map<string, number>,
-  ): Promise<void> {
+  private async runPostProcessing(timingSummary: Map<string, number>): Promise<void> {
     if (!(this.repo instanceof PostgresRepository)) {
       return;
     }
 
     const postgresRepo = this.repo;
-    const repoId = await postgresRepo.getRepositoryId(
-      this.api.owner,
-      this.api.repo,
-    );
+    const repoId = await postgresRepo.getRepositoryId(this.api.owner, this.api.repo);
     const parallelTasks: Promise<unknown>[] = [
       this.timeOperation(
         "Repository overview",
@@ -265,10 +240,7 @@ export class Backfiller {
       parallelTasks.push(
         this.timeOperation(
           "Computed user metrics",
-          () =>
-            this.computedUserMetricsRepository!.recomputeAllMetricsForRepository(
-              repoId,
-            ),
+          () => this.computedUserMetricsRepository!.recomputeAllMetricsForRepository(repoId),
           timingSummary,
         ),
       );
@@ -277,9 +249,7 @@ export class Backfiller {
         this.timeOperation(
           "Computed pull request metrics",
           () =>
-            this.computedUserMetricsRepository!.recomputePullRequestMetricsForRepository(
-              repoId,
-            ),
+            this.computedUserMetricsRepository!.recomputePullRequestMetricsForRepository(repoId),
           timingSummary,
         ),
       );
@@ -301,10 +271,7 @@ export class Backfiller {
           "User relationships",
           async () => {
             for (const period of RELATIONSHIP_PERIODS) {
-              await this.userRelationshipService!.recomputeForRepository(
-                repoId,
-                period,
-              );
+              await this.userRelationshipService!.recomputeForRepository(repoId, period);
             }
           },
           timingSummary,
@@ -324,10 +291,7 @@ export class Backfiller {
       parallelTasks.push(
         this.timeOperation(
           "Repository contributors",
-          () =>
-            this.repositoryContributorsRepository!.recomputeForRepository(
-              repoId,
-            ),
+          () => this.repositoryContributorsRepository!.recomputeForRepository(repoId),
           timingSummary,
         ),
       );
@@ -372,23 +336,12 @@ export class Backfiller {
   private async forUsersInternal(users: string[]) {
     const startingLimit = await this.printRateLimit();
     for (const user of users) {
-      const pullRequestNumbersByUser = (await this.getPrsToProcess(user)).slice(
-        0,
-        5,
-      );
-      this.log(
-        "Processing user " +
-          user +
-          " with " +
-          pullRequestNumbersByUser.length +
-          " PRs",
-      );
+      const pullRequestNumbersByUser = (await this.getPrsToProcess(user)).slice(0, 5);
+      this.log("Processing user " + user + " with " + pullRequestNumbersByUser.length + " PRs");
       for (let i = 0; i < pullRequestNumbersByUser.length; i++) {
         await this.processIssue(pullRequestNumbersByUser[i]);
         if (i % 10 === 0 && i > 0) {
-          this.log(
-            "Processed PRs " + i + "/" + pullRequestNumbersByUser.length,
-          );
+          this.log("Processed PRs " + i + "/" + pullRequestNumbersByUser.length);
         }
       }
     }
@@ -432,9 +385,7 @@ export class Backfiller {
     maxRecordsToProcess: number,
     options: { skipOpenNonPullRequests: boolean; startIssueNumber?: number },
   ): Promise<BackfillProgress> {
-    return this.withArchiveUploads(() =>
-      this.backfillFromLatestRun(maxRecordsToProcess, options),
-    );
+    return this.withArchiveUploads(() => this.backfillFromLatestRun(maxRecordsToProcess, options));
   }
 
   private async backfillFromLatestRun(
@@ -459,17 +410,13 @@ export class Backfiller {
     const closedIssues = await this.repo.getClosedIssues();
     const processed = new Set<number>(closedIssues);
 
-    const loadedParts = [
-      `${closedIssues.length.toLocaleString()} closed issues`,
-    ];
+    const loadedParts = [`${closedIssues.length.toLocaleString()} closed issues`];
     if (options.skipOpenNonPullRequests) {
       const openNonPullRequests = await this.repo.getOpenNonPullRequestIssues();
       for (const issueId of openNonPullRequests) {
         processed.add(issueId);
       }
-      loadedParts.push(
-        `${openNonPullRequests.length.toLocaleString()} open non-PR issues`,
-      );
+      loadedParts.push(`${openNonPullRequests.length.toLocaleString()} open non-PR issues`);
     }
     this.log(
       `Loaded ${loadedParts.join(" and ")} (${this.formatDuration(Date.now() - loadSyncedStart)})`,
@@ -523,9 +470,7 @@ export class Backfiller {
     //  this.repo.close();
     const endLimit = await this.printRateLimit();
     this.log("Rate limit used: " + (startingLimit - endLimit));
-    this.log(
-      `Records processed: ${recordsProcessed} Skipped: ${skippedIssues.length}`,
-    );
+    this.log(`Records processed: ${recordsProcessed} Skipped: ${skippedIssues.length}`);
 
     return {
       requestedCount: maxRecordsToProcess,
@@ -547,9 +492,7 @@ export class Backfiller {
     this.log("Loading lowest synced issue from database...");
     const lowestIssueStart = Date.now();
     const lastProcessedIssue = await this.repo.getLowestIssueId();
-    const lowestIssueDuration = this.formatDuration(
-      Date.now() - lowestIssueStart,
-    );
+    const lowestIssueDuration = this.formatDuration(Date.now() - lowestIssueStart);
     if (lastProcessedIssue > 1) {
       this.log(
         `Resuming backward from #${lastProcessedIssue - 1} (up to ${maxRecordsToProcess.toLocaleString()} issues, loaded in ${lowestIssueDuration})...`,
@@ -688,10 +631,7 @@ export class Backfiller {
 
     const daysAgo = new Date();
     daysAgo.setDate(daysAgo.getDate() - 1);
-    const openPrsToSkip = await this.repo.getOpenPullRequestsToSkip(
-      userName,
-      daysAgo,
-    );
+    const openPrsToSkip = await this.repo.getOpenPullRequestsToSkip(userName, daysAgo);
     openPrsToSkip.forEach((openPr) => allPrsSet.delete(openPr));
     return Array.from(allPrsSet);
   }
@@ -720,8 +660,7 @@ export class Backfiller {
     }
 
     const pgRepo = this.repo as PostgresRepository;
-    const usersNeedingProfile =
-      await pgRepo.getUsersNeedingProfileSync(profileCutoffDate);
+    const usersNeedingProfile = await pgRepo.getUsersNeedingProfileSync(profileCutoffDate);
 
     await this.syncGithubProfileUsers(
       pgRepo,
@@ -760,9 +699,7 @@ export class Backfiller {
       return;
     }
 
-    this.log(
-      `Found ${usersNeedingProfile.length} users needing GitHub profile sync`,
-    );
+    this.log(`Found ${usersNeedingProfile.length} users needing GitHub profile sync`);
 
     const startingLimit = await this.printRateLimit();
     let synced = 0;
@@ -773,16 +710,9 @@ export class Backfiller {
       try {
         const profile = await this.api.getUserProfile(user.gh_user_id);
         if (profile.type != null) {
-          await pgRepo.updateGithubUserType(
-            user.user_id,
-            user.gh_user_id,
-            profile.type,
-          );
+          await pgRepo.updateGithubUserType(user.user_id, user.gh_user_id, profile.type);
         }
-        await pgRepo.upsertUserProfile(
-          user.user_id,
-          toGithubUserProfileSnapshot(profile),
-        );
+        await pgRepo.upsertUserProfile(user.user_id, toGithubUserProfileSnapshot(profile));
         synced++;
 
         if (synced % 10 === 0 || synced === usersNeedingProfile.length) {
@@ -790,9 +720,7 @@ export class Backfiller {
         }
       } catch (error) {
         if (error instanceof RateExceededError) {
-          this.logError(
-            `Rate limit exceeded after syncing ${synced} profiles. Stopping.`,
-          );
+          this.logError(`Rate limit exceeded after syncing ${synced} profiles. Stopping.`);
           break;
         }
 
@@ -840,10 +768,7 @@ export class Backfiller {
     }
 
     const pgRepo = this.repo as PostgresRepository;
-    const repositoryId = await pgRepo.getRepositoryId(
-      this.api.owner,
-      this.api.repo,
-    );
+    const repositoryId = await pgRepo.getRepositoryId(this.api.owner, this.api.repo);
     const orgTeams = await this.api.getOrgTeams(this.api.owner);
 
     if (orgTeams.length === 0) {
@@ -888,9 +813,7 @@ export class Backfiller {
       this.log(`Synced ${members.length} members for team ${team.slug}`);
     }
 
-    this.log(
-      `GitHub team sync complete: ${relevantCount} repository teams synced`,
-    );
+    this.log(`GitHub team sync complete: ${relevantCount} repository teams synced`);
   }
 
   private buildProblematicIssue(

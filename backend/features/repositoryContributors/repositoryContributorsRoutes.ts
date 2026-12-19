@@ -29,8 +29,7 @@ export function registerRepositoryContributorsRoutes(
         if (!monthsParam) {
           return c.json(
             {
-              error:
-                "months query parameter is required (positive integer or 'all')",
+              error: "months query parameter is required (positive integer or 'all')",
             },
             400,
           );
@@ -42,10 +41,7 @@ export function registerRepositoryContributorsRoutes(
             : Number.parseInt(monthsParam, 10);
 
         if (!Number.isFinite(months) || months <= 0) {
-          return c.json(
-            { error: "months must be a positive integer or 'all'" },
-            400,
-          );
+          return c.json({ error: "months must be a positive integer or 'all'" }, 400);
         }
 
         const response = await deps

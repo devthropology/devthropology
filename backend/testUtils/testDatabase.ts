@@ -5,10 +5,7 @@ import { GhApi } from "../api/ghApi.ts";
 import { Backfiller } from "../backfill/backfiller.ts";
 import { JsonValue, mockFetch, MockUrls } from "../test/mock_fetch.ts";
 import { z } from "zod";
-import {
-  PostgreSqlContainer,
-  StartedPostgreSqlContainer,
-} from "@testcontainers/postgresql";
+import { PostgreSqlContainer, StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import postgres from "postgres";
 import { tmpdir } from "node:os";
 import { readdir, readFile } from "node:fs/promises";
@@ -56,11 +53,7 @@ const workerDatabaseLeases = new Map<string, ReturnType<typeof postgres>>();
 
 afterAll(async () => {
   await workerSql?.end({ timeout: 1 });
-  await Promise.all(
-    [...workerDatabaseLeases.values()].map((lease) =>
-      lease.end({ timeout: 1 }),
-    ),
-  );
+  await Promise.all([...workerDatabaseLeases.values()].map((lease) => lease.end({ timeout: 1 })));
   workerDatabaseLeases.clear();
 });
 const seededWorkerDatabaseName = workerDatabaseName(SEEDED_WORKER_PREFIX);
@@ -91,13 +84,8 @@ export async function getTestDatabase(): Promise<{
   workerSql ??= createSqlClient(connectionString);
 
   const testRepo = TEST_REPOSITORIES[0];
-  const repository = new PostgresRepository(
-    testRepo.org,
-    testRepo.name,
-    workerSql,
-  );
-  const computedUserMetricsRepository =
-    new PostgresComputedUserMetricsRepository(workerSql);
+  const repository = new PostgresRepository(testRepo.org, testRepo.name, workerSql);
+  const computedUserMetricsRepository = new PostgresComputedUserMetricsRepository(workerSql);
   const ghApi = new GhApi(testRepo.org, testRepo.name, "testuser", "testtoken");
 
   return {
@@ -173,35 +161,20 @@ async function createWorkerDatabase(
 
   const container = await getContainer();
   const baseConnectionString = container.getConnectionUri();
-  const adminSql = createSqlClient(
-    connectionStringForDatabase(baseConnectionString, "postgres"),
-  );
+  const adminSql = createSqlClient(connectionStringForDatabase(baseConnectionString, "postgres"));
   // Run all admin queries on the reserved connection so setup also works with
   // PG_POOL_MAX=1 while retaining the session-level advisory lock.
   const lock = await adminSql.reserve();
   const start = performance.now();
 
   try {
-    await lock`SELECT pg_advisory_lock(${FIXTURE_LOCK_KEYS[0]}, ${
-      FIXTURE_LOCK_KEYS[1]
-    })`;
+    await lock`SELECT pg_advisory_lock(${FIXTURE_LOCK_KEYS[0]}, ${FIXTURE_LOCK_KEYS[1]})`;
     try {
-      await ensureTemplate(
-        lock,
-        baseConnectionString,
-        templateName,
-        templateRevision,
-        initialize,
-      );
+      await ensureTemplate(lock, baseConnectionString, templateName, templateRevision, initialize);
       await removeInactiveWorkerDatabases(lock);
-      await lock.unsafe(
-        `CREATE DATABASE "${databaseName}" WITH TEMPLATE "${templateName}"`,
-      );
+      await lock.unsafe(`CREATE DATABASE "${databaseName}" WITH TEMPLATE "${templateName}"`);
 
-      const connectionString = connectionStringForDatabase(
-        baseConnectionString,
-        databaseName,
-      );
+      const connectionString = connectionStringForDatabase(baseConnectionString, databaseName);
       // Keep a live connection while this worker runs. Other workers use it to
       // distinguish active databases from stale clones left by an interrupted run.
       const lease = postgres(connectionString, {
@@ -213,15 +186,13 @@ async function createWorkerDatabase(
       workerDatabaseLeases.set(databaseName, lease);
       await lease`SELECT 1`;
       console.log(
-        `✅ PostgreSQL test database ready: ${databaseName} (${(
-          performance.now() - start
-        ).toFixed(1)}ms)`,
+        `✅ PostgreSQL test database ready: ${databaseName} (${(performance.now() - start).toFixed(
+          1,
+        )}ms)`,
       );
       return connectionString;
     } finally {
-      await lock`SELECT pg_advisory_unlock(${FIXTURE_LOCK_KEYS[0]}, ${
-        FIXTURE_LOCK_KEYS[1]
-      })`;
+      await lock`SELECT pg_advisory_unlock(${FIXTURE_LOCK_KEYS[0]}, ${FIXTURE_LOCK_KEYS[1]})`;
     }
   } finally {
     lock.release();
@@ -250,12 +221,8 @@ async function ensureTemplate(
   await adminSql.unsafe(`CREATE DATABASE "${templateName}"`);
 
   try {
-    await initialize(
-      connectionStringForDatabase(baseConnectionString, templateName),
-    );
-    await adminSql.unsafe(
-      `COMMENT ON DATABASE "${templateName}" IS '${readyMarker}'`,
-    );
+    await initialize(connectionStringForDatabase(baseConnectionString, templateName));
+    await adminSql.unsafe(`COMMENT ON DATABASE "${templateName}" IS '${readyMarker}'`);
     console.log(`✅ PostgreSQL test template initialized: ${templateName}`);
   } catch (error) {
     await adminSql.unsafe(`DROP DATABASE "${templateName}" WITH (FORCE)`);
@@ -271,42 +238,21 @@ async function initializeSeededTemplate(connectionString: string) {
   try {
     const testRepo = TEST_REPOSITORIES[0];
     const repository = new PostgresRepository(testRepo.org, testRepo.name, sql);
-    const computedUserMetricsRepository =
-      new PostgresComputedUserMetricsRepository(sql);
-    const userRelationshipRepository = new PostgresUserRelationshipRepository(
-      sql,
-    );
-    const ghApi = new GhApi(
-      testRepo.org,
-      testRepo.name,
-      "testuser",
-      "testtoken",
-    );
+    const computedUserMetricsRepository = new PostgresComputedUserMetricsRepository(sql);
+    const userRelationshipRepository = new PostgresUserRelationshipRepository(sql);
+    const ghApi = new GhApi(testRepo.org, testRepo.name, "testuser", "testtoken");
 
-    await loadTestData(
-      testRepo.jsonlFile,
-      testRepo.org,
-      testRepo.name,
-      testRepo.maxRecords,
-    );
+    await loadTestData(testRepo.jsonlFile, testRepo.org, testRepo.name, testRepo.maxRecords);
 
     const backfiller = new Backfiller(ghApi, repository, {
       silent: true,
       computedUserMetricsRepository,
-      userRelationshipService: new UserRelationshipService(
-        userRelationshipRepository,
-      ),
+      userRelationshipService: new UserRelationshipService(userRelationshipRepository),
       trendsRepository: new TrendsRepository(sql),
-      repositoryContributorsRepository: new RepositoryContributorsRepository(
-        sql,
-      ),
+      repositoryContributorsRepository: new RepositoryContributorsRepository(sql),
     });
     await backfiller.backfillFromLatest(testRepo.maxRecords);
-    console.log(
-      `✅ Tailscale fixture loaded (${(performance.now() - start).toFixed(
-        1,
-      )}ms)`,
-    );
+    console.log(`✅ Tailscale fixture loaded (${(performance.now() - start).toFixed(1)}ms)`);
   } finally {
     await sql.end({ timeout: 1 });
   }
@@ -344,10 +290,7 @@ async function removeInactiveWorkerDatabases(adminSql: postgres.ReservedSql) {
 
 function getSchemaMigrationVersion(): Promise<string> {
   schemaMigrationVersionPromise ??= (async () => {
-    const directory = new URL(
-      "../schema_migrations/postgres/",
-      import.meta.url,
-    );
+    const directory = new URL("../schema_migrations/postgres/", import.meta.url);
     const filenames: string[] = [];
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       if (entry.isFile() && /^\d+_.*\.sql$/.test(entry.name)) {
@@ -362,33 +305,24 @@ function getSchemaMigrationVersion(): Promise<string> {
     // migrations, and branch switches must invalidate both schema templates.
     const migrations: [string, string][] = [];
     for (const filename of filenames) {
-      migrations.push([
-        filename,
-        await readFile(new URL(filename, directory), "utf8"),
-      ]);
+      migrations.push([filename, await readFile(new URL(filename, directory), "utf8")]);
     }
     const digest = await crypto.subtle.digest(
       "SHA-256",
       new TextEncoder().encode(JSON.stringify(migrations)),
     );
-    return Array.from(new Uint8Array(digest), (byte) =>
-      byte.toString(16).padStart(2, "0"),
-    ).join("");
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(
+      "",
+    );
   })();
   return schemaMigrationVersionPromise;
 }
 
 function workerDatabaseName(prefix: string): string {
-  return `${prefix}${process.pid}_${crypto
-    .randomUUID()
-    .replaceAll("-", "")
-    .slice(0, 12)}`;
+  return `${prefix}${process.pid}_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
 }
 
-function connectionStringForDatabase(
-  connectionString: string,
-  databaseName: string,
-): string {
+function connectionStringForDatabase(connectionString: string, databaseName: string): string {
   const url = new URL(connectionString);
   url.pathname = `/${databaseName}`;
   return url.toString();
@@ -420,12 +354,7 @@ export async function runMigrations(connectionString: string) {
   console.log(`✅ PostgreSQL schema migrations completed (${elapsed}ms)`);
 }
 
-async function loadTestData(
-  filePath: string,
-  org: string,
-  repo: string,
-  number: number,
-) {
+async function loadTestData(filePath: string, org: string, repo: string, number: number) {
   const lineSchema = z.record(
     z.string().transform((key: string) => Number(key)),
     z.array(

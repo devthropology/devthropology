@@ -1,8 +1,5 @@
 import { test } from "vitest";
-import {
-  deepStrictEqual as assertEquals,
-  rejects as assertRejects,
-} from "node:assert/strict";
+import { deepStrictEqual as assertEquals, rejects as assertRejects } from "node:assert/strict";
 import { GhApi } from "./ghApi.ts";
 
 test("GhApi uses injected credentials on each request and preserves legacy callers", async () => {
@@ -27,9 +24,7 @@ test("GhApi uses injected credentials on each request and preserves legacy calle
       "Bearer app-2",
       `Basic ${btoa("legacy:key")}`,
       null,
-      `Basic ${btoa(
-        String.fromCharCode(...new TextEncoder().encode("usér:tøken")),
-      )}`,
+      `Basic ${btoa(String.fromCharCode(...new TextEncoder().encode("usér:tøken")))}`,
     ]);
   } finally {
     globalThis.fetch = original;

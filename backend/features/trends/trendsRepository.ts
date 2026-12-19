@@ -433,9 +433,7 @@ export class TrendsRepository {
     });
   }
 
-  async getComputedMonthly(
-    repositoryId: number,
-  ): Promise<ComputedTrendsMonthly[]> {
+  async getComputedMonthly(repositoryId: number): Promise<ComputedTrendsMonthly[]> {
     const rows = await this.sql<ComputedTrendsMonthly[]>`
       SELECT
         repository_id,
@@ -525,9 +523,7 @@ export class TrendsRepository {
     return rows.map((row) => ComputedTrendsMonthlySizeBucketSchema.parse(row));
   }
 
-  async getComputedMonthlyAiModels(
-    repositoryId: number,
-  ): Promise<ComputedTrendsMonthlyAiModel[]> {
+  async getComputedMonthlyAiModels(repositoryId: number): Promise<ComputedTrendsMonthlyAiModel[]> {
     const rows = await this.sql<ComputedTrendsMonthlyAiModel[]>`
       SELECT
         repository_id,
@@ -550,11 +546,7 @@ export class TrendsRepository {
     repositoryId: number,
     teamSlug?: string,
   ): Promise<TrendsReviewRoundsInsightsResponse> {
-    const rawData = await getTrendsReviewRoundsInsights(
-      this.sql,
-      repositoryId,
-      teamSlug,
-    );
+    const rawData = await getTrendsReviewRoundsInsights(this.sql, repositoryId, teamSlug);
     return TrendsReviewRoundsInsightsResponseSchema.parse({
       points: rawData,
     });
@@ -564,11 +556,7 @@ export class TrendsRepository {
     repositoryId: number,
     teamSlug?: string,
   ): Promise<TrendsPrSizeInsightsResponse> {
-    const rawData = await getTrendsPrSizeInsights(
-      this.sql,
-      repositoryId,
-      teamSlug,
-    );
+    const rawData = await getTrendsPrSizeInsights(this.sql, repositoryId, teamSlug);
     return TrendsPrSizeInsightsResponseSchema.parse({
       points: rawData,
     });
@@ -633,13 +621,11 @@ export class TrendsRepository {
       });
     }
 
-    const hydratedModelPoints = Array.from(hydratedPointMap.values()).sort(
-      (left, right) => {
-        if (left.year !== right.year) return left.year - right.year;
-        if (left.month !== right.month) return left.month - right.month;
-        return left.model.localeCompare(right.model);
-      },
-    );
+    const hydratedModelPoints = Array.from(hydratedPointMap.values()).sort((left, right) => {
+      if (left.year !== right.year) return left.year - right.year;
+      if (left.month !== right.month) return left.month - right.month;
+      return left.model.localeCompare(right.model);
+    });
 
     return TrendsAiAssistedInsightsResponseSchema.parse({
       points: rawSummaryPoints,
@@ -658,9 +644,7 @@ export function normalizeAiAssistedModel(model: string): string {
 
   if (providerMatch) {
     const [, family, major, minor] = providerMatch;
-    return `Claude ${family.charAt(0).toUpperCase()}${family.slice(
-      1,
-    )} ${major}.${minor}`;
+    return `Claude ${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}.${minor}`;
   }
 
   return trimmed;

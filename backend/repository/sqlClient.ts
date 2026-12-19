@@ -44,27 +44,15 @@ function parseEnvIntWithFallbacks(names: string[], fallback: number): number {
 function resolvePoolOptions(): PoolOptions {
   return {
     max: parseEnvInt("PG_POOL_MAX", DEFAULT_OPTIONS.max),
-    idle_timeout: parseEnvInt(
-      "PG_POOL_IDLE_TIMEOUT",
-      DEFAULT_OPTIONS.idle_timeout,
-    ),
-    max_lifetime: parseEnvInt(
-      "PG_POOL_MAX_LIFETIME",
-      DEFAULT_OPTIONS.max_lifetime,
-    ),
-    connect_timeout: parseEnvInt(
-      "PG_CONNECT_TIMEOUT",
-      DEFAULT_OPTIONS.connect_timeout,
-    ),
+    idle_timeout: parseEnvInt("PG_POOL_IDLE_TIMEOUT", DEFAULT_OPTIONS.idle_timeout),
+    max_lifetime: parseEnvInt("PG_POOL_MAX_LIFETIME", DEFAULT_OPTIONS.max_lifetime),
+    connect_timeout: parseEnvInt("PG_CONNECT_TIMEOUT", DEFAULT_OPTIONS.connect_timeout),
   };
 }
 
 function resolveReportPoolOptions(): PoolOptions {
   return {
-    max: parseEnvIntWithFallbacks(
-      ["PG_REPORT_POOL_MAX", "PG_POOL_MAX"],
-      DEFAULT_OPTIONS.max,
-    ),
+    max: parseEnvIntWithFallbacks(["PG_REPORT_POOL_MAX", "PG_POOL_MAX"], DEFAULT_OPTIONS.max),
     idle_timeout: parseEnvIntWithFallbacks(
       ["PG_REPORT_POOL_IDLE_TIMEOUT", "PG_POOL_IDLE_TIMEOUT"],
       DEFAULT_OPTIONS.idle_timeout,
@@ -92,11 +80,7 @@ function formatConnectionInfo(connectionString: string): string {
   }
 }
 
-function logPoolCreation(
-  connectionString: string,
-  options: PoolOptions,
-  label: string,
-) {
+function logPoolCreation(connectionString: string, options: PoolOptions, label: string) {
   console.log(
     `sqlclient: ${label} pool created for ${formatConnectionInfo(
       connectionString,

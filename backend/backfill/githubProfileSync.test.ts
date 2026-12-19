@@ -14,9 +14,7 @@ it("fills missing types, retries permission failures and defers 404s to cutoff r
   const api = new GhApi("org", "repo", "", undefined);
   const sync = new Backfiller(api, repo, {
     silent: true,
-    computedUserMetricsRepository: new PostgresComputedUserMetricsRepository(
-      sql,
-    ),
+    computedUserMetricsRepository: new PostgresComputedUserMetricsRepository(sql),
     trendsRepository: new TrendsRepository(sql),
   });
   const requests: string[] = [];
@@ -69,12 +67,7 @@ it("fills missing types, retries permission failures and defers 404s to cutoff r
     expect(await types()).toEqual(["Bot", "Bot", null]);
     unavailable = false;
     await sync.syncUnsyncedGithubProfiles();
-    expect(requests).toEqual([
-      "/user/100",
-      "/user/101",
-      "/user/102",
-      "/user/100",
-    ]);
+    expect(requests).toEqual(["/user/100", "/user/101", "/user/102", "/user/100"]);
     expect(await types()).toEqual(["User", "Bot", null]);
 
     await sync.syncGithubProfiles(new Date(Date.now() + 60_000));

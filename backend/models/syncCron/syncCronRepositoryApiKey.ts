@@ -7,16 +7,10 @@ export const SyncCronRepositoryApiKeySchema = z.object({
   active: z.coerce.boolean(),
   inserted_at: z
     .union([z.string(), z.date()])
-    .transform((value) =>
-      value instanceof Date ? value.toISOString() : value,
-    ),
+    .transform((value) => (value instanceof Date ? value.toISOString() : value)),
   updated_at: z
     .union([z.string(), z.date()])
-    .transform((value) =>
-      value instanceof Date ? value.toISOString() : value,
-    ),
+    .transform((value) => (value instanceof Date ? value.toISOString() : value)),
 });
 
-export type SyncCronRepositoryApiKey = z.infer<
-  typeof SyncCronRepositoryApiKeySchema
->;
+export type SyncCronRepositoryApiKey = z.infer<typeof SyncCronRepositoryApiKeySchema>;

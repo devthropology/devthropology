@@ -16,8 +16,7 @@ async function createRepositoryContributorsService() {
 
 describe("RepositoryContributorsService", () => {
   it("returns monthly contributor snapshot", async () => {
-    const { service, repository, sql } =
-      await createRepositoryContributorsService();
+    const { service, repository, sql } = await createRepositoryContributorsService();
 
     try {
       await repository.recomputeForRepository(1);
@@ -31,17 +30,13 @@ describe("RepositoryContributorsService", () => {
   });
 
   it("counts contributors only in months with qualifying activity", async () => {
-    const { service, repository, sql } =
-      await createRepositoryContributorsService();
+    const { service, repository, sql } = await createRepositoryContributorsService();
 
     try {
       const repositoryId = await seedContributorFixture(sql);
       await repository.recomputeForRepository(repositoryId);
 
-      const response = await service.getMonthly(
-        repositoryId,
-        Number.MAX_SAFE_INTEGER,
-      );
+      const response = await service.getMonthly(repositoryId, Number.MAX_SAFE_INTEGER);
       const byMonth = new Map(
         response.months.map((entry) => [`${entry.year}-${entry.month}`, entry]),
       );
@@ -53,32 +48,20 @@ describe("RepositoryContributorsService", () => {
 
       const sameMonth = byMonth.get("2024-1")!;
       assertEquals(
-        sameMonth.active.contributors.some((c) =>
-          c.login.startsWith("same-month"),
-        ),
+        sameMonth.active.contributors.some((c) => c.login.startsWith("same-month")),
         true,
       );
       assertEquals(
-        sameMonth.new.contributors.some((c) =>
-          c.login.startsWith("same-month"),
-        ),
+        sameMonth.new.contributors.some((c) => c.login.startsWith("same-month")),
         true,
       );
       assertEquals(
-        sameMonth.churned.contributors.some((c) =>
-          c.login.startsWith("same-month"),
-        ),
+        sameMonth.churned.contributors.some((c) => c.login.startsWith("same-month")),
         true,
       );
-      assertEquals(
-        sameMonth.active.count,
-        sameMonth.active.contributors.length,
-      );
+      assertEquals(sameMonth.active.count, sameMonth.active.contributors.length);
       assertEquals(sameMonth.new.count, sameMonth.new.contributors.length);
-      assertEquals(
-        sameMonth.churned.count,
-        sameMonth.churned.contributors.length,
-      );
+      assertEquals(sameMonth.churned.count, sameMonth.churned.contributors.length);
     } finally {
       await sql.end();
     }
@@ -96,12 +79,8 @@ async function seedContributorFixture(sql: SqlClient): Promise<number> {
   const users = await sql<{ user_id: number; gh_login: string }[]>`
     INSERT INTO "user" (gh_user_id, gh_login)
     VALUES
-      (${
-        10_000_000 + Number.parseInt(suffix.slice(0, 4), 16)
-      }, ${`gap-user-${suffix}`}),
-      (${
-        20_000_000 + Number.parseInt(suffix.slice(4), 16)
-      }, ${`same-month-${suffix}`})
+      (${10_000_000 + Number.parseInt(suffix.slice(0, 4), 16)}, ${`gap-user-${suffix}`}),
+      (${20_000_000 + Number.parseInt(suffix.slice(4), 16)}, ${`same-month-${suffix}`})
     RETURNING user_id, gh_login
   `;
 

@@ -10,6 +10,4 @@ export const PullRequestEnhancedStatsSchema = z.object({
   aiAssistedModel: z.string().nullable(),
 });
 
-export type PullRequestEnhancedStats = z.infer<
-  typeof PullRequestEnhancedStatsSchema
->;
+export type PullRequestEnhancedStats = z.infer<typeof PullRequestEnhancedStatsSchema>;

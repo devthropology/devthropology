@@ -1,9 +1,6 @@
 import { Context, Next } from "hono";
 import type { AuthenticationService } from "../authenticationService.ts";
-import {
-  MAX_DEBUG_SLEEP_MS,
-  parseDurationMs,
-} from "../../shared/util/debugSleep.ts";
+import { MAX_DEBUG_SLEEP_MS, parseDurationMs } from "../../shared/util/debugSleep.ts";
 import { sleep } from "../util/sleep.ts";
 
 const MAX_DEBUG_SLEEP_STATE_KEYS = 1000;
@@ -22,19 +19,13 @@ type DebugSleepConfig = {
 type AuthenticationServiceLike = Pick<AuthenticationService, "validateToken">;
 
 function resolveDebugSleepConfig(request: Request): DebugSleepConfig | null {
-  const sleepMs = parseDurationMs(
-    request.headers.get("x-debug-sleep-ms"),
-    MAX_DEBUG_SLEEP_MS,
-  );
+  const sleepMs = parseDurationMs(request.headers.get("x-debug-sleep-ms"), MAX_DEBUG_SLEEP_MS);
   if (sleepMs === null) {
     return null;
   }
 
   const reduceByMs =
-    parseDurationMs(
-      request.headers.get("x-debug-sleep-reduce-by-ms"),
-      MAX_DEBUG_SLEEP_MS,
-    ) ?? 0;
+    parseDurationMs(request.headers.get("x-debug-sleep-reduce-by-ms"), MAX_DEBUG_SLEEP_MS) ?? 0;
 
   return { sleepMs, reduceByMs };
 }
@@ -88,10 +79,7 @@ function resolveAppliedDebugSleep(
     existingState.initialSleepMs !== config.sleepMs ||
     existingState.reduceByMs !== config.reduceByMs
   ) {
-    if (
-      !existingState &&
-      debugSleepStateByKey.size >= MAX_DEBUG_SLEEP_STATE_KEYS
-    ) {
+    if (!existingState && debugSleepStateByKey.size >= MAX_DEBUG_SLEEP_STATE_KEYS) {
       debugSleepStateByKey.clear();
     }
 
@@ -119,10 +107,7 @@ export function createDebugSleepMiddleware(
 
   return async (c: Context, next: Next) => {
     const debugSleepConfig = resolveDebugSleepConfig(c.req.raw);
-    if (
-      debugSleepConfig &&
-      (await isDebugSleepAuthorized(c.req.raw, getAuthenticationService()))
-    ) {
+    if (debugSleepConfig && (await isDebugSleepAuthorized(c.req.raw, getAuthenticationService()))) {
       const url = new URL(c.req.url);
       const { appliedSleepMs, nextSleepMs } = resolveAppliedDebugSleep(
         c.req.raw,

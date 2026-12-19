@@ -59,11 +59,7 @@ test("installation signing reads PEM through the default filesystem reader", asy
   };
   try {
     await writeFile(keyPath, pem, { encoding: "utf8", mode: 0o600 });
-    await requestGithubInstallationToken(
-      installationId,
-      { ...config, keyPath },
-      fetcher,
-    );
+    await requestGithubInstallationToken(installationId, { ...config, keyPath }, fetcher);
     strictEqual(calls, 1);
     await rm(keyPath);
     await rejects(
@@ -130,8 +126,7 @@ test("installation signing prefers the path and does not fall back on read error
           throw new Error("File unavailable");
         },
       ),
-    (error: unknown) =>
-      error instanceof Error && error.message.includes("File unavailable"),
+    (error: unknown) => error instanceof Error && error.message.includes("File unavailable"),
   );
 });
 
@@ -175,51 +170,44 @@ function fixture(
   const savedConnections: GithubConnection[] = [];
   let available = [first, second];
   let verifier: string | undefined;
-  const repository: ConstructorParameters<typeof GithubConnectionsService>[0] =
-    {
-      ownedWorkspaces: () =>
-        Promise.resolve([{ workspaceId, name: "Personal" }]),
-      connections: () => Promise.resolve(savedConnections),
-      addedRepositoryIds: () =>
-        Promise.resolve(
-          attached.flatMap((repos) => repos.map((repo) => repo.id)),
-        ),
-      requireOwner: () => Promise.resolve(),
-      identity: () => Promise.resolve("7"),
-      connection: () => {
-        assert(
-          savedConnections[0],
-          "Connection must be saved before listing repositories",
-        );
-        return Promise.resolve(savedConnections[0]);
-      },
-      saveAttempt: (actor, hash, attempt) => {
-        writes.push([actor, hash, attempt]);
-        attempts.set(hash, attempt);
-        if (attempt.installationId) verifier = attempt.verifier;
-        return Promise.resolve();
-      },
-      consumeAttempt: (_actor, hash) => {
-        const attempt = attempts.get(hash);
-        assert(attempt, "Callback must reference the issued state");
-        attempts.delete(hash);
-        return Promise.resolve(attempt);
-      },
-      saveConnection: (actor, workspace, installation, accountLogin) => {
-        writes.push([actor, workspace, installation, accountLogin]);
-        savedConnections.push({
-          workspaceId: workspace,
-          installationId: installation,
-          accountLogin,
-        });
-        return Promise.resolve();
-      },
-      attach: (actor, connection, repos) => {
-        writes.push([actor, connection, repos]);
-        attached.push(repos);
-        return Promise.resolve();
-      },
-    };
+  const repository: ConstructorParameters<typeof GithubConnectionsService>[0] = {
+    ownedWorkspaces: () => Promise.resolve([{ workspaceId, name: "Personal" }]),
+    connections: () => Promise.resolve(savedConnections),
+    addedRepositoryIds: () =>
+      Promise.resolve(attached.flatMap((repos) => repos.map((repo) => repo.id))),
+    requireOwner: () => Promise.resolve(),
+    identity: () => Promise.resolve("7"),
+    connection: () => {
+      assert(savedConnections[0], "Connection must be saved before listing repositories");
+      return Promise.resolve(savedConnections[0]);
+    },
+    saveAttempt: (actor, hash, attempt) => {
+      writes.push([actor, hash, attempt]);
+      attempts.set(hash, attempt);
+      if (attempt.installationId) verifier = attempt.verifier;
+      return Promise.resolve();
+    },
+    consumeAttempt: (_actor, hash) => {
+      const attempt = attempts.get(hash);
+      assert(attempt, "Callback must reference the issued state");
+      attempts.delete(hash);
+      return Promise.resolve(attempt);
+    },
+    saveConnection: (actor, workspace, installation, accountLogin) => {
+      writes.push([actor, workspace, installation, accountLogin]);
+      savedConnections.push({
+        workspaceId: workspace,
+        installationId: installation,
+        accountLogin,
+      });
+      return Promise.resolve();
+    },
+    attach: (actor, connection, repos) => {
+      writes.push([actor, connection, repos]);
+      attached.push(repos);
+      return Promise.resolve();
+    },
+  };
   const fetcher: typeof fetch = (input, init) => {
     const url = new URL(String(input));
     calls.push(url.pathname);
@@ -254,17 +242,10 @@ function fixture(
           Buffer.from(signature, "base64url"),
         ),
       );
-      assertEquals(
-        JSON.parse(Buffer.from(claims, "base64url").toString()).iss,
-        config.appId,
-      );
-      if (
-        url.pathname === `/app/installations/${installationId}/access_tokens`
-      ) {
+      assertEquals(JSON.parse(Buffer.from(claims, "base64url").toString()).iss, config.appId);
+      if (url.pathname === `/app/installations/${installationId}/access_tokens`) {
         assertEquals(init.method, "POST");
-        return Promise.resolve(
-          Response.json({ token: "installation-token-sentinel" }),
-        );
+        return Promise.resolve(Response.json({ token: "installation-token-sentinel" }));
       }
       assertEquals(url.pathname, `/app/installations/${installationId}`);
       return Promise.resolve(
@@ -323,11 +304,7 @@ function fixture(
     });
     returned.push(auth);
     assert("redirectUrl" in auth);
-    assertEquals(
-      calls.length,
-      0,
-      "Install callback alone must not authorize a connection",
-    );
+    assertEquals(calls.length, 0, "Install callback alone must not authorize a connection");
     assertEquals(savedConnections.length, 0);
     const url = new URL(auth.redirectUrl);
     assertEquals(url.pathname, "/login/oauth/authorize");
@@ -337,10 +314,7 @@ function fixture(
       createHash("sha256").update(verifier!).digest("base64url"),
     );
     const state = url.searchParams.get("state")!;
-    assert(
-      state !== installState,
-      "Installation and authorization use separate states",
-    );
+    assert(state !== installState, "Installation and authorization use separate states");
     assertEquals(attempts.size, 1);
     return state;
   }
@@ -385,9 +359,7 @@ test("GitHub connections: install → authorize → connect → list → add wit
   const listed = await f.service.available(user, workspaceId, installationId);
   assertEquals(listed.repositories, [first, second]);
   assertEquals(listed.addedRepositoryIds, []);
-  const added = await f.service.add(user, workspaceId, installationId, [
-    second.id,
-  ]);
+  const added = await f.service.add(user, workspaceId, installationId, [second.id]);
   assertEquals(added, { added: 1 });
   assertEquals(f.attached, [[second]]);
   const afterAdd = await f.service.available(user, workspaceId, installationId);
@@ -443,8 +415,7 @@ test.each([
     await assertRejects(
       () => f.connect(),
       (error: unknown) =>
-        error instanceof ConnectionError &&
-        error.message.includes(scenario.error!),
+        error instanceof ConnectionError && error.message.includes(scenario.error!),
     );
     assertEquals(f.savedConnections, []);
     assertEquals(f.attached, []);
@@ -465,8 +436,7 @@ test("GitHub connections: pending organization approval never calls GitHub or sa
         setupAction: "request",
       }),
     (error: unknown) =>
-      error instanceof ConnectionError &&
-      error.message.includes("approval is pending"),
+      error instanceof ConnectionError && error.message.includes("approval is pending"),
   );
   assertEquals(f.calls, []);
   assertEquals(f.savedConnections, []);
@@ -484,33 +454,25 @@ test("GitHub connections: unconfigured service fails before provider calls or pe
       throw new Error("Unexpected fetch");
     },
   );
-  await assertRejects(
-    () => service.start(user, workspaceId),
-    GithubConnectionsConfigurationError,
-  );
+  await assertRejects(() => service.start(user, workspaceId), GithubConnectionsConfigurationError);
   assertEquals(f.writes, []);
 });
 
 test("GitHub connections: Add re-fetches access and rejects a stale selection without writes", async () => {
   const f = fixture();
   await f.connect();
-  assertEquals(
-    (await f.service.available(user, workspaceId, installationId)).repositories,
-    [first, second],
-  );
+  assertEquals((await f.service.available(user, workspaceId, installationId)).repositories, [
+    first,
+    second,
+  ]);
   f.setAvailable([first]);
   const writesBefore = f.writes.length;
   await assertRejects(
-    () =>
-      f.service.add(user, workspaceId, installationId, [first.id, second.id]),
+    () => f.service.add(user, workspaceId, installationId, [first.id, second.id]),
     (error: unknown) =>
-      error instanceof ConnectionError &&
-      error.message.includes("access changed"),
+      error instanceof ConnectionError && error.message.includes("access changed"),
   );
-  assertEquals(
-    f.calls.filter((path) => path === "/installation/repositories").length,
-    2,
-  );
+  assertEquals(f.calls.filter((path) => path === "/installation/repositories").length, 2);
   assertEquals(f.attached, []);
   assertEquals(
     f.writes.length,

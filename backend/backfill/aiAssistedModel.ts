@@ -1,8 +1,6 @@
 const COAUTHORED_BY_REGEX = /^co-authored-by:\s*(.+)$/gim;
 
-export function extractFirstAiAssistedModel(
-  commitMessages: string[],
-): string | null {
+export function extractFirstAiAssistedModel(commitMessages: string[]): string | null {
   for (const commitMessage of commitMessages) {
     const model = extractAiAssistedModelFromCommitMessage(commitMessage);
     if (model) {
@@ -13,9 +11,7 @@ export function extractFirstAiAssistedModel(
   return null;
 }
 
-function extractAiAssistedModelFromCommitMessage(
-  commitMessage: string,
-): string | null {
+function extractAiAssistedModelFromCommitMessage(commitMessage: string): string | null {
   for (const match of commitMessage.matchAll(COAUTHORED_BY_REGEX)) {
     const rawName = normalizeCoauthorName(match[1]);
     if (isSupportedAiModel(rawName)) {

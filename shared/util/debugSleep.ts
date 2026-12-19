@@ -1,9 +1,6 @@
 export const MAX_DEBUG_SLEEP_MS = 30_000;
 
-export function parseDurationMs(
-  rawValue: string | null,
-  maxMs: number,
-): number | null {
+export function parseDurationMs(rawValue: string | null, maxMs: number): number | null {
   if (!rawValue) {
     return null;
   }

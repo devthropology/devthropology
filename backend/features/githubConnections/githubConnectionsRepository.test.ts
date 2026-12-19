@@ -25,9 +25,7 @@ test("GitHub connections: Postgres authorization and canonical repository persis
   const workspaces: string[] = [];
   const base = Date.now() * 1000 + Math.floor(Math.random() * 1000);
   const installationId = String(base);
-  const identities = ["owner", "member", "outsider"].map(
-    (name) => `${namespace}-${name}`,
-  );
+  const identities = ["owner", "member", "outsider"].map((name) => `${namespace}-${name}`);
   try {
     for (const identity of identities) {
       const account = await login.provision(identity, identity);
@@ -47,17 +45,8 @@ test("GitHub connections: Postgres authorization and canonical repository persis
         INSERT INTO workspace_member (workspace_id, auth_user_id, workspace_role)
         VALUES (${workspaceId}, ${member.userId}, 'member')
       `;
-    await repository.saveConnection(
-      owner,
-      workspaceId,
-      installationId,
-      namespace,
-    );
-    const connection = await repository.connection(
-      owner,
-      workspaceId,
-      installationId,
-    );
+    await repository.saveConnection(owner, workspaceId, installationId, namespace);
+    const connection = await repository.connection(owner, workspaceId, installationId);
     const repo: AvailableRepository = {
       id: base + 1,
       org: namespace,
@@ -84,33 +73,23 @@ test("GitHub connections: Postgres authorization and canonical repository persis
       },
       () => {
         keyReads++;
-        throw new Error(
-          "Unauthorized request tried to mint an installation token",
-        );
+        throw new Error("Unauthorized request tried to mint an installation token");
       },
     );
     const beforeUnauthorizedRequests =
-      await sql`SELECT * FROM workspace_repository WHERE workspace_id IN ${sql(
-        workspaces,
-      )}`;
+      await sql`SELECT * FROM workspace_repository WHERE workspace_id IN ${sql(workspaces)}`;
     for (const actor of [member, outsider]) {
       assertEquals([...(await service.listConnections(actor))], []);
-      assert(
-        !(await service.listWorkspaces(actor)).some(
-          (w) => w.workspaceId === workspaceId,
-        ),
-      );
+      assert(!(await service.listWorkspaces(actor)).some((w) => w.workspaceId === workspaceId));
       await assertRejects(
         () => service.available(actor, workspaceId, installationId),
         (error: unknown) =>
-          error instanceof ConnectionError &&
-          error.message.includes("owner permission"),
+          error instanceof ConnectionError && error.message.includes("owner permission"),
       );
       await assertRejects(
         () => service.add(actor, workspaceId, installationId, [repo.id]),
         (error: unknown) =>
-          error instanceof ConnectionError &&
-          error.message.includes("owner permission"),
+          error instanceof ConnectionError && error.message.includes("owner permission"),
       );
     }
     // Owning another workspace must not let a user borrow this installation.
@@ -127,33 +106,15 @@ test("GitHub connections: Postgres authorization and canonical repository persis
         error.message.includes("Connect this GitHub installation"),
     );
     await assertRejects(
-      () =>
-        repository.saveConnection(
-          outsider,
-          workspaces[2],
-          installationId,
-          "replacement",
-        ),
+      () => repository.saveConnection(outsider, workspaces[2], installationId, "replacement"),
       (error: unknown) =>
-        error instanceof ConnectionError &&
-        error.message.includes("another workspace"),
+        error instanceof ConnectionError && error.message.includes("another workspace"),
     );
-    assertEquals(
-      await repository.connection(owner, workspaceId, installationId),
-      connection,
-    );
+    assertEquals(await repository.connection(owner, workspaceId, installationId), connection);
     assertEquals(fetchCalls, 0, "Unauthorized access must not call GitHub");
+    assertEquals(keyReads, 0, "Unauthorized access must not read the signing key");
     assertEquals(
-      keyReads,
-      0,
-      "Unauthorized access must not read the signing key",
-    );
-    assertEquals(
-      [
-        ...(await sql`SELECT * FROM workspace_repository WHERE workspace_id IN ${sql(
-          workspaces,
-        )}`),
-      ],
+      [...(await sql`SELECT * FROM workspace_repository WHERE workspace_id IN ${sql(workspaces)}`)],
       [...beforeUnauthorizedRequests],
     );
 
@@ -168,24 +129,16 @@ test("GitHub connections: Postgres authorization and canonical repository persis
     await assertRejects(
       () => repository.attach(owner, connection, [repo]),
       (error: unknown) =>
-        error instanceof ConnectionError &&
-        error.message.includes("Reconnect GitHub"),
+        error instanceof ConnectionError && error.message.includes("Reconnect GitHub"),
     );
     const [untouched] =
       await sql`SELECT github_repository_id FROM repository WHERE repository_id = ${internalId}`;
     assertEquals(untouched.github_repository_id, null);
     assertEquals(
-      (
-        await sql`SELECT 1 FROM workspace_repository WHERE workspace_id = ${workspaceId}`
-      ).length,
+      (await sql`SELECT 1 FROM workspace_repository WHERE workspace_id = ${workspaceId}`).length,
       0,
     );
-    await repository.saveConnection(
-      owner,
-      workspaceId,
-      installationId,
-      namespace,
-    );
+    await repository.saveConnection(owner, workspaceId, installationId, namespace);
     await repository.attach(owner, connection, [repo]);
     await Promise.all([
       repository.attach(owner, connection, [repo]),
@@ -263,10 +216,9 @@ test("GitHub connections: Postgres authorization and canonical repository persis
     const before = await sql`
       SELECT repository_id, org, name, github_repository_id FROM repository WHERE org = ${namespace} ORDER BY repository_id
     `;
-    const linksBefore =
-      await sql`SELECT * FROM workspace_repository WHERE workspace_id IN ${sql(
-        workspaces,
-      )} ORDER BY workspace_id, repository_id`;
+    const linksBefore = await sql`SELECT * FROM workspace_repository WHERE workspace_id IN ${sql(
+      workspaces,
+    )} ORDER BY workspace_id, repository_id`;
     const provenanceBefore =
       await sql`SELECT * FROM workspace_github_repository WHERE workspace_id = ${workspaceId} ORDER BY repository_id`;
     // First item would succeed; the second must reject rather than replacing
@@ -278,8 +230,7 @@ test("GitHub connections: Postgres authorization and canonical repository persis
           { ...repo, id: base + 4, name: "collision" },
         ]),
       (error: unknown) =>
-        error instanceof ConnectionError &&
-        error.message.includes("Repository identity changed"),
+        error instanceof ConnectionError && error.message.includes("Repository identity changed"),
     );
     assertEquals(
       [
@@ -304,28 +255,16 @@ test("GitHub connections: Postgres authorization and canonical repository persis
   } finally {
     // Delete only this fixture, in FK order; never clear shared test tables.
     if (workspaces.length) {
-      await sql`DELETE FROM workspace_github_repository WHERE workspace_id IN ${sql(
-        workspaces,
-      )}`;
-      await sql`DELETE FROM workspace_github_installation WHERE workspace_id IN ${sql(
-        workspaces,
-      )}`;
-      await sql`DELETE FROM github_repository_attempt WHERE workspace_id IN ${sql(
-        workspaces,
-      )}`;
-      await sql`DELETE FROM workspace_repository WHERE workspace_id IN ${sql(
-        workspaces,
-      )}`;
+      await sql`DELETE FROM workspace_github_repository WHERE workspace_id IN ${sql(workspaces)}`;
+      await sql`DELETE FROM workspace_github_installation WHERE workspace_id IN ${sql(workspaces)}`;
+      await sql`DELETE FROM github_repository_attempt WHERE workspace_id IN ${sql(workspaces)}`;
+      await sql`DELETE FROM workspace_repository WHERE workspace_id IN ${sql(workspaces)}`;
       await sql`DELETE FROM workspace WHERE workspace_id IN ${sql(workspaces)}`;
     }
     await sql`DELETE FROM repository WHERE org = ${namespace}`;
-    await sql`DELETE FROM github_identity WHERE github_user_id IN ${sql(
-      identities,
-    )}`;
+    await sql`DELETE FROM github_identity WHERE github_user_id IN ${sql(identities)}`;
     if (users.length) {
-      await sql`DELETE FROM auth_users WHERE auth_user_id IN ${sql(
-        users.map((u) => u.userId),
-      )}`;
+      await sql`DELETE FROM auth_users WHERE auth_user_id IN ${sql(users.map((u) => u.userId))}`;
     }
     await sql.end();
   }

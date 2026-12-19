@@ -4,10 +4,7 @@ import { createSign } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { z } from "zod";
 import type { AuthUser } from "../../models/auth.ts";
-import {
-  randomSecret,
-  sha256Base64Url,
-} from "../githubLogin/githubLoginService.ts";
+import { randomSecret, sha256Base64Url } from "../githubLogin/githubLoginService.ts";
 import {
   type AvailableRepository,
   ConnectionError,
@@ -155,8 +152,7 @@ async function appToken(
   settings: GithubConnectionsConfig,
   readKey: (path: string) => Promise<string>,
 ) {
-  const encode = (data: unknown) =>
-    Buffer.from(JSON.stringify(data)).toString("base64url");
+  const encode = (data: unknown) => Buffer.from(JSON.stringify(data)).toString("base64url");
   const now = Math.floor(Date.now() / 1000);
   const payload = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({
     iat: now - 60,
@@ -177,9 +173,7 @@ async function appToken(
     throw new GithubConnectionsConfigurationError();
   }
   // Node crypto accepts GitHub's PKCS#1 PEM as well as PKCS#8 keys.
-  const signature = createSign("RSA-SHA256")
-    .update(payload)
-    .sign(privateKey, "base64url");
+  const signature = createSign("RSA-SHA256").update(payload).sign(privateKey, "base64url");
   return `${payload}.${signature}`;
 }
 
@@ -189,12 +183,7 @@ async function installationToken(
   fetcher: typeof fetch,
   readKey: (path: string) => Promise<string>,
 ) {
-  const response = await requestGithubInstallationToken(
-    installationId,
-    settings,
-    fetcher,
-    readKey,
-  );
+  const response = await requestGithubInstallationToken(installationId, settings, fetcher, readKey);
   return z.object({ token: z.string().min(1) }).parse(response).token;
 }
 
@@ -203,8 +192,7 @@ export async function requestGithubInstallationToken(
   installationId: string,
   settings: GithubConnectionsConfig,
   fetcher: typeof fetch = fetch,
-  readKey: (path: string) => Promise<string> = (path: string) =>
-    readFile(path, "utf8"),
+  readKey: (path: string) => Promise<string> = (path: string) => readFile(path, "utf8"),
   repositoryId?: number,
 ): Promise<unknown> {
   return await github(
@@ -223,9 +211,8 @@ export class GithubConnectionsService {
     // when GitHub is unconfigured. Tests can supply a config provider without env.
     private readonly getConfig: () => GithubConnectionsConfig = getGithubConnectionsConfig,
     private readonly fetcher: typeof fetch = fetch,
-    private readonly readKey: (path: string) => Promise<string> = (
-      path: string,
-    ) => readFile(path, "utf8"),
+    private readonly readKey: (path: string) => Promise<string> = (path: string) =>
+      readFile(path, "utf8"),
   ) {}
 
   async listWorkspaces(user: AuthUser) {
@@ -236,11 +223,7 @@ export class GithubConnectionsService {
     return await this.repository.connections(user);
   }
 
-  private async authorize(
-    user: AuthUser,
-    workspaceId: string,
-    installationId: string,
-  ) {
+  private async authorize(user: AuthUser, workspaceId: string, installationId: string) {
     const settings = this.getConfig();
     const state = randomSecret();
     const verifier = randomSecret();
@@ -290,10 +273,7 @@ export class GithubConnectionsService {
     },
   ) {
     const settings = this.getConfig();
-    const attempt = await this.repository.consumeAttempt(
-      user,
-      await sha256Base64Url(input.state),
-    );
+    const attempt = await this.repository.consumeAttempt(user, await sha256Base64Url(input.state));
     if (!attempt.installationId) {
       if (input.setupAction === "request") {
         throw new ConnectionError(
@@ -301,46 +281,33 @@ export class GithubConnectionsService {
         );
       }
       if (!input.installationId) {
-        throw new ConnectionError(
-          "No installation selected. Please add repositories again.",
-        );
+        throw new ConnectionError("No installation selected. Please add repositories again.");
       }
       // An installation callback is not authorization proof. Obtain a fresh user
       // token, bound to this attempt, then verify identity and repository access.
-      return await this.authorize(
-        user,
-        attempt.workspaceId,
-        input.installationId,
-      );
+      return await this.authorize(user, attempt.workspaceId, input.installationId);
     }
     if (!input.code) {
-      throw new ConnectionError(
-        "GitHub authorization was cancelled. Please try again.",
-      );
+      throw new ConnectionError("GitHub authorization was cancelled. Please try again.");
     }
-    const response = await this.fetcher(
-      "https://github.com/login/oauth/access_token",
-      {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: new URLSearchParams({
-          client_id: settings.clientId,
-          client_secret: settings.clientSecret,
-          redirect_uri: settings.callbackUrl,
-          code: input.code,
-          code_verifier: attempt.verifier,
-        }),
-        signal: AbortSignal.timeout(15_000),
-        redirect: "error",
+    const response = await this.fetcher("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/x-www-form-urlencoded",
       },
-    );
+      body: new URLSearchParams({
+        client_id: settings.clientId,
+        client_secret: settings.clientSecret,
+        redirect_uri: settings.callbackUrl,
+        code: input.code,
+        code_verifier: attempt.verifier,
+      }),
+      signal: AbortSignal.timeout(15_000),
+      redirect: "error",
+    });
     if (!response.ok) {
-      throw new ConnectionError(
-        "GitHub authorization failed. Please try again.",
-      );
+      throw new ConnectionError("GitHub authorization failed. Please try again.");
     }
     const token = TokenSchema.parse(await response.json()).access_token;
     const identity = z
@@ -375,9 +342,7 @@ export class GithubConnectionsService {
     const account = installation.account;
     if (account.type === "User") {
       if (account.id !== identity.id) {
-        throw new ConnectionError(
-          "Only the GitHub account owner can connect this installation.",
-        );
+        throw new ConnectionError("Only the GitHub account owner can connect this installation.");
       }
     } else {
       const membership = z
@@ -390,9 +355,7 @@ export class GithubConnectionsService {
           ),
         );
       if (membership.state !== "active" || membership.role !== "admin") {
-        throw new ConnectionError(
-          "An organization owner must connect this GitHub installation.",
-        );
+        throw new ConnectionError("An organization owner must connect this GitHub installation.");
       }
     }
     await this.repository.saveConnection(
@@ -409,15 +372,9 @@ export class GithubConnectionsService {
   }
 
   async available(user: AuthUser, workspaceId: string, installationId: string) {
-    const connection = await this.repository.connection(
-      user,
-      workspaceId,
-      installationId,
-    );
+    const connection = await this.repository.connection(user, workspaceId, installationId);
     if (!connection.accountLogin) {
-      throw new ConnectionError(
-        "Reconnect GitHub once to enable the simpler repository picker.",
-      );
+      throw new ConnectionError("Reconnect GitHub once to enable the simpler repository picker.");
     }
     const token = await installationToken(
       installationId,
@@ -428,28 +385,17 @@ export class GithubConnectionsService {
     return {
       ...connection,
       addedRepositoryIds: await this.repository.addedRepositoryIds(workspaceId),
-      repositories: await repositories(
-        "/installation/repositories",
-        token,
-        this.fetcher,
-      ),
+      repositories: await repositories("/installation/repositories", token, this.fetcher),
     };
   }
 
-  async add(
-    user: AuthUser,
-    workspaceId: string,
-    installationId: string,
-    ids: number[],
-  ) {
+  async add(user: AuthUser, workspaceId: string, installationId: string, ids: number[]) {
     // Never trust metadata or repository IDs from the browser. Query current
     // installation access on every add, using the persistent workspace connection.
     const available = await this.available(user, workspaceId, installationId);
     const selected = available.repositories.filter((r) => ids.includes(r.id));
     if (selected.length !== new Set(ids).size) {
-      throw new ConnectionError(
-        "Repository access changed. Please add repositories again.",
-      );
+      throw new ConnectionError("Repository access changed. Please add repositories again.");
     }
     await this.repository.requireOwner(user, workspaceId);
     await this.repository.attach(user, available, selected);

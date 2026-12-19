@@ -24,8 +24,7 @@ describe("createAuthMiddleware", () => {
       app.use(
         "*",
         createAuthMiddleware({
-          validateToken: () =>
-            error ? Promise.reject(error) : Promise.resolve(null),
+          validateToken: () => (error ? Promise.reject(error) : Promise.resolve(null)),
         }),
       );
       app.get("/private", (c) => c.text("must not run"));
@@ -42,8 +41,7 @@ describe("createAuthMiddleware", () => {
     app.use(
       "*",
       createAuthMiddleware({
-        validateToken: () =>
-          Promise.resolve({ userId: "id", username: "user", role: "user" }),
+        validateToken: () => Promise.resolve({ userId: "id", username: "user", role: "user" }),
       }),
     );
     app.get("/private", () => {

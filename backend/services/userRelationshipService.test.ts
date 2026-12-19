@@ -25,14 +25,10 @@ async function createUserRelationshipService(): Promise<UserRelationshipService>
   return new UserRelationshipService(userRelationshipRepository);
 }
 
-function sortGraph(
-  graph: Awaited<ReturnType<UserRelationshipService["getRelationshipGraph"]>>,
-) {
+function sortGraph(graph: Awaited<ReturnType<UserRelationshipService["getRelationshipGraph"]>>) {
   return {
     nodes: [...graph.nodes].sort((a, b) => a.userId - b.userId),
-    edges: [...graph.edges].sort(
-      (a, b) => a.fromUserId - b.fromUserId || a.toUserId - b.toUserId,
-    ),
+    edges: [...graph.edges].sort((a, b) => a.fromUserId - b.fromUserId || a.toUserId - b.toUserId),
   };
 }
 

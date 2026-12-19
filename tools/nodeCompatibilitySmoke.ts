@@ -12,19 +12,10 @@ import { GithubConnectionsService } from "../backend/features/githubConnections/
 import { GithubInstallationCredentials } from "../backend/features/sync/githubSyncCredentials.ts";
 import { TrendsService } from "../backend/features/trends/trendsService.ts";
 
+strictEqual(Number(process.versions.node.split(".")[0]), 26, "Run this check with Node 26");
+strictEqual(Temporal.PlainDate.from("2026-02-28").add({ days: 1 }).toString(), "2026-03-01");
 strictEqual(
-  Number(process.versions.node.split(".")[0]),
-  26,
-  "Run this check with Node 26",
-);
-strictEqual(
-  Temporal.PlainDate.from("2026-02-28").add({ days: 1 }).toString(),
-  "2026-03-01",
-);
-strictEqual(
-  Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO(
-    "America/New_York",
-  ).year,
+  Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO("America/New_York").year,
   1969,
 );
 for (const service of [
@@ -53,10 +44,7 @@ strictEqual(dispatched, true);
 
 const app = new Hono();
 app.post("/echo", async (c) => c.json(await c.req.json()));
-const server = createHttpServer(
-  app.fetch,
-  () => new Response("error", { status: 500 }),
-);
+const server = createHttpServer(app.fetch, () => new Response("error", { status: 500 }));
 try {
   const listening = once(server, "listening");
   server.listen(0, "127.0.0.1");
@@ -94,6 +82,4 @@ try {
   if (previousDsn === undefined) delete process.env.SENTRY_DSN;
   else process.env.SENTRY_DSN = previousDsn;
 }
-console.log(
-  `Node ${process.versions.node}: imports, Temporal, CLI and HTTP checks passed`,
-);
+console.log(`Node ${process.versions.node}: imports, Temporal, CLI and HTTP checks passed`);

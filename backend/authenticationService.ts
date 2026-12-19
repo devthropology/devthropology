@@ -5,18 +5,13 @@ import {
 } from "./services/authenticationIdentityService.ts";
 
 export class AuthenticationService {
-  constructor(
-    private readonly identityService: AuthenticationIdentityService,
-  ) {}
+  constructor(private readonly identityService: AuthenticationIdentityService) {}
 
   async authenticateWithPassword(
     username: string,
     password: string,
   ): Promise<AuthenticationResult | null> {
-    return await this.identityService.authenticateWithPassword(
-      username,
-      password,
-    );
+    return await this.identityService.authenticateWithPassword(username, password);
   }
 
   async validateToken(token: string): Promise<AuthUser | null> {

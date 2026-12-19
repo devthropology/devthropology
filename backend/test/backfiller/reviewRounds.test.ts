@@ -34,9 +34,7 @@ test("no round: commit, comment (author), commit", () => {
     [0, new Date("2023-05-21T09:00:00Z")],
     [0, new Date("2023-05-21T11:00:00Z")],
   ];
-  const comments: Array<[number, Date]> = [
-    [0, new Date("2023-05-21T10:00:00Z")],
-  ];
+  const comments: Array<[number, Date]> = [[0, new Date("2023-05-21T10:00:00Z")]];
   const rounds = computeRoundsOfReviews(0, commits, comments);
   assertEquals(rounds, 0);
 });

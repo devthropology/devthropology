@@ -142,14 +142,9 @@ async function runSyncForRepository(
 
   const sql = getSharedSqlClient(connectionString);
   const repository = new PostgresRepository(target.org, target.name, sql);
-  const computedUserMetricsRepository =
-    new PostgresComputedUserMetricsRepository(sql);
-  const userRelationshipRepository = new PostgresUserRelationshipRepository(
-    sql,
-  );
-  const userRelationshipService = new UserRelationshipService(
-    userRelationshipRepository,
-  );
+  const computedUserMetricsRepository = new PostgresComputedUserMetricsRepository(sql);
+  const userRelationshipRepository = new PostgresUserRelationshipRepository(sql);
+  const userRelationshipService = new UserRelationshipService(userRelationshipRepository);
   const ghApi = new GhApi(target.org, target.name, ghUsername, token);
   const backfiller = new Backfiller(ghApi, repository, {
     archive: githubArchiveFromEnv({ owner: target.org, name: target.name }),
@@ -187,10 +182,7 @@ async function runSyncForRepository(
       completedAt: new Date(),
     });
   } finally {
-    await Promise.all([
-      repository.close(),
-      computedUserMetricsRepository.close(),
-    ]);
+    await Promise.all([repository.close(), computedUserMetricsRepository.close()]);
   }
 }
 

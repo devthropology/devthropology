@@ -38,9 +38,7 @@ export function isTransientDatabaseConnectionError(error: unknown): boolean {
         /^08[A-Z0-9]{3}$/.test(err.code))) ||
     err.message?.includes("connect ECONNREFUSED") === true ||
     err.message?.includes("the database system is starting up") === true ||
-    err.message?.includes(
-      "the database system is not yet accepting connections",
-    ) === true ||
+    err.message?.includes("the database system is not yet accepting connections") === true ||
     isTransientDatabaseConnectionError(err.cause)
   );
 }

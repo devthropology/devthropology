@@ -1,9 +1,6 @@
 import { env } from "node:process";
 import { z } from "zod";
-import type {
-  GithubLoginRepository,
-  ProvisionedAccount,
-} from "./githubLoginRepository.ts";
+import type { GithubLoginRepository, ProvisionedAccount } from "./githubLoginRepository.ts";
 import type { GithubLoginErrorCode } from "../../../shared/models/githubLogin.ts";
 
 export class GithubLoginError extends Error {
@@ -33,10 +30,7 @@ export function getGithubLoginConfig(): GithubLoginConfig {
   }
   if (
     (url.protocol !== "https:" &&
-      !(
-        url.protocol === "http:" &&
-        ["localhost", "127.0.0.1"].includes(url.hostname)
-      )) ||
+      !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) ||
     url.pathname !== "/auth/github/callback" ||
     url.search ||
     url.hash ||
@@ -72,10 +66,7 @@ const TokenSchema = z.object({
   token_type: z.literal("bearer"),
 });
 
-type LoginRepository = Pick<
-  GithubLoginRepository,
-  "saveAttempt" | "consumeAttempt" | "provision"
->;
+type LoginRepository = Pick<GithubLoginRepository, "saveAttempt" | "consumeAttempt" | "provision">;
 
 export class GithubLoginService {
   constructor(
@@ -84,10 +75,7 @@ export class GithubLoginService {
     private readonly fetcher: typeof fetch = fetch,
   ) {}
 
-  async start(
-    browserSecret: string,
-    redirectTo: string,
-  ): Promise<{ authorizationUrl: string }> {
+  async start(browserSecret: string, redirectTo: string): Promise<{ authorizationUrl: string }> {
     const state = randomSecret();
     const verifier = randomSecret();
     await this.repository.saveAttempt(
@@ -121,33 +109,28 @@ export class GithubLoginService {
     if (!attempt) throw new GithubLoginError("invalid_state");
     // Consume even denied/failed attempts. Retries must start a fresh authorization.
     if (input.error) {
-      throw new GithubLoginError(
-        input.error === "access_denied" ? "denied" : "provider_failed",
-      );
+      throw new GithubLoginError(input.error === "access_denied" ? "denied" : "provider_failed");
     }
     if (!input.code) throw new GithubLoginError("provider_failed");
 
     let identity: z.infer<typeof IdentitySchema>;
     try {
-      const tokenResponse = await this.fetcher(
-        "https://github.com/login/oauth/access_token",
-        {
-          method: "POST",
-          headers: {
-            Accept: "application/json",
-            "Content-Type": "application/x-www-form-urlencoded",
-          },
-          body: new URLSearchParams({
-            client_id: this.config.clientId,
-            client_secret: this.config.clientSecret,
-            redirect_uri: this.config.callbackUrl,
-            code: input.code,
-            code_verifier: attempt.codeVerifier,
-          }),
-          signal: AbortSignal.timeout(10_000),
-          redirect: "error",
+      const tokenResponse = await this.fetcher("https://github.com/login/oauth/access_token", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/x-www-form-urlencoded",
         },
-      );
+        body: new URLSearchParams({
+          client_id: this.config.clientId,
+          client_secret: this.config.clientSecret,
+          redirect_uri: this.config.callbackUrl,
+          code: input.code,
+          code_verifier: attempt.codeVerifier,
+        }),
+        signal: AbortSignal.timeout(10_000),
+        redirect: "error",
+      });
       if (!tokenResponse.ok) throw new Error("Token exchange failed");
       const token = TokenSchema.parse(await tokenResponse.json());
       const userResponse = await this.fetcher("https://api.github.com/user", {
@@ -167,10 +150,7 @@ export class GithubLoginService {
       // Do not log provider payloads, authorization codes, or credentials.
       throw new GithubLoginError("provider_failed");
     }
-    const account = await this.repository.provision(
-      String(identity.id),
-      identity.login,
-    );
+    const account = await this.repository.provision(String(identity.id), identity.login);
     if (!account) throw new GithubLoginError("account_unavailable");
     return {
       ...account,

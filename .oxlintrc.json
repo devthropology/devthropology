@@ -3,8 +3,5 @@
   "categories": {
     "correctness": "error"
   },
-  "ignorePatterns": [
-    "frontend/**",
-    "node_modules/**"
-  ]
+  "ignorePatterns": ["frontend/**", "node_modules/**"]
 }

@@ -1,12 +1,6 @@
 import type { AuthorStats as AuthorStatsRow } from "../models/dbTypes.ts";
-import type {
-  MetricDirection,
-  MetricRating,
-} from "../../shared/models/metrics.ts";
-import type {
-  AuthorStats,
-  AuthorStatsResponse,
-} from "../../shared/models/authorStats.ts";
+import type { MetricDirection, MetricRating } from "../../shared/models/metrics.ts";
+import type { AuthorStats, AuthorStatsResponse } from "../../shared/models/authorStats.ts";
 import {
   buildMetricRating,
   computeMetricDistribution,
@@ -43,10 +37,7 @@ const AUTHOR_METRIC_DIRECTIONS = Object.fromEntries(
   AUTHOR_METRICS.map(({ key, direction }) => [key, direction]),
 ) as Record<AuthorMetricKey, MetricDirection>;
 
-type MetricDistributionByMetric = Record<
-  AuthorMetricKey,
-  MetricDistribution | null
->;
+type MetricDistributionByMetric = Record<AuthorMetricKey, MetricDistribution | null>;
 
 const emptyDistributionsByMetric = AUTHOR_METRICS.reduce((acc, { key }) => {
   acc[key] = null;
@@ -56,13 +47,9 @@ const emptyDistributionsByMetric = AUTHOR_METRICS.reduce((acc, { key }) => {
 const collectMetricValues = (stats: AuthorStatsRow[], key: AuthorMetricKey) =>
   stats
     .map((stat) => stat[key])
-    .filter(
-      (value) => typeof value === "number" && Number.isFinite(value),
-    ) as number[];
+    .filter((value) => typeof value === "number" && Number.isFinite(value)) as number[];
 
-const buildDistributionsByMetric = (
-  stats: AuthorStatsRow[],
-): MetricDistributionByMetric =>
+const buildDistributionsByMetric = (stats: AuthorStatsRow[]): MetricDistributionByMetric =>
   AUTHOR_METRICS.reduce((acc, { key }) => {
     acc[key] = computeMetricDistribution(collectMetricValues(stats, key));
     return acc;
@@ -190,11 +177,7 @@ const buildThresholdMetricRating = (
   }
 
   const direction = AUTHOR_METRIC_DIRECTIONS[metricKey];
-  const value = selectCategoryRepresentativeValue(
-    distribution,
-    direction,
-    level.category,
-  );
+  const value = selectCategoryRepresentativeValue(distribution, direction, level.category);
   const roundedValue = Math.round(value * 10) / 10;
   return { value: roundedValue, category: level.category };
 };
@@ -204,31 +187,15 @@ const buildThresholdRow = (
   level: (typeof THRESHOLD_LEVELS)[number],
 ): AuthorStats => ({
   author: level.label,
-  active_days: buildThresholdMetricRating(
-    "active_days",
-    distributionsByMetric,
-    level,
-  ),
-  open_prs_count: buildThresholdMetricRating(
-    "open_prs_count",
-    distributionsByMetric,
-    level,
-  ),
-  merged_prs_count: buildThresholdMetricRating(
-    "merged_prs_count",
-    distributionsByMetric,
-    level,
-  ),
+  active_days: buildThresholdMetricRating("active_days", distributionsByMetric, level),
+  open_prs_count: buildThresholdMetricRating("open_prs_count", distributionsByMetric, level),
+  merged_prs_count: buildThresholdMetricRating("merged_prs_count", distributionsByMetric, level),
   avg_pr_per_active_day: buildThresholdMetricRating(
     "avg_pr_per_active_day",
     distributionsByMetric,
     level,
   ),
-  avg_time_to_merge: buildThresholdMetricRating(
-    "avg_time_to_merge",
-    distributionsByMetric,
-    level,
-  ),
+  avg_time_to_merge: buildThresholdMetricRating("avg_time_to_merge", distributionsByMetric, level),
   median_time_to_merge: buildThresholdMetricRating(
     "median_time_to_merge",
     distributionsByMetric,
@@ -269,31 +236,15 @@ const buildThresholdRow = (
     distributionsByMetric,
     level,
   ),
-  avg_files_changed: buildThresholdMetricRating(
-    "avg_files_changed",
-    distributionsByMetric,
-    level,
-  ),
+  avg_files_changed: buildThresholdMetricRating("avg_files_changed", distributionsByMetric, level),
   median_lines_changed: buildThresholdMetricRating(
     "median_lines_changed",
     distributionsByMetric,
     level,
   ),
-  avg_lines_changed: buildThresholdMetricRating(
-    "avg_lines_changed",
-    distributionsByMetric,
-    level,
-  ),
-  total_additions: buildThresholdMetricRating(
-    "total_additions",
-    distributionsByMetric,
-    level,
-  ),
-  total_deletions: buildThresholdMetricRating(
-    "total_deletions",
-    distributionsByMetric,
-    level,
-  ),
+  avg_lines_changed: buildThresholdMetricRating("avg_lines_changed", distributionsByMetric, level),
+  total_additions: buildThresholdMetricRating("total_additions", distributionsByMetric, level),
+  total_deletions: buildThresholdMetricRating("total_deletions", distributionsByMetric, level),
   unique_files_touched_count: buildThresholdMetricRating(
     "unique_files_touched_count",
     distributionsByMetric,
@@ -314,9 +265,7 @@ export const buildAuthorStatsResponse = (
   return {
     authors: stats.map((stat) => buildAuthorRow(stat, distributionsByMetric)),
     thresholds: includeThresholds
-      ? THRESHOLD_LEVELS.map((level) =>
-          buildThresholdRow(distributionsByMetric, level),
-        )
+      ? THRESHOLD_LEVELS.map((level) => buildThresholdRow(distributionsByMetric, level))
       : [],
   };
 };

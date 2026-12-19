@@ -1,15 +1,10 @@
 import { test } from "vitest";
-import {
-  deepStrictEqual as assertEquals,
-  ok as assert,
-} from "node:assert/strict";
+import { deepStrictEqual as assertEquals, ok as assert } from "node:assert/strict";
 import { FileSystemActivity } from "../models/dbTypes.ts";
 import { FileSystemTreeBuilder } from "./fileSystemTreeBuilder.ts";
 import { CodeAdjacencyOptions } from "./codeAdjacencyBuilder.ts";
 
-function buildUserLastSeenMap(
-  activities: FileSystemActivity[],
-): Map<number, string> {
+function buildUserLastSeenMap(activities: FileSystemActivity[]): Map<number, string> {
   const m = new Map<number, string>();
   for (const a of activities) {
     if (!a.merged_at) continue;
@@ -43,10 +38,7 @@ function createBuilder(
   now: Date = DEFAULT_TEST_NOW,
   codeAdjacencyOptions: Partial<CodeAdjacencyOptions> = {},
 ) {
-  return new FileSystemTreeBuilder(
-    () => new Date(now.getTime()),
-    codeAdjacencyOptions,
-  );
+  return new FileSystemTreeBuilder(() => new Date(now.getTime()), codeAdjacencyOptions);
 }
 
 // Unit Tests
@@ -202,10 +194,7 @@ test("buildPathNodes - builds correct folder structure", () => {
 
   assertEquals(result.get("backend/services/userService.ts")?.type, "file");
   assertEquals(result.get("backend/services/userService.ts")?.level, 3);
-  assertEquals(
-    result.get("backend/services/userService.ts")?.parent_path,
-    "backend/services",
-  );
+  assertEquals(result.get("backend/services/userService.ts")?.parent_path, "backend/services");
 });
 
 test("buildPathNodes - handles renamed files correctly", () => {
@@ -250,9 +239,7 @@ test("buildPathNodes - assigns activities to correct files", () => {
   assertEquals(configActivities?.length, 2); // rename + additional activity
 
   // Verify activities are correctly assigned to ultimate filename
-  const hasRenameActivity = configActivities?.some(
-    (a) => a.status === "renamed",
-  );
+  const hasRenameActivity = configActivities?.some((a) => a.status === "renamed");
   assertEquals(hasRenameActivity, true);
 });
 
@@ -317,10 +304,7 @@ test("buildFileSystemTree - related entities track file co-change directionally"
     }),
   ];
 
-  const treeData = builder.buildFileSystemTree(
-    activities,
-    buildUserLastSeenMap(activities),
-  );
+  const treeData = builder.buildFileSystemTree(activities, buildUserLastSeenMap(activities));
 
   const aNode = treeData.nodes.get("src/a.ts");
   const bNode = treeData.nodes.get("src/b.ts");
@@ -414,10 +398,7 @@ test("buildFileSystemTree - related entities follow canonical rename target", ()
     }),
   ];
 
-  const treeData = builder.buildFileSystemTree(
-    activities,
-    buildUserLastSeenMap(activities),
-  );
+  const treeData = builder.buildFileSystemTree(activities, buildUserLastSeenMap(activities));
 
   assertEquals(treeData.nodes.get("libs/abc.ts"), undefined);
 
@@ -519,10 +500,7 @@ test("buildFileSystemTree - stores file history only for renamed or moved files"
     }),
   ];
 
-  const treeData = builder.buildFileSystemTree(
-    activities,
-    buildUserLastSeenMap(activities),
-  );
+  const treeData = builder.buildFileSystemTree(activities, buildUserLastSeenMap(activities));
 
   const finalNode = treeData.nodes.get("apps/final.ts");
   assert(finalNode != null);
@@ -633,10 +611,7 @@ test("buildFileSystemTree - related entities reset after remove and re-add", () 
     }),
   ];
 
-  const treeData = builder.buildFileSystemTree(
-    activities,
-    buildUserLastSeenMap(activities),
-  );
+  const treeData = builder.buildFileSystemTree(activities, buildUserLastSeenMap(activities));
 
   const scriptNode = treeData.nodes.get("temp/script.ts");
   assert(scriptNode?.related_entities != null);
@@ -732,10 +707,7 @@ test("buildFileSystemTree - related entities ignore oversized PRs", () => {
     }),
   ];
 
-  const treeData = builder.buildFileSystemTree(
-    activities,
-    buildUserLastSeenMap(activities),
-  );
+  const treeData = builder.buildFileSystemTree(activities, buildUserLastSeenMap(activities));
 
   const aNode = treeData.nodes.get("src/a.ts");
   assert(aNode?.related_entities != null);
@@ -828,10 +800,7 @@ test("buildFileSystemTree - related entities keep recent shared PR samples cappe
     }),
   ];
 
-  const treeData = builder.buildFileSystemTree(
-    activities,
-    buildUserLastSeenMap(activities),
-  );
+  const treeData = builder.buildFileSystemTree(activities, buildUserLastSeenMap(activities));
 
   const aNode = treeData.nodes.get("src/a.ts");
   assert(aNode?.related_entities != null);
@@ -867,12 +836,8 @@ test("integration - buildRenameChains + buildPathNodes", () => {
   assertEquals(renameChains.size, 4); // 2 rename chains + canonical self entries
 
   // Verify hierarchy has correct structure
-  const folderNodes = Array.from(pathNodes.values()).filter(
-    (n) => n.type === "folder",
-  );
-  const fileNodes = Array.from(pathNodes.values()).filter(
-    (n) => n.type === "file",
-  );
+  const folderNodes = Array.from(pathNodes.values()).filter((n) => n.type === "folder");
+  const fileNodes = Array.from(pathNodes.values()).filter((n) => n.type === "file");
 
   assertEquals(folderNodes.length, 3); // backend, frontend, backend/services
   // Should be 10 files because deprecated.js is removed and doesn't exist in final tree
@@ -1051,10 +1016,7 @@ test("integration - real SpanTree scenario with tree API", () => {
   ];
 
   // Provide a UA provider derived from activities for this test
-  const treeData = builder.buildFileSystemTree(
-    activities,
-    buildUserLastSeenMap(activities),
-  );
+  const treeData = builder.buildFileSystemTree(activities, buildUserLastSeenMap(activities));
 
   // Should aggregate all activities under the final filename
   const spanTreeFile = treeData.nodes.get(tracesPath);
@@ -1082,9 +1044,7 @@ test("integration - real SpanTree scenario with tree API", () => {
     ],
   );
   assertEquals(
-    [...treeData.nodes.values()]
-      .filter((node) => node.type === "file")
-      .map((node) => node.path),
+    [...treeData.nodes.values()].filter((node) => node.type === "file").map((node) => node.path),
     [tracesPath],
   );
 });
@@ -1186,18 +1146,11 @@ test("integration - complete file lifecycle with tree API: added → modified �
   const renameChains = builder.buildRenameChains(activities);
   assertEquals(renameChains.size, 0);
 
-  const treeData = builder.buildFileSystemTree(
-    activities,
-    buildUserLastSeenMap(activities),
-  );
+  const treeData = builder.buildFileSystemTree(activities, buildUserLastSeenMap(activities));
 
   // With our fix, removed files should NOT appear in the final tree
   const testFile = treeData.nodes.get(filename);
-  assertEquals(
-    testFile,
-    undefined,
-    "Removed file should not exist in final tree",
-  );
+  assertEquals(testFile, undefined, "Removed file should not exist in final tree");
 
   // Verify the file is not in root paths either
   assertEquals(
@@ -1257,18 +1210,12 @@ test("buildFileSystemTree - real SpanTree scenario with rename cycles", () => {
     }),
   ];
 
-  const treeData = builder.buildFileSystemTree(
-    activities,
-    buildUserLastSeenMap(activities),
-  );
+  const treeData = builder.buildFileSystemTree(activities, buildUserLastSeenMap(activities));
 
   // With cycle detection, the file should appear at the final resolved location
   // This may fail and show us what we need to fix
   const spanTreeNode = treeData.nodes.get(tracesPath);
-  assert(
-    spanTreeNode != null,
-    "SpanTree file should exist in tree at final location",
-  );
+  assert(spanTreeNode != null, "SpanTree file should exist in tree at final location");
 
   assertEquals(spanTreeNode.type, "file");
   assertEquals(spanTreeNode.name, "SpanTree.tsx");
@@ -1339,50 +1286,23 @@ test("buildFileSystemTree - file lifecycle: add → modify → remove → add", 
     }),
   ];
 
-  const treeData = builder.buildFileSystemTree(
-    activities,
-    buildUserLastSeenMap(activities),
-  );
+  const treeData = builder.buildFileSystemTree(activities, buildUserLastSeenMap(activities));
 
   // File should exist in final tree
   const fileNode = treeData.nodes.get(filename);
   assert(fileNode != null, "File should exist in tree after being re-added");
 
   // Should only have stats from the current lifecycle (only charlie's activity)
-  assertEquals(
-    fileNode.total_adds,
-    30,
-    "Should only count additions from new lifecycle",
-  );
-  assertEquals(
-    fileNode.total_subs,
-    0,
-    "Should only count deletions from new lifecycle",
-  );
-  assertEquals(
-    fileNode.total_changes,
-    30,
-    "Should only count changes from new lifecycle",
-  );
-  assertEquals(
-    fileNode.total_prs,
-    1,
-    "Should only count PRs from new lifecycle",
-  );
-  assertEquals(
-    fileNode.total_contributors,
-    1,
-    "Should only count contributors from new lifecycle",
-  );
+  assertEquals(fileNode.total_adds, 30, "Should only count additions from new lifecycle");
+  assertEquals(fileNode.total_subs, 0, "Should only count deletions from new lifecycle");
+  assertEquals(fileNode.total_changes, 30, "Should only count changes from new lifecycle");
+  assertEquals(fileNode.total_prs, 1, "Should only count PRs from new lifecycle");
+  assertEquals(fileNode.total_contributors, 1, "Should only count contributors from new lifecycle");
 
   // Should only have charlie as contributor
   const charlie = fileNode.contributors?.find((c) => c.gh_login === "charlie");
   assert(charlie != null, "Charlie should be the only contributor");
-  assertEquals(
-    fileNode.contributors?.length,
-    1,
-    "Should have exactly one contributor",
-  );
+  assertEquals(fileNode.contributors?.length, 1, "Should have exactly one contributor");
   assertEquals(charlie.total_adds, 30, "Charlie should have correct stats");
   assertEquals(charlie.total_subs, 0, "Charlie should have correct stats");
 });
@@ -1433,34 +1353,15 @@ test("buildFileSystemTree - empty folder cleanup when all files removed", () => 
     }),
   ];
 
-  const treeData = builder.buildFileSystemTree(
-    activities,
-    buildUserLastSeenMap(activities),
-  );
+  const treeData = builder.buildFileSystemTree(activities, buildUserLastSeenMap(activities));
 
   // Files should not exist in final tree
-  assertEquals(
-    treeData.nodes.get("temp/data/file1.txt"),
-    undefined,
-    "file1.txt should not exist",
-  );
-  assertEquals(
-    treeData.nodes.get("temp/data/file2.txt"),
-    undefined,
-    "file2.txt should not exist",
-  );
+  assertEquals(treeData.nodes.get("temp/data/file1.txt"), undefined, "file1.txt should not exist");
+  assertEquals(treeData.nodes.get("temp/data/file2.txt"), undefined, "file2.txt should not exist");
 
   // Empty folders should also not exist in final tree
-  assertEquals(
-    treeData.nodes.get("temp/data"),
-    undefined,
-    "temp/data folder should not exist",
-  );
-  assertEquals(
-    treeData.nodes.get("temp"),
-    undefined,
-    "temp folder should not exist",
-  );
+  assertEquals(treeData.nodes.get("temp/data"), undefined, "temp/data folder should not exist");
+  assertEquals(treeData.nodes.get("temp"), undefined, "temp folder should not exist");
 
   // Root paths should be empty
   assertEquals(treeData.rootPaths.length, 0, "Should have no root paths");
@@ -1541,9 +1442,7 @@ test("buildFileSystemTree - comprehensive health roll-up with edge cases", () =>
         additions: 10,
         deletions: 5,
         gh_issue_id: 100 + i,
-        merged_at: new Date(
-          now.getTime() - i * 24 * 60 * 60 * 1000,
-        ).toISOString(), // Within 30 days
+        merged_at: new Date(now.getTime() - i * 24 * 60 * 60 * 1000).toISOString(), // Within 30 days
       }),
     ),
 
@@ -1555,9 +1454,7 @@ test("buildFileSystemTree - comprehensive health roll-up with edge cases", () =>
       additions: 50,
       deletions: 25,
       gh_issue_id: 3,
-      merged_at: new Date(
-        eighteenMonthsAgo.getTime() - 24 * 60 * 60 * 1000,
-      ).toISOString(), // 1 day before 18 months ago
+      merged_at: new Date(eighteenMonthsAgo.getTime() - 24 * 60 * 60 * 1000).toISOString(), // 1 day before 18 months ago
     }),
 
     // NEUTRAL: src/app/components/new-button.js - active, recent, <10 PRs
@@ -1623,9 +1520,7 @@ test("buildFileSystemTree - comprehensive health roll-up with edge cases", () =>
         additions: 5,
         deletions: 5,
         gh_issue_id: 200 + i,
-        merged_at: new Date(
-          now.getTime() - i * 24 * 60 * 60 * 1000,
-        ).toISOString(),
+        merged_at: new Date(now.getTime() - i * 24 * 60 * 60 * 1000).toISOString(),
       }),
     ),
     // services/billing.ts (6 recent PRs) -> neutral
@@ -1637,9 +1532,7 @@ test("buildFileSystemTree - comprehensive health roll-up with edge cases", () =>
         additions: 5,
         deletions: 5,
         gh_issue_id: 300 + i,
-        merged_at: new Date(
-          now.getTime() - i * 24 * 60 * 60 * 1000,
-        ).toISOString(),
+        merged_at: new Date(now.getTime() - i * 24 * 60 * 60 * 1000).toISOString(),
       }),
     ),
   ];
@@ -1659,10 +1552,7 @@ test("buildFileSystemTree - comprehensive health roll-up with edge cases", () =>
   const authFile = treeData.nodes.get("src/legacy/auth.js");
   assert(authFile?.health != null);
   assertEquals(authFile!.health!.state, "critical");
-  assertEquals(
-    authFile!.health!.reason,
-    "No active contributors in the past 3 months",
-  );
+  assertEquals(authFile!.health!.reason, "No active contributors in the past 3 months");
 
   // Neutral cases
   const stateFile = treeData.nodes.get("src/app/state.js");
@@ -1681,28 +1571,20 @@ test("buildFileSystemTree - comprehensive health roll-up with edge cases", () =>
   const featureFile = treeData.nodes.get("src/app/feature.js");
   assert(featureFile?.health != null);
   assertEquals(featureFile!.health!.state, "good");
-  assertEquals(
-    featureFile!.health!.reason.includes("merged PRs in the last 30 days"),
-    true,
-  );
+  assertEquals(featureFile!.health!.reason.includes("merged PRs in the last 30 days"), true);
 
   // Critical case (old file with inactive contributor)
   const oldButtonFile = treeData.nodes.get("src/app/components/old-button.js");
   assert(oldButtonFile?.health != null);
   assertEquals(oldButtonFile!.health!.state, "critical");
-  assertEquals(
-    oldButtonFile!.health!.reason,
-    "No active contributors in the past 3 months",
-  );
+  assertEquals(oldButtonFile!.health!.reason, "No active contributors in the past 3 months");
 
   // Warn case
   const helpersFile = treeData.nodes.get("src/utils/helpers.js");
   assert(helpersFile?.health != null);
   assertEquals(helpersFile!.health!.state, "warn");
   assertEquals(
-    helpersFile!.health!.reason.includes(
-      "Most changes authored by inactive contributors",
-    ),
+    helpersFile!.health!.reason.includes("Most changes authored by inactive contributors"),
     true,
   );
 
@@ -1710,10 +1592,7 @@ test("buildFileSystemTree - comprehensive health roll-up with edge cases", () =>
   const readmeFile = treeData.nodes.get("src/docs/README.md");
   assert(readmeFile?.health != null);
   assertEquals(readmeFile!.health!.state, "critical");
-  assertEquals(
-    readmeFile!.health!.reason,
-    "No active contributors in the past 3 months",
-  );
+  assertEquals(readmeFile!.health!.reason, "No active contributors in the past 3 months");
 
   // === FOLDER ROLL-UP VERIFICATION ===
 
@@ -1761,10 +1640,7 @@ test("buildFileSystemTree - comprehensive health roll-up with edge cases", () =>
   const servicesFolder = treeData.nodes.get("services");
   assert(servicesFolder?.health != null);
   assertEquals(servicesFolder!.health!.state, "good");
-  assertEquals(
-    servicesFolder!.health!.reason,
-    "12 merged PRs in the last 30 days",
-  );
+  assertEquals(servicesFolder!.health!.reason, "12 merged PRs in the last 30 days");
 });
 
 test("buildFileSystemTree - handles directories tracked as files (submodule/symlink scenario)", () => {
@@ -1874,10 +1750,7 @@ test("buildFileSystemTree - handles directories tracked as files (submodule/syml
 
   // This should not throw an error about folders having no children with temporal data
   // The system should handle this gracefully
-  const treeData = builder.buildFileSystemTree(
-    activities,
-    buildUserLastSeenMap(activities),
-  );
+  const treeData = builder.buildFileSystemTree(activities, buildUserLastSeenMap(activities));
 
   // All removed directories and their parent folders should be cleaned up
   assertEquals(
@@ -1922,11 +1795,7 @@ test("buildFileSystemTree - handles directories tracked as files (submodule/syml
     undefined,
     "Empty great-grandparent folder should be cleaned up",
   );
-  assertEquals(
-    treeData.nodes.get("src"),
-    undefined,
-    "Empty root folder should be cleaned up",
-  );
+  assertEquals(treeData.nodes.get("src"), undefined, "Empty root folder should be cleaned up");
 
   // Tree should be completely empty
   assertEquals(treeData.rootPaths.length, 0, "Should have no root paths");
@@ -1999,21 +1868,12 @@ test("buildFileSystemTree - mixed real files and directory-as-files", () => {
     }),
   ];
 
-  const treeData = builder.buildFileSystemTree(
-    activities,
-    buildUserLastSeenMap(activities),
-  );
+  const treeData = builder.buildFileSystemTree(activities, buildUserLastSeenMap(activities));
 
   // Real files should still exist
-  assert(
-    treeData.nodes.get("src/utils/helper.ts") != null,
-    "Real file should exist",
-  );
+  assert(treeData.nodes.get("src/utils/helper.ts") != null, "Real file should exist");
   assert(treeData.nodes.get("src/main.py") != null, "Real file should exist");
-  assert(
-    treeData.nodes.get("src") != null,
-    "src folder should exist because it has real files",
-  );
+  assert(treeData.nodes.get("src") != null, "src folder should exist because it has real files");
   assert(
     treeData.nodes.get("src/utils") != null,
     "utils folder should exist because it has real files",
@@ -2025,11 +1885,7 @@ test("buildFileSystemTree - mixed real files and directory-as-files", () => {
     undefined,
     "Directory-as-file should be removed",
   );
-  assertEquals(
-    treeData.nodes.get("docs/api"),
-    undefined,
-    "Directory-as-file should be removed",
-  );
+  assertEquals(treeData.nodes.get("docs/api"), undefined, "Directory-as-file should be removed");
 
   // Empty folders from directory-as-files should be cleaned up
   assertEquals(
@@ -2037,11 +1893,7 @@ test("buildFileSystemTree - mixed real files and directory-as-files", () => {
     undefined,
     "Empty proto folder should be cleaned up",
   );
-  assertEquals(
-    treeData.nodes.get("docs"),
-    undefined,
-    "Empty docs folder should be cleaned up",
-  );
+  assertEquals(treeData.nodes.get("docs"), undefined, "Empty docs folder should be cleaned up");
 
   // Root should contain only src
   assertEquals(treeData.rootPaths.length, 1, "Should have one root path");
@@ -2086,10 +1938,7 @@ test("buildFileSystemTree - PR counting bug in folder aggregation", () => {
     }),
   ];
 
-  const treeData = builder.buildFileSystemTree(
-    activities,
-    buildUserLastSeenMap(activities),
-  );
+  const treeData = builder.buildFileSystemTree(activities, buildUserLastSeenMap(activities));
 
   // Individual files should count PRs correctly
   assertEquals(
@@ -2113,11 +1962,7 @@ test("buildFileSystemTree - PR counting bug in folder aggregation", () => {
   console.log(`Components folder PR count: ${componentsFolder?.total_prs}`);
 
   // This should now pass with the fix
-  assertEquals(
-    componentsFolder?.total_prs,
-    2,
-    "components folder should have 2 unique PRs",
-  );
+  assertEquals(componentsFolder?.total_prs, 2, "components folder should have 2 unique PRs");
 });
 
 test("buildFileSystemTree - contributor PR count deduplication across files", () => {
@@ -2161,26 +2006,15 @@ test("buildFileSystemTree - contributor PR count deduplication across files", ()
     }),
   ];
 
-  const treeData = builder.buildFileSystemTree(
-    activities,
-    buildUserLastSeenMap(activities),
-  );
+  const treeData = builder.buildFileSystemTree(activities, buildUserLastSeenMap(activities));
 
   assertEquals(treeData.nodes.get("folder/fileA.js")?.total_prs, 2);
   assertEquals(treeData.nodes.get("folder/fileB.js")?.total_prs, 2);
-  assertEquals(
-    treeData.nodes.get("folder")?.total_prs,
-    2,
-    "folder should have 2 unique PRs",
-  );
+  assertEquals(treeData.nodes.get("folder")?.total_prs, 2, "folder should have 2 unique PRs");
 
   const folder = treeData.nodes.get("folder");
-  const author1Contributor = folder?.contributors?.find(
-    (c) => c.gh_login === "author1",
-  );
-  const author2Contributor = folder?.contributors?.find(
-    (c) => c.gh_login === "author2",
-  );
+  const author1Contributor = folder?.contributors?.find((c) => c.gh_login === "author1");
+  const author2Contributor = folder?.contributors?.find((c) => c.gh_login === "author2");
 
   // Contributor PR counts should be deduplicated when same author's PR touches multiple files
   // Each author made 1 PR that touched 2 files, so num_prs should be 1 (not 2)
@@ -2203,9 +2037,7 @@ test("buildFileSystemTree - folder health re-evaluates to warn from aggregated c
       additions: 95,
       deletions: 5, // 100 changes inactive
       gh_issue_id: 501,
-      merged_at: new Date(
-        now.getTime() - 10 * 24 * 60 * 60 * 1000,
-      ).toISOString(),
+      merged_at: new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000).toISOString(),
     }),
     FileSystemActivityHelper.buildActivity({
       filename: "agg-warn/fileA.js",
@@ -2214,9 +2046,7 @@ test("buildFileSystemTree - folder health re-evaluates to warn from aggregated c
       additions: 5,
       deletions: 5, // 10 changes active
       gh_issue_id: 502,
-      merged_at: new Date(
-        now.getTime() - 9 * 24 * 60 * 60 * 1000,
-      ).toISOString(),
+      merged_at: new Date(now.getTime() - 9 * 24 * 60 * 60 * 1000).toISOString(),
     }),
 
     // File B: small file, all active (neutral at file level)
@@ -2227,18 +2057,13 @@ test("buildFileSystemTree - folder health re-evaluates to warn from aggregated c
       additions: 10,
       deletions: 10, // 20 changes active
       gh_issue_id: 503,
-      merged_at: new Date(
-        now.getTime() - 8 * 24 * 60 * 60 * 1000,
-      ).toISOString(),
+      merged_at: new Date(now.getTime() - 8 * 24 * 60 * 60 * 1000).toISOString(),
     }),
   ];
 
   const userLastSeenMap = new Map<number, string>();
   // inactiveDev inactive > 3 months
-  userLastSeenMap.set(
-    10,
-    new Date(now.getTime() - 120 * 24 * 60 * 60 * 1000).toISOString(),
-  );
+  userLastSeenMap.set(10, new Date(now.getTime() - 120 * 24 * 60 * 60 * 1000).toISOString());
   // activeDev active now
   userLastSeenMap.set(11, now.toISOString());
 
@@ -2273,9 +2098,7 @@ test("buildFileSystemTree - aggregate recent PRs dedup across files for GOOD", (
         additions: 3,
         deletions: 1,
         gh_issue_id: 1000 + i,
-        merged_at: new Date(
-          now.getTime() - i * 24 * 60 * 60 * 1000,
-        ).toISOString(),
+        merged_at: new Date(now.getTime() - i * 24 * 60 * 60 * 1000).toISOString(),
       }),
     );
   }
@@ -2290,9 +2113,7 @@ test("buildFileSystemTree - aggregate recent PRs dedup across files for GOOD", (
         additions: 2,
         deletions: 1,
         gh_issue_id: 1000 + i,
-        merged_at: new Date(
-          now.getTime() - i * 24 * 60 * 60 * 1000,
-        ).toISOString(),
+        merged_at: new Date(now.getTime() - i * 24 * 60 * 60 * 1000).toISOString(),
       }),
     );
   }

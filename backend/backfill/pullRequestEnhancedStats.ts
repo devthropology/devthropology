@@ -48,9 +48,7 @@ import { extractFirstAiAssistedModel } from "./aiAssistedModel.ts";
 // author commits before its feedback was published. Other timing metrics,
 // including firstReviewAt, retain their existing semantics.
 
-function hasUser<T extends { user: User | null }>(
-  value: T,
-): value is T & { user: User } {
+function hasUser<T extends { user: User | null }>(value: T): value is T & { user: User } {
   return value.user !== null;
 }
 
@@ -58,9 +56,7 @@ const isHumanReviewer = (prAuthorId: number, user: User): boolean => {
   return user.id !== prAuthorId && !isGithubBot(user);
 };
 
-export function computePullRequestEnhancedStats(
-  issue: HydratedIssue,
-): PullRequestEnhancedStats {
+export function computePullRequestEnhancedStats(issue: HydratedIssue): PullRequestEnhancedStats {
   if (issue.hydrated_pull_request === undefined) {
     return PullRequestEnhancedStatsSchema.parse({
       roundsOfReview: 0,
@@ -94,10 +90,7 @@ export function computePullRequestEnhancedStats(
         if (review.submitted_at === undefined) {
           return false;
         }
-        if (
-          review.state === ReviewState.PENDING ||
-          review.state === ReviewState.DISMISSED
-        ) {
+        if (review.state === ReviewState.PENDING || review.state === ReviewState.DISMISSED) {
           return false;
         }
         return isHumanReviewer(prAuthorId, review.user);
@@ -172,13 +165,10 @@ export function getReviewTimingMode(
     if (!review) return false;
     return (
       review.state === ReviewState.PENDING ||
-      (review.submitted_at instanceof Date &&
-        Number.isFinite(review.submitted_at.getTime()))
+      (review.submitted_at instanceof Date && Number.isFinite(review.submitted_at.getTime()))
     );
   });
-  return hasCompleteLinkage
-    ? ReviewTimingMode.REVIEW_LINKED
-    : ReviewTimingMode.LEGACY;
+  return hasCompleteLinkage ? ReviewTimingMode.REVIEW_LINKED : ReviewTimingMode.LEGACY;
 }
 
 function computeRoundCounts(issue: HydratedIssue): {
@@ -275,18 +265,14 @@ function getFirstEffectiveApprovalAt(
   authorCommitTimes: Date[],
 ): Date | null {
   const lastAuthorCommitAt = minOrMaxDate(authorCommitTimes, "max");
-  const sortedApprovals = approvalTimes.toSorted(
-    (a, b) => a.getTime() - b.getTime(),
-  );
+  const sortedApprovals = approvalTimes.toSorted((a, b) => a.getTime() - b.getTime());
 
   if (lastAuthorCommitAt === null) {
     return sortedApprovals[0] ?? null;
   }
 
   return (
-    sortedApprovals.find(
-      (approval) => approval.getTime() > lastAuthorCommitAt.getTime(),
-    ) ??
+    sortedApprovals.find((approval) => approval.getTime() > lastAuthorCommitAt.getTime()) ??
     sortedApprovals[0] ??
     null
   );

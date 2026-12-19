@@ -24,10 +24,7 @@ export type BoundKey = "min" | "max" | PercentileKey;
 
 export type RatedCategory = Exclude<MetricCategory, "unknown">;
 
-export type CategoryBounds = Record<
-  RatedCategory,
-  { lower: BoundKey; upper: BoundKey }
->;
+export type CategoryBounds = Record<RatedCategory, { lower: BoundKey; upper: BoundKey }>;
 
 export type CategoryBoundsByDirection = Record<MetricDirection, CategoryBounds>;
 
@@ -58,9 +55,7 @@ export const DEFAULT_CATEGORY_BOUNDS_BY_DIRECTION: CategoryBoundsByDirection = {
 
 const assertPercentile = (value: number, label: string) => {
   if (!Number.isFinite(value) || value < 0 || value > 1) {
-    throw new Error(
-      `Percentile ${label} must be a finite number between 0 and 1`,
-    );
+    throw new Error(`Percentile ${label} must be a finite number between 0 and 1`);
   }
 };
 
@@ -78,9 +73,7 @@ export const computeMetricDistribution = (
   values: number[],
   percentiles: typeof DEFAULT_PERCENTILES = DEFAULT_PERCENTILES,
 ): MetricDistribution | null => {
-  const clean = values.filter(
-    (value) => typeof value === "number" && Number.isFinite(value),
-  );
+  const clean = values.filter((value) => typeof value === "number" && Number.isFinite(value));
   if (clean.length === 0) {
     return null;
   }
@@ -129,24 +122,13 @@ export const buildMetricRating = <T extends number | null>(
   boundsByDirection: CategoryBoundsByDirection = DEFAULT_CATEGORY_BOUNDS_BY_DIRECTION,
   order: RatedCategory[] = DEFAULT_CATEGORY_ORDER,
 ): MetricRating<T> => {
-  if (
-    value === null ||
-    typeof value !== "number" ||
-    !Number.isFinite(value) ||
-    !distribution
-  ) {
+  if (value === null || typeof value !== "number" || !Number.isFinite(value) || !distribution) {
     return { value, category: "unknown" };
   }
 
   return {
     value,
-    category: categorizeValue(
-      value,
-      distribution,
-      direction,
-      boundsByDirection,
-      order,
-    ),
+    category: categorizeValue(value, distribution, direction, boundsByDirection, order),
   };
 };
 

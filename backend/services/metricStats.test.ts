@@ -1,8 +1,5 @@
 import { test } from "vitest";
-import {
-  deepStrictEqual as assertEquals,
-  ok as assert,
-} from "node:assert/strict";
+import { deepStrictEqual as assertEquals, ok as assert } from "node:assert/strict";
 import {
   categorizeValue,
   computeMetricDistribution,
@@ -53,14 +50,12 @@ test("selectCategoryRepresentativeValue uses correct bound by direction", () => 
 
   assert(
     Math.abs(
-      selectCategoryRepresentativeValue(distribution, "higher", "elite") -
-        distribution.p90,
+      selectCategoryRepresentativeValue(distribution, "higher", "elite") - distribution.p90,
     ) <= 1e-7,
   );
   assert(
     Math.abs(
-      selectCategoryRepresentativeValue(distribution, "lower", "elite") -
-        distribution.p10,
+      selectCategoryRepresentativeValue(distribution, "lower", "elite") - distribution.p10,
     ) <= 1e-7,
   );
 });

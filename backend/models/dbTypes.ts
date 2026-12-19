@@ -277,12 +277,7 @@ export const RecentIssueReviewSchema = z.object({
   deletions: z.coerce.number().nullable().optional(),
   changed_files: z.coerce.number().nullable().optional(),
   rounds_of_review: z.coerce.number().nullable().optional(),
-  review_status: z.enum([
-    "approved",
-    "requested_changes",
-    "dismissed",
-    "commented",
-  ]),
+  review_status: z.enum(["approved", "requested_changes", "dismissed", "commented"]),
   was_first_reviewer: z.boolean().nullable(),
   time_to_first_review: z.coerce.number().nullable(), // Time in hours as number (coerced from PostgreSQL string)
   author_comments: z.coerce.number(),
@@ -308,9 +303,7 @@ export const RenamedFileForBackfillSchema = z.object({
   filename: z.string(),
   status: z.string(),
 });
-export type RenamedFileForBackfill = z.infer<
-  typeof RenamedFileForBackfillSchema
->;
+export type RenamedFileForBackfill = z.infer<typeof RenamedFileForBackfillSchema>;
 
 export const FileSystemActivitySchema = z.object({
   // From user table
@@ -390,9 +383,7 @@ export const ComputedRepositoryOverviewSchema = z.object({
     .union([z.string(), z.date()])
     .transform((d) => (d instanceof Date ? d.toISOString() : d)),
 });
-export type ComputedRepositoryOverview = z.infer<
-  typeof ComputedRepositoryOverviewSchema
->;
+export type ComputedRepositoryOverview = z.infer<typeof ComputedRepositoryOverviewSchema>;
 
 export const ComputedTrendsMonthlySchema = z.object({
   repository_id: z.coerce.number(),
@@ -462,9 +453,7 @@ export const ComputedTrendsMonthlySizeBucketSchema = z.object({
     .transform((d) => (d instanceof Date ? d.toISOString() : d)),
 });
 
-export type ComputedTrendsMonthlySizeBucket = z.infer<
-  typeof ComputedTrendsMonthlySizeBucketSchema
->;
+export type ComputedTrendsMonthlySizeBucket = z.infer<typeof ComputedTrendsMonthlySizeBucketSchema>;
 
 export const ComputedTrendsMonthlyAiModelSchema = z.object({
   repository_id: z.coerce.number(),
@@ -479,9 +468,7 @@ export const ComputedTrendsMonthlyAiModelSchema = z.object({
     .transform((d) => (d instanceof Date ? d.toISOString() : d)),
 });
 
-export type ComputedTrendsMonthlyAiModel = z.infer<
-  typeof ComputedTrendsMonthlyAiModelSchema
->;
+export type ComputedTrendsMonthlyAiModel = z.infer<typeof ComputedTrendsMonthlyAiModelSchema>;
 
 // Database model for computed filesystem nodes - stores FileSystemNode data
 export const ComputedFileSystemNodeSchema = z.object({
@@ -505,6 +492,4 @@ export const ComputedFileSystemNodeSchema = z.object({
   ),
 });
 
-export type ComputedFileSystemNode = z.infer<
-  typeof ComputedFileSystemNodeSchema
->;
+export type ComputedFileSystemNode = z.infer<typeof ComputedFileSystemNodeSchema>;

@@ -14,9 +14,7 @@ export const USER_METRIC_PERIODS = {
   ALL_TIME: "all",
 } as const;
 
-export const UserMetricKeyEnum = z.enum(
-  Object.values(USER_METRIC_KEYS) as [string, ...string[]],
-);
+export const UserMetricKeyEnum = z.enum(Object.values(USER_METRIC_KEYS) as [string, ...string[]]);
 
 export const UserMetricPeriodEnum = z.enum(
   Object.values(USER_METRIC_PERIODS) as [string, ...string[]],
@@ -38,8 +36,6 @@ export const ComputedUserMetricsSchema = z.object({
 export type UserMetricKey = z.infer<typeof UserMetricKeyEnum>;
 export type UserMetricPeriod = z.infer<typeof UserMetricPeriodEnum>;
 
-export type ComputedUserMetricValue = z.infer<
-  typeof ComputedUserMetricValueSchema
->;
+export type ComputedUserMetricValue = z.infer<typeof ComputedUserMetricValueSchema>;
 
 export type ComputedUserMetrics = z.infer<typeof ComputedUserMetricsSchema>;

@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prepare": "if [ -e .git ]; then sh tools/prepareHooks.sh; fi",
+    "setup": "prek install --scope repo -t pre-commit --hook-command 'pnpm exec prek'",
     "start": "pnpm --filter @devthropology/backend start",
     "start:api": "pnpm --filter @devthropology/backend start",
     "dev": "pnpm --filter @devthropology/backend dev",
@@ -19,8 +21,8 @@
     "db:status": "DBMATE_MIGRATIONS_DIR=backend/schema_migrations/postgres dbmate --env DATABASE_URL_PG_DBMATE status",
     "db:dump": "docker exec $(docker ps -q --filter \"name=devthropology-postgres\") pg_dump -h localhost -U postgres -d devthropology --schema-only > backend/schema_migrations/postgres/schema.sql",
     "db:bootstrap": "docker exec $(docker ps -q --filter \"name=postgres\") psql -h localhost -U postgres -d devthropology -c \"INSERT INTO schema_migrations (version) VALUES ('20250704154205') ON CONFLICT (version) DO NOTHING;\"",
-    "format": "git ls-files -z -- '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' ':!:frontend/**' | xargs -0 oxfmt --write",
-    "format:check": "git ls-files -z -- '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' ':!:frontend/**' | xargs -0 oxfmt --check",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
     "lint": "oxlint --disable-nested-config --deny-warnings .",
     "lint:fix": "pnpm run lint --fix",
     "check": "pnpm run check:node && pnpm run check:tests",
@@ -39,12 +41,13 @@
     "zod": "4.1.12"
   },
   "devDependencies": {
+    "@j178/prek": "0.6.1",
     "@types/node": "26.6.4",
+    "hono": "4.10.3",
     "oxfmt": "0.73.0",
     "oxlint": "1.55.0",
     "typescript": "7.0.2",
-    "vitest": "4.1.0",
-    "hono": "4.10.3"
+    "vitest": "4.1.0"
   },
   "engines": {
     "node": ">=26.0.0"

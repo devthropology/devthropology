@@ -1,29 +1,15 @@
-import {
-  mkdtemp,
-  readFile,
-  readdir,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { zstdDecompressSync } from "node:zlib";
 import { afterEach, expect, test, vi } from "vitest";
 import { readGithubArchiveConfig } from "./githubArchiveConfig.ts";
 import { createGithubArchive } from "./githubArchiveService.ts";
-import {
-  GithubArchiveError,
-  type GithubArchiveSnapshot,
-} from "./githubArchiveTypes.ts";
+import { GithubArchiveError, type GithubArchiveSnapshot } from "./githubArchiveTypes.ts";
 
 const directories: string[] = [];
 afterEach(async () => {
-  await Promise.all(
-    directories
-      .splice(0)
-      .map((dir) => rm(dir, { recursive: true, force: true })),
-  );
+  await Promise.all(directories.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 async function config(overrides: NodeJS.ProcessEnv = {}) {
   const directory = await mkdtemp(join(tmpdir(), "github-archive-test-"));
@@ -58,9 +44,7 @@ const snapshot: GithubArchiveSnapshot = {
   ],
 };
 async function files(directory: string) {
-  return (await readdir(directory, { recursive: true })).filter((p) =>
-    p.endsWith(".json.zst"),
-  );
+  return (await readdir(directory, { recursive: true })).filter((p) => p.endsWith(".json.zst"));
 }
 
 test("disabled creates no files or uploader work", async () => {
@@ -80,18 +64,14 @@ test("native zstd captures raw pages, metadata, and distinct immutable snapshots
   for (const file of captures) {
     expect(file).toMatch(/^gh_api_archive\/org\/repo\/42\/.*\.json.zst$/);
     const path = join(c.directory, file);
-    const record = JSON.parse(
-      zstdDecompressSync(await readFile(path)).toString(),
-    );
+    const record = JSON.parse(zstdDecompressSync(await readFile(path)).toString());
     expect(record).toMatchObject({ ...snapshot, version: 1, repository });
     expect(file).toContain(record.captureId);
     expect(record.captureId).toMatch(/^\d{4}_\d{2}_\d{2}_\d{6}_\d{3}Z$/);
     expect((await stat(path)).mode & 0o777).toBe(0o600);
   }
   expect(
-    (await readdir(c.directory, { recursive: true })).some((p) =>
-      p.endsWith(".partial"),
-    ),
+    (await readdir(c.directory, { recursive: true })).some((p) => p.endsWith(".partial")),
   ).toBe(false);
 });
 
@@ -127,11 +107,7 @@ test("changing destination never sends old pending captures to a new bucket", as
   await archive.save(snapshot);
   await expect(archive.uploadPending()).rejects.toThrow();
   const upload = vi.fn();
-  await createGithubArchive(
-    repository,
-    { ...c, bucket: "new-bucket" },
-    upload,
-  )!.uploadPending();
+  await createGithubArchive(repository, { ...c, bucket: "new-bucket" }, upload)!.uploadPending();
   expect(upload).not.toHaveBeenCalled();
   expect(await files(c.directory)).toHaveLength(1);
 });
@@ -143,9 +119,9 @@ test("write errors propagate; never upload an unfinished capture", async () => {
   });
   await writeFile(join(c.directory, ".pending"), "not a directory");
   const upload = vi.fn();
-  await expect(
-    createGithubArchive(repository, c, upload)!.save(snapshot),
-  ).rejects.toBeInstanceOf(GithubArchiveError);
+  await expect(createGithubArchive(repository, c, upload)!.save(snapshot)).rejects.toBeInstanceOf(
+    GithubArchiveError,
+  );
   expect(upload).not.toHaveBeenCalled();
 });
 

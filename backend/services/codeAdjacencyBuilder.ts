@@ -1,8 +1,5 @@
 import { FileSystemActivity } from "../models/dbTypes.ts";
-import {
-  RelatedEntity,
-  RelatedEntitySharedPR,
-} from "../../shared/models/index.ts";
+import { RelatedEntity, RelatedEntitySharedPR } from "../../shared/models/index.ts";
 
 export interface AdjacencyPathNode {
   path: string;
@@ -41,9 +38,7 @@ export class CodeAdjacencyBuilder {
     };
   }
 
-  buildFileAdjacency(
-    pathNodes: Map<string, AdjacencyPathNode>,
-  ): Map<string, RelatedEntity[]> {
+  buildFileAdjacency(pathNodes: Map<string, AdjacencyPathNode>): Map<string, RelatedEntity[]> {
     const prToFiles = new Map<number, Set<string>>();
     const filePrsByPath = new Map<string, Set<number>>();
     const prDetailsById = new Map<number, RelatedEntitySharedPR>();
@@ -63,8 +58,7 @@ export class CodeAdjacencyBuilder {
           merged_at: activity.merged_at ?? activity.inserted_at,
         });
 
-        const filesInPr =
-          prToFiles.get(activity.gh_issue_id) ?? new Set<string>();
+        const filesInPr = prToFiles.get(activity.gh_issue_id) ?? new Set<string>();
         filesInPr.add(node.path);
         prToFiles.set(activity.gh_issue_id, filesInPr);
       });
@@ -72,10 +66,7 @@ export class CodeAdjacencyBuilder {
       filePrsByPath.set(node.path, filePrs);
     });
 
-    const sharedCountsByPath = new Map<
-      string,
-      Map<string, PairAdjacencyStats>
-    >();
+    const sharedCountsByPath = new Map<string, Map<string, PairAdjacencyStats>>();
 
     prToFiles.forEach((files, prId) => {
       if (files.size < 2 || files.size > this.options.maxFilesPerPr) {
@@ -143,17 +134,12 @@ export class CodeAdjacencyBuilder {
     relatedPath: string,
     prDetails: RelatedEntitySharedPR,
   ) {
-    const neighbors =
-      sharedCountsByPath.get(sourcePath) ??
-      new Map<string, PairAdjacencyStats>();
+    const neighbors = sharedCountsByPath.get(sourcePath) ?? new Map<string, PairAdjacencyStats>();
     const existingStats = neighbors.get(relatedPath);
     const nextStats = existingStats
       ? {
           sharedPrs: existingStats.sharedPrs + 1,
-          recentSharedPrs: this.mergeRecentSharedPrs(
-            existingStats.recentSharedPrs,
-            prDetails,
-          ),
+          recentSharedPrs: this.mergeRecentSharedPrs(existingStats.recentSharedPrs, prDetails),
         }
       : {
           sharedPrs: 1,

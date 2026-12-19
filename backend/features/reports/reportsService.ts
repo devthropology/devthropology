@@ -3,12 +3,7 @@ import { buildAuthorStatsResponse } from "../../services/authorStatsCalculator.t
 import { buildReviewerStatsResponse } from "../../services/reviewerStatsCalculator.ts";
 
 export class ReportsService {
-  constructor(
-    private repository: Pick<
-      ReportsRepository,
-      "getAuthorStats" | "getReviewerStats"
-    >,
-  ) {}
+  constructor(private repository: Pick<ReportsRepository, "getAuthorStats" | "getReviewerStats">) {}
 
   async getAuthors(repositoryIds: number[], startDate: Date, endDate: Date) {
     return buildAuthorStatsResponse(

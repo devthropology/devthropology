@@ -52,10 +52,7 @@ test("HTTP adapter preserves native globals, request bodies, cookies and remote 
       body: "é中文",
     });
     strictEqual(response.status, 201);
-    deepStrictEqual(response.headers.getSetCookie(), [
-      "first=1; HttpOnly",
-      "second=2; HttpOnly",
-    ]);
+    deepStrictEqual(response.headers.getSetCookie(), ["first=1; HttpOnly", "second=2; HttpOnly"]);
     deepStrictEqual(await response.json(), {
       method: "POST",
       body: "é中文",

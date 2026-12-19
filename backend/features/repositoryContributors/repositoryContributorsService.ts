@@ -20,23 +20,14 @@ export class RepositoryContributorsService {
     const monthsCount = Math.floor(months);
     const now = new Date();
     const startDate =
-      months >= Number.MAX_SAFE_INTEGER
-        ? undefined
-        : startOfMonth(subMonths(now, monthsCount - 1));
+      months >= Number.MAX_SAFE_INTEGER ? undefined : startOfMonth(subMonths(now, monthsCount - 1));
 
-    const rows = await this.repository.getMonthlyForRepository(
-      repositoryId,
-      startDate,
-    );
+    const rows = await this.repository.getMonthlyForRepository(repositoryId, startDate);
     const sortedRows = [...rows].sort((left, right) =>
-      left.year === right.year
-        ? left.month - right.month
-        : left.year - right.year,
+      left.year === right.year ? left.month - right.month : left.year - right.year,
     );
     const visibleRows =
-      monthsCount >= sortedRows.length
-        ? sortedRows
-        : sortedRows.slice(-monthsCount);
+      monthsCount >= sortedRows.length ? sortedRows : sortedRows.slice(-monthsCount);
 
     return {
       months: visibleRows.map((row) => ({

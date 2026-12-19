@@ -20,11 +20,7 @@ function buildRepository(
 }
 
 test("orderRepositoriesForRun retries the last partial repository first", () => {
-  const repositories = [
-    buildRepository(10, 1),
-    buildRepository(11, 2),
-    buildRepository(12, 3),
-  ];
+  const repositories = [buildRepository(10, 1), buildRepository(11, 2), buildRepository(12, 3)];
 
   const ordered = orderRepositoriesForRun(repositories, {
     sync_cron_repository_id: 11,
@@ -38,11 +34,7 @@ test("orderRepositoriesForRun retries the last partial repository first", () => 
 });
 
 test("orderRepositoriesForRun advances after a complete repository", () => {
-  const repositories = [
-    buildRepository(10, 1),
-    buildRepository(11, 2),
-    buildRepository(12, 3),
-  ];
+  const repositories = [buildRepository(10, 1), buildRepository(11, 2), buildRepository(12, 3)];
 
   const ordered = orderRepositoriesForRun(repositories, {
     sync_cron_repository_id: 11,
@@ -56,11 +48,7 @@ test("orderRepositoriesForRun advances after a complete repository", () => {
 });
 
 test("orderRepositoriesForRun wraps to the first repository after the end", () => {
-  const repositories = [
-    buildRepository(10, 1),
-    buildRepository(11, 2),
-    buildRepository(12, 3),
-  ];
+  const repositories = [buildRepository(10, 1), buildRepository(11, 2), buildRepository(12, 3)];
 
   const ordered = orderRepositoriesForRun(repositories, {
     sync_cron_repository_id: 12,

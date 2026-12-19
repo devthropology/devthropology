@@ -2,10 +2,7 @@ import { Context, Next } from "hono";
 import { AuthenticationService } from "./authenticationService.ts";
 import { AuthUser } from "./models/auth.ts";
 import { AuthorizationService } from "./authorizationService.ts";
-import {
-  isLegacyNumericRepositoryRef,
-  resolveRepositoryRef,
-} from "./repositoryPublicId.ts";
+import { isLegacyNumericRepositoryRef, resolveRepositoryRef } from "./repositoryPublicId.ts";
 import { isTransientDatabaseConnectionError } from "./util/isTransientDatabaseConnectionError.ts";
 
 /**
@@ -29,9 +26,7 @@ export function createAuthMiddleware(
       const cookieHeader = c.req.header("Cookie");
       if (cookieHeader) {
         const cookies = cookieHeader.split(";").map((c) => c.trim());
-        const authTokenCookie = cookies.find((c) =>
-          c.startsWith("auth-token="),
-        );
+        const authTokenCookie = cookies.find((c) => c.startsWith("auth-token="));
 
         if (authTokenCookie) {
           token = authTokenCookie.split("=")[1];
@@ -40,9 +35,7 @@ export function createAuthMiddleware(
     }
 
     if (!token) {
-      console.log(
-        "Auth: No valid token found in Authorization header or auth-token cookie",
-      );
+      console.log("Auth: No valid token found in Authorization header or auth-token cookie");
       return c.json({ error: "Authentication required" }, 401);
     }
 
@@ -82,9 +75,7 @@ export function createAuthzMiddleware(authzService: AuthorizationService) {
     const user = c.get("user") as AuthUser;
 
     if (!user) {
-      console.error(
-        "AuthZ: No user in context - auth middleware must run first",
-      );
+      console.error("AuthZ: No user in context - auth middleware must run first");
       return c.json({ error: "Internal error: user not authenticated" }, 500);
     }
 
@@ -100,17 +91,12 @@ export function createAuthzMiddleware(authzService: AuthorizationService) {
       const repositoryId = resolveRepositoryRef(repositoryIdParam);
       if (repositoryId !== null) {
         if (isLegacyNumericRepositoryRef(repositoryIdParam)) {
-          console.info(
-            `AuthZ: resolved legacy numeric repository ref ${repositoryIdParam}`,
-          );
+          console.info(`AuthZ: resolved legacy numeric repository ref ${repositoryIdParam}`);
         }
 
         let canAccess: boolean;
         try {
-          canAccess = await authzService.canAccessRepositoryById(
-            user,
-            repositoryId,
-          );
+          canAccess = await authzService.canAccessRepositoryById(user, repositoryId);
         } catch (error) {
           if (isTransientDatabaseConnectionError(error)) {
             return c.json({ error: "Database temporarily unavailable" }, 503);

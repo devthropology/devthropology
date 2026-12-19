@@ -1,9 +1,4 @@
-import {
-  MergesByDay,
-  PrTiming,
-  RepositoryDetails,
-  UserStatsForUi,
-} from "./models/dbTypes.ts";
+import { MergesByDay, PrTiming, RepositoryDetails, UserStatsForUi } from "./models/dbTypes.ts";
 import {
   AuthorStatsResponse,
   ComputedUserMetrics,
@@ -83,12 +78,8 @@ export class Service {
   }
 
   async getUserActivityOverview(repositoryId: number) {
-    const userActivity =
-      await this.repository.getUserActivityOverview(repositoryId);
-    userActivity.sort(
-      (a, b) =>
-        b.last_seen_timestamp.getTime() - a.last_seen_timestamp.getTime(),
-    );
+    const userActivity = await this.repository.getUserActivityOverview(repositoryId);
+    userActivity.sort((a, b) => b.last_seen_timestamp.getTime() - a.last_seen_timestamp.getTime());
     return userActivity;
   }
 
@@ -161,17 +152,10 @@ export class Service {
     if (startDate > endDate) {
       throw new Error("startDate must be before endDate");
     }
-    return await this.repository.getDailyMergeMetrics(
-      startDate,
-      endDate,
-      repositoryId,
-    );
+    return await this.repository.getDailyMergeMetrics(startDate, endDate, repositoryId);
   }
 
-  async getUserStatsForUi(
-    username: string,
-    repositoryId: number,
-  ): Promise<UserStatsForUi> {
+  async getUserStatsForUi(username: string, repositoryId: number): Promise<UserStatsForUi> {
     return await this.repository.getUserStatsForUi(repositoryId, username);
   }
 
@@ -181,12 +165,7 @@ export class Service {
     repositoryId: number,
     offset: number = 0,
   ): Promise<UserPullStats> {
-    const dbStats = await this.repository.getUserPullStats(
-      repositoryId,
-      username,
-      limit,
-      offset,
-    );
+    const dbStats = await this.repository.getUserPullStats(repositoryId, username, limit, offset);
 
     const rawData = {
       recentPulls: dbStats.recent_pulls.map((pull) => ({
@@ -221,21 +200,14 @@ export class Service {
     repositoryId: number,
     username: string,
   ): Promise<ComputedUserMetrics> {
-    return await this.computedUserMetricsRepository.getMetricsForUser(
-      repositoryId,
-      username,
-    );
+    return await this.computedUserMetricsRepository.getMetricsForUser(repositoryId, username);
   }
 
-  async getUserMonthlyMetrics(
-    repositoryId: number,
-    username: string,
-  ): Promise<UserMonthlyMetrics> {
-    const [{ prsMerged, linesModified }, { prsReviewed, prComments }] =
-      await Promise.all([
-        this.repository.getUserMonthlyAuthoredMetrics(repositoryId, username),
-        this.repository.getUserMonthlyReviewMetrics(repositoryId, username),
-      ]);
+  async getUserMonthlyMetrics(repositoryId: number, username: string): Promise<UserMonthlyMetrics> {
+    const [{ prsMerged, linesModified }, { prsReviewed, prComments }] = await Promise.all([
+      this.repository.getUserMonthlyAuthoredMetrics(repositoryId, username),
+      this.repository.getUserMonthlyReviewMetrics(repositoryId, username),
+    ]);
 
     // Collect all unique months across all metrics and sort them
     const monthSet = new Set<string>();
@@ -250,9 +222,7 @@ export class Service {
     const months: string[] = [];
     if (sortedMonths.length > 0) {
       const [startYear, startMonth] = sortedMonths[0].split("-").map(Number);
-      const [endYear, endMonth] = sortedMonths[sortedMonths.length - 1]
-        .split("-")
-        .map(Number);
+      const [endYear, endMonth] = sortedMonths[sortedMonths.length - 1].split("-").map(Number);
       let y = startYear;
       let m = startMonth;
       while (y < endYear || (y === endYear && m <= endMonth)) {
@@ -329,11 +299,7 @@ export class Service {
     parentPath: string,
     levels: number[],
   ): Promise<FileSystemTreeResponse> {
-    return await this.fileSystemService.getFileSystemTree(
-      repositoryId,
-      parentPath,
-      levels,
-    );
+    return await this.fileSystemService.getFileSystemTree(repositoryId, parentPath, levels);
   }
 
   /**
@@ -346,13 +312,7 @@ export class Service {
     limit: number,
     offset: number,
   ): Promise<FileSystemPRsResponse> {
-    return await this.fileSystemService.getFileSystemPRs(
-      repositoryId,
-      path,
-      type,
-      limit,
-      offset,
-    );
+    return await this.fileSystemService.getFileSystemPRs(repositoryId, path, type, limit, offset);
   }
 
   async getGithubUserProfile(username: string): Promise<GithubUser> {
@@ -368,24 +328,21 @@ export class Service {
     } | null = null;
     if (this.repository instanceof PostgresRepository) {
       try {
-        cachedProfile = await (
-          this.repository as PostgresRepository
-        ).getUserProfileByLogin(username);
+        cachedProfile = await (this.repository as PostgresRepository).getUserProfileByLogin(
+          username,
+        );
         const hasHydratedSnapshot =
           cachedProfile &&
-          (cachedProfile.github_created_at !== null ||
-            cachedProfile.avatar_url === null);
+          (cachedProfile.github_created_at !== null || cachedProfile.avatar_url === null);
         if (cachedProfile && hasHydratedSnapshot) {
           return {
             login: username,
             name: cachedProfile.name,
-            avatar_url:
-              cachedProfile.avatar_url ?? `https://github.com/${username}.png`,
+            avatar_url: cachedProfile.avatar_url ?? `https://github.com/${username}.png`,
             company: cachedProfile.company,
             location: cachedProfile.location,
             email: cachedProfile.email,
-            created_at:
-              cachedProfile.github_created_at ?? cachedProfile.synced_at,
+            created_at: cachedProfile.github_created_at ?? cachedProfile.synced_at,
             html_url: `https://github.com/${username}`,
           };
         }
@@ -403,15 +360,12 @@ export class Service {
       return {
         login: username,
         name: cachedProfile?.name ?? null,
-        avatar_url:
-          cachedProfile?.avatar_url ?? `https://github.com/${username}.png`,
+        avatar_url: cachedProfile?.avatar_url ?? `https://github.com/${username}.png`,
         company: cachedProfile?.company ?? null,
         location: cachedProfile?.location ?? null,
         email: cachedProfile?.email ?? null,
         created_at:
-          cachedProfile?.github_created_at ??
-          cachedProfile?.synced_at ??
-          new Date().toISOString(),
+          cachedProfile?.github_created_at ?? cachedProfile?.synced_at ?? new Date().toISOString(),
         html_url: `https://github.com/${username}`,
       };
     }
@@ -420,10 +374,7 @@ export class Service {
       const profile = await this.ghApi.getUserProfile(username);
       return toGithubUser(profile);
     } catch (error) {
-      if (
-        error instanceof GithubUserFetchError ||
-        error instanceof RateExceededError
-      ) {
+      if (error instanceof GithubUserFetchError || error instanceof RateExceededError) {
         throw error;
       }
 
@@ -432,34 +383,24 @@ export class Service {
       return {
         login: username,
         name: cachedProfile?.name ?? null,
-        avatar_url:
-          cachedProfile?.avatar_url ?? `https://github.com/${username}.png`,
+        avatar_url: cachedProfile?.avatar_url ?? `https://github.com/${username}.png`,
         company: cachedProfile?.company ?? null,
         location: cachedProfile?.location ?? null,
         email: cachedProfile?.email ?? null,
         created_at:
-          cachedProfile?.github_created_at ??
-          cachedProfile?.synced_at ??
-          new Date().toISOString(),
+          cachedProfile?.github_created_at ?? cachedProfile?.synced_at ?? new Date().toISOString(),
         html_url: `https://github.com/${username}`,
       };
     }
   }
 
-  async getDashboardData(
-    repositoryId: number,
-    now: Date,
-    months: number,
-  ): Promise<DashboardData> {
+  async getDashboardData(repositoryId: number, now: Date, months: number): Promise<DashboardData> {
     const overallStart = performance.now();
     const timings: { label: string; ms: number }[] = [];
     const recordTiming = (label: string, duration: number) => {
       timings.push({ label, ms: duration });
     };
-    const timeAsync = async <T>(
-      label: string,
-      fn: () => Promise<T>,
-    ): Promise<T> => {
+    const timeAsync = async <T>(label: string, fn: () => Promise<T>): Promise<T> => {
       const start = performance.now();
       try {
         return await fn();
@@ -478,38 +419,26 @@ export class Service {
 
     const startDate = subMonths(now, months);
 
-    const [dailyMergeMetrics, mergedPrTiming, contributorAgeBucketsRaw] =
-      await Promise.all([
-        timeAsync("fetchDailyMergeMetrics", () =>
-          this.repository.getDailyMergeMetrics(startDate, now, repositoryId),
-        ),
-        timeAsync("fetchMergedPrTiming", () =>
-          this.repository.getMergedPrTiming(startDate, now, repositoryId),
-        ),
-        timeAsync("fetchContributorAgeBuckets", () =>
-          this.repository.getContributorAgeBuckets(
-            startDate,
-            now,
-            repositoryId,
-          ),
-        ),
-      ]);
+    const [dailyMergeMetrics, mergedPrTiming, contributorAgeBucketsRaw] = await Promise.all([
+      timeAsync("fetchDailyMergeMetrics", () =>
+        this.repository.getDailyMergeMetrics(startDate, now, repositoryId),
+      ),
+      timeAsync("fetchMergedPrTiming", () =>
+        this.repository.getMergedPrTiming(startDate, now, repositoryId),
+      ),
+      timeAsync("fetchContributorAgeBuckets", () =>
+        this.repository.getContributorAgeBuckets(startDate, now, repositoryId),
+      ),
+    ]);
 
     const dailyMerges = timeSync("sortDailyMergeMetrics", () =>
-      dailyMergeMetrics
-        .slice()
-        .sort((a, b) => a.merge_date.getTime() - b.merge_date.getTime()),
+      dailyMergeMetrics.slice().sort((a, b) => a.merge_date.getTime() - b.merge_date.getTime()),
     );
     const contributorAgeSamples = timeSync("countContributorAgeSamples", () =>
-      dailyMerges.reduce(
-        (total, day) => total + (day.contributor_ages?.length ?? 0),
-        0,
-      ),
+      dailyMerges.reduce((total, day) => total + (day.contributor_ages?.length ?? 0), 0),
     );
     const prTimingData = timeSync("sortMergedPrTiming", () =>
-      mergedPrTiming
-        .slice()
-        .sort((a, b) => a.merged_at.getTime() - b.merged_at.getTime()),
+      mergedPrTiming.slice().sort((a, b) => a.merged_at.getTime() - b.merged_at.getTime()),
     );
 
     // Aggregate daily data into weekly trends (Monday-based weeks)
@@ -579,29 +508,26 @@ export class Service {
       prior7d.avgContributorAgeDays,
       current7d.avgContributorAgeDays,
     );
-    current7d.medianContributorAgeDaysChangePercent =
-      this.calculatePercentChange(
-        prior7d.medianContributorAgeDays,
-        current7d.medianContributorAgeDays,
-      );
+    current7d.medianContributorAgeDaysChangePercent = this.calculatePercentChange(
+      prior7d.medianContributorAgeDays,
+      current7d.medianContributorAgeDays,
+    );
     current30d.avgTimeToMergeHoursChangePercent = this.calculatePercentChange(
       prior30d.avgTimeToMergeHours,
       current30d.avgTimeToMergeHours,
     );
-    current30d.medianTimeToMergeHoursChangePercent =
-      this.calculatePercentChange(
-        prior30d.medianTimeToMergeHours,
-        current30d.medianTimeToMergeHours,
-      );
+    current30d.medianTimeToMergeHoursChangePercent = this.calculatePercentChange(
+      prior30d.medianTimeToMergeHours,
+      current30d.medianTimeToMergeHours,
+    );
     current30d.avgContributorAgeDaysChangePercent = this.calculatePercentChange(
       prior30d.avgContributorAgeDays,
       current30d.avgContributorAgeDays,
     );
-    current30d.medianContributorAgeDaysChangePercent =
-      this.calculatePercentChange(
-        prior30d.medianContributorAgeDays,
-        current30d.medianContributorAgeDays,
-      );
+    current30d.medianContributorAgeDaysChangePercent = this.calculatePercentChange(
+      prior30d.medianContributorAgeDays,
+      current30d.medianContributorAgeDays,
+    );
 
     const result: DashboardData = {
       volumeMetrics: {
@@ -611,9 +537,7 @@ export class Service {
         prior30d,
         weeklyTrends,
       },
-      contributorAgeBuckets: this.buildContributorAgeBuckets(
-        contributorAgeBucketsRaw,
-      ),
+      contributorAgeBuckets: this.buildContributorAgeBuckets(contributorAgeBucketsRaw),
     };
 
     const totalMs = performance.now() - overallStart;
@@ -668,10 +592,7 @@ export class Service {
 
     const sorted = values.slice().sort((a, b) => a - b);
     const mid = Math.floor(sorted.length / 2);
-    const median =
-      sorted.length % 2 === 0
-        ? (sorted[mid - 1] + sorted[mid]) / 2
-        : sorted[mid];
+    const median = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
 
     return { average, median };
   }
@@ -735,18 +656,14 @@ export class Service {
         week.contributorAgeDays.push(age);
         const bucketTitle = bucketAgeDays(age)?.title;
         if (!bucketTitle) continue;
-        week.ageCounts.set(
-          bucketTitle,
-          (week.ageCounts.get(bucketTitle) ?? 0) + 1,
-        );
+        week.ageCounts.set(bucketTitle, (week.ageCounts.get(bucketTitle) ?? 0) + 1);
       }
     }
 
     // Add timing data to the appropriate weeks using Eastern Time
     for (const prTiming of prTimingData) {
       const { weekKey, easternDateKey } = getWeekInfo(prTiming.merged_at);
-      const trackedWeekKey =
-        easternDateToWeekKey.get(easternDateKey) ?? weekKey;
+      const trackedWeekKey = easternDateToWeekKey.get(easternDateKey) ?? weekKey;
       const week = weeklyMap.get(trackedWeekKey);
       if (week) {
         week.mergeTimesHours.push(prTiming.hours_to_merge);
@@ -826,9 +743,9 @@ export class Service {
     offsetDays: number = 0,
   ): VolumeSnapshot {
     // Convert to Eastern Time for consistent boundaries
-    const nowEastern = Temporal.Instant.fromEpochMilliseconds(
-      now.getTime(),
-    ).toZonedDateTimeISO(EASTERN_TIME_ZONE);
+    const nowEastern = Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO(
+      EASTERN_TIME_ZONE,
+    );
 
     const endDateEastern = nowEastern.subtract({ days: offsetDays });
     const startDateEastern = endDateEastern.subtract({ days });
@@ -927,9 +844,7 @@ export class Service {
     };
   }
 
-  async getRepositoryOverview(
-    repositoryId: number,
-  ): Promise<RepositoryOverview | null> {
+  async getRepositoryOverview(repositoryId: number): Promise<RepositoryOverview | null> {
     // Fetch overview data and repository metadata together to avoid waterfall latency
     const [dbData, repositories] = await Promise.all([
       this.repository.getRepositoryOverview(repositoryId),
@@ -941,9 +856,7 @@ export class Service {
     }
 
     // Get repository metadata to bundle with overview
-    const repositoryMetadata = repositories.find(
-      (repo) => repo.repository_id === repositoryId,
-    );
+    const repositoryMetadata = repositories.find((repo) => repo.repository_id === repositoryId);
 
     if (!repositoryMetadata) {
       throw new Error(`Repository ${repositoryId} not found`);
@@ -955,10 +868,7 @@ export class Service {
     });
   }
 
-  private calculatePercentChange(
-    oldValue: number | null,
-    newValue: number | null,
-  ): number | null {
+  private calculatePercentChange(oldValue: number | null, newValue: number | null): number | null {
     if (oldValue === null || newValue === null) {
       return null; // Can't calculate % change with null values
     }

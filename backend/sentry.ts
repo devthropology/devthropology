@@ -68,8 +68,7 @@ export function initSentry(): void {
       // race the application shutdown path with its own fatal-error handlers.
       ...defaults.filter(
         (integration) =>
-          integration.name !== "OnUnhandledRejection" &&
-          integration.name !== "OnUncaughtException",
+          integration.name !== "OnUnhandledRejection" && integration.name !== "OnUncaughtException",
       ),
       // Keep warn/error as error events for Issues.
       Sentry.captureConsoleIntegration({ levels: ["warn", "error"] }),
@@ -84,10 +83,7 @@ export function initSentry(): void {
   console.log(`Sentry initialized for environment "${environment}"`);
 }
 
-export function captureException(
-  error: unknown,
-  context?: CaptureContext,
-): void {
+export function captureException(error: unknown, context?: CaptureContext): void {
   if (!sentrySdk) {
     return;
   }

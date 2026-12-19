@@ -5,9 +5,7 @@ import { z } from "zod";
 import { AuthorAssociation } from "./authorAssociation.ts";
 
 // GitHub can return NUL characters, which PostgreSQL text columns reject.
-const CommentBodySchema = z
-  .string()
-  .transform((body) => body.replaceAll("\u0000", ""));
+const CommentBodySchema = z.string().transform((body) => body.replaceAll("\u0000", ""));
 
 export const CommentReactionsSchema = z.object({
   "+1": z.number().int().nonnegative(),

@@ -128,64 +128,42 @@ describe("PostgresBackfillRepository", () => {
       aiAssistedModel: "Claude Sonnet 4.5",
     });
 
-    const repositoryId = await backfillRepo.getRepositoryId(
-      "bf-org",
-      "bf-repo",
-    );
-    const batch = await backfillRepo.getClosedPullRequestBatch(
-      repositoryId,
-      100,
-      0,
-    );
+    const repositoryId = await backfillRepo.getRepositoryId("bf-org", "bf-repo");
+    const batch = await backfillRepo.getClosedPullRequestBatch(repositoryId, 100, 0);
     assertEquals(batch.length, 1);
     assertEquals(batch[0].ghIssueNumber, 42);
 
-    const hydrated =
-      await backfillRepo.getHydratedIssuesForEnhancedStatsBackfill(
-        repositoryId,
-        [42],
-      );
+    const hydrated = await backfillRepo.getHydratedIssuesForEnhancedStatsBackfill(
+      repositoryId,
+      [42],
+    );
     const issue = hydrated.get(42);
     assertEquals(issue?.pullRequestId, batch[0].pullRequestId);
     assertEquals(issue?.issue.user.type, "User");
     assertEquals(issue?.issue.hydrated_pull_request?.user.type, "User");
     assertEquals(issue?.issue.hydrated_pull_request?.commentList.length, 1);
-    assertEquals(
-      issue?.issue.hydrated_pull_request?.issueCommentList.length,
-      1,
-    );
+    assertEquals(issue?.issue.hydrated_pull_request?.issueCommentList.length, 1);
     assertEquals(issue?.issue.hydrated_pull_request?.reviews.length, 1);
     assertEquals(issue?.issue.hydrated_pull_request?.commitList.length, 2);
     const comment = issue?.issue.hydrated_pull_request?.commentList[0];
     assertEquals(comment?.pull_request_review_id, 900);
     assertEquals(comment?.user?.type, "Bot");
-    assertEquals(
-      issue?.issue.hydrated_pull_request?.reviews[0].user?.type,
-      "Bot",
-    );
+    assertEquals(issue?.issue.hydrated_pull_request?.reviews[0].user?.type, "Bot");
     // Missing parent comments do not block ingestion.
     assertEquals(comment?.in_reply_to_id, 899);
     assertEquals(comment?.line, null);
     assertEquals(comment?.original_line, 12);
-    assertEquals(
-      comment?.reactions,
-      testPr.hydrated_pull_request?.commentList[0].reactions,
-    );
+    assertEquals(comment?.reactions, testPr.hydrated_pull_request?.commentList[0].reactions);
     assertEquals(comment?.reactions_observed_at instanceof Date, true);
-    assertEquals(
-      issue?.issue.hydrated_pull_request?.reviews[0].commit_id,
-      "reviewed-sha",
-    );
+    assertEquals(issue?.issue.hydrated_pull_request?.reviews[0].commit_id, "reviewed-sha");
 
-    await sql.unsafe(
-      "DELETE FROM pull_request_enhanced_stats WHERE pull_request_id = $1",
-      [batch[0].pullRequestId],
-    );
+    await sql.unsafe("DELETE FROM pull_request_enhanced_stats WHERE pull_request_id = $1", [
+      batch[0].pullRequestId,
+    ]);
 
-    await sql.unsafe(
-      "DELETE FROM pull_request_round_of_review WHERE pull_request_id = $1",
-      [batch[0].pullRequestId],
-    );
+    await sql.unsafe("DELETE FROM pull_request_round_of_review WHERE pull_request_id = $1", [
+      batch[0].pullRequestId,
+    ]);
 
     const assertRoundCounts = async (expected: number) => {
       const rows = await sql.unsafe(

@@ -96,9 +96,7 @@ export const FileSystemTreeResponseSchema = z.object({
   requested_levels: z.array(z.number()), // [1,2]
   nodes: z.array(FileSystemNodeSchema),
 });
-export type FileSystemTreeResponse = z.infer<
-  typeof FileSystemTreeResponseSchema
->;
+export type FileSystemTreeResponse = z.infer<typeof FileSystemTreeResponseSchema>;
 
 // Individual PR that touched a filesystem path
 export const FileSystemPRSchema = z.object({

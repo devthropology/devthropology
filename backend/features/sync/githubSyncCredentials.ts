@@ -63,15 +63,11 @@ export class GithubInstallationCredentials implements GithubCredentialsProvider 
     const parsed = InstallationTokenSchema.safeParse(response);
     // Do not include the token-bearing response in validation errors/logs.
     if (!parsed.success) {
-      throw new ConnectionError(
-        "GitHub returned invalid installation credentials.",
-      );
+      throw new ConnectionError("GitHub returned invalid installation credentials.");
     }
     const expiresAt = Date.parse(parsed.data.expires_at);
     if (expiresAt <= this.now() + 60_000) {
-      throw new ConnectionError(
-        "GitHub returned expired installation credentials.",
-      );
+      throw new ConnectionError("GitHub returned expired installation credentials.");
     }
     this.cached = { token: parsed.data.token, expiresAt };
   }
@@ -108,9 +104,7 @@ export async function resolveGithubSyncCredentials(
   `;
   if (connections.length === 0) return undefined;
 
-  const owned = await new GithubConnectionsRepository(sql).ownedWorkspaces(
-    user,
-  );
+  const owned = await new GithubConnectionsRepository(sql).ownedWorkspaces(user);
   const connection = connections.find(
     (c) => c.accountLogin && owned.some((w) => w.workspaceId === c.workspaceId),
   );
@@ -133,8 +127,5 @@ export async function resolveGithubSyncCredentials(
     });
     throw new Error("Saved GitHub repository identity is invalid.");
   }
-  return new GithubInstallationCredentials(
-    connection.installationId,
-    githubRepositoryId.data,
-  );
+  return new GithubInstallationCredentials(connection.installationId, githubRepositoryId.data);
 }

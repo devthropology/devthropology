@@ -22,17 +22,9 @@ describe("PostgresTeamRepository", () => {
   it("creates a manual team and replaces its members", async () => {
     const repositoryId = 1;
     const teamName = `Core Team ${crypto.randomUUID().slice(0, 8)}`;
-    const userIds = await getUserIdsByLogin(sql, [
-      "danderson",
-      "crawshaw",
-      "bradfitz",
-    ]);
+    const userIds = await getUserIdsByLogin(sql, ["danderson", "crawshaw", "bradfitz"]);
 
-    const created = await teamRepository.createManualTeam(
-      repositoryId,
-      teamName,
-      userIds,
-    );
+    const created = await teamRepository.createManualTeam(repositoryId, teamName, userIds);
 
     assertEquals(created.repositoryId, repositoryId);
     assertEquals(created.name, teamName);
@@ -40,19 +32,13 @@ describe("PostgresTeamRepository", () => {
     assertEquals(created.sourceType, "manual");
     assertEquals(created.memberCount, 3);
 
-    const initialMembers = await teamRepository.getTeamMembers(
-      repositoryId,
-      created.teamId,
-    );
+    const initialMembers = await teamRepository.getTeamMembers(repositoryId, created.teamId);
     assertEquals(
       initialMembers.map((member) => member.ghLogin),
       ["bradfitz", "crawshaw", "danderson"],
     );
 
-    const replacementIds = await getUserIdsByLogin(sql, [
-      "danderson",
-      "bradfitz",
-    ]);
+    const replacementIds = await getUserIdsByLogin(sql, ["danderson", "bradfitz"]);
     const replaced = await teamRepository.replaceTeamMembers(
       repositoryId,
       created.teamId,
@@ -64,10 +50,7 @@ describe("PostgresTeamRepository", () => {
       ["bradfitz", "danderson"],
     );
 
-    const refreshed = await teamRepository.getTeamById(
-      repositoryId,
-      created.teamId,
-    );
+    const refreshed = await teamRepository.getTeamById(repositoryId, created.teamId);
     assertEquals(refreshed?.memberCount, 2);
   });
 
@@ -75,10 +58,7 @@ describe("PostgresTeamRepository", () => {
     const repositoryId = 1;
     const ghTeamId = Math.floor(Math.random() * 1_000_000_000);
     const slugSuffix = crypto.randomUUID().slice(0, 8);
-    const [dandersonId, crawshawId] = await getUserIdsByLogin(sql, [
-      "danderson",
-      "crawshaw",
-    ]);
+    const [dandersonId, crawshawId] = await getUserIdsByLogin(sql, ["danderson", "crawshaw"]);
 
     const created = await teamRepository.upsertGithubTeam({
       repositoryId,
@@ -127,9 +107,7 @@ async function getUserIdsByLogin(
   sql: ReturnType<typeof createSqlClient>,
   logins: string[],
 ): Promise<number[]> {
-  const rows = await sql.unsafe<
-    { user_id: number | string; gh_login: string }[]
-  >(
+  const rows = await sql.unsafe<{ user_id: number | string; gh_login: string }[]>(
     `
       SELECT user_id, gh_login
       FROM "user"
