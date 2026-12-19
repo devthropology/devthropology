@@ -154,6 +154,23 @@ describe("DataTable client-side virtualization", () => {
     expect(queryByText("person-699")).toBeNull();
   });
 
+  it("can preserve the viewport when another activity page is appended", () => {
+    const view = (count: number) => (
+      <DataTable
+        columns={columns}
+        data={data.slice(0, count)}
+        virtualizeRows
+        resetScrollOnDataChange={false}
+      />
+    );
+    const { container, rerender } = render(view(50));
+    const scroller = container.querySelector<HTMLElement>(".data-table-container")!;
+    fireEvent.scroll(scroller, { target: { scrollTop: 1200 } });
+    rerender(view(75));
+    expect(scroller.scrollTop).toBe(1200);
+    expect(container.querySelector("table")?.getAttribute("aria-rowcount")).toBe("76");
+  });
+
   it("resets the scroll window when filtered data is applied and cleared", async () => {
     const { scroller, rerender, queryByText } = mountTable();
     fireEvent.scroll(scroller, { target: { scrollTop: 12000 } });

@@ -27,10 +27,11 @@ export const ComputedUserMetricValueSchema = z.object({
 });
 
 export const ComputedUserMetricsSchema = z.object({
-  metrics: z.record(
-    UserMetricKeyEnum,
-    z.record(UserMetricPeriodEnum, ComputedUserMetricValueSchema),
-  ),
+  // No computed rows is distinct from a complete set of measured zeroes.
+  metrics: z.union([
+    z.record(UserMetricKeyEnum, z.record(UserMetricPeriodEnum, ComputedUserMetricValueSchema)),
+    z.record(z.string(), z.never()),
+  ]),
 });
 
 export type UserMetricKey = z.infer<typeof UserMetricKeyEnum>;

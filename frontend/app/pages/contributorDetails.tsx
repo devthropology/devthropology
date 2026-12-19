@@ -1,12 +1,4 @@
-import {
-  isRouteErrorResponse,
-  Link,
-  useFetcher,
-  useLoaderData,
-  useLocation,
-  useNavigation,
-  useRouteError,
-} from "react-router";
+import { isRouteErrorResponse, Link, useFetcher, useLoaderData, useRouteError } from "react-router";
 import { type MetaFunction } from "react-router";
 import { Button } from "../components/ui/button";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -15,7 +7,9 @@ import { API_URL, authenticatedFetch } from "../config";
 import { DataTable } from "../components/ui/data-table";
 import { createColumns } from "../components/user-stats/columns";
 import { createColumns as createIssueColumns } from "../components/user-issue-reviews/columns";
-import type { UserStatsForUi } from "../routes/types";
+import type { loader as loadPulls } from "../routes/app.api.users.$userName.stats.pulls";
+import type { loader as loadReviews } from "../routes/app.api.users.$userName.stats.reviews";
+import { z } from "zod";
 import type {
   ComputedUserMetrics,
   ComputedUserMetricValue,
@@ -24,34 +18,50 @@ import type {
   UserPullStats,
   UserReviewStats,
 } from "../../../shared/models";
-import { USER_METRIC_KEYS, USER_METRIC_PERIODS } from "../../../shared/models";
+import {
+  ComputedUserMetricsSchema,
+  GithubUserSchema,
+  UserMonthlyMetricsSchema,
+  UserPullStatsSchema,
+  UserReviewStatsSchema,
+  USER_METRIC_KEYS,
+  USER_METRIC_PERIODS,
+} from "../../../shared/models";
 import { UserMonthlyMetricsChart } from "../components/user-stats/UserMonthlyMetricsChart";
 import { formatMetricValue } from "../utils/numberFormat";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { PullEntry, ReviewEntry } from "../../../shared/models";
+import { useEffect, useMemo, useState } from "react";
 import { differenceInCalendarDays } from "date-fns";
-import { useCurrentRepoRef } from "../utils/repositoryRoutes";
 
 const ACTIVITY_TABLE_MAX_HEIGHT = "min(62vh, 680px)";
 
-type GithubUser = {
-  login: string;
-  name: string | null;
-  avatar_url: string;
-  company: string | null;
-  location: string | null;
-  created_at: string;
-  html_url: string;
-};
+const PAGE_SIZE = 25;
+
+const GithubProfileSchema = GithubUserSchema.omit({ email: true });
+type GithubUser = z.infer<typeof GithubProfileSchema>;
+
+const UserStatsSchema = z.object({
+  issue_count: z.number(),
+  pull_request_count: z.number(),
+  merged_pull_count: z.number(),
+  open_pull_count: z.number(),
+  repo_owner: z.string(),
+  repo_name: z.string(),
+  first_seen_timestamp: z.string().nullable(),
+  last_seen_timestamp: z.string().nullable(),
+  user_position: z.number(),
+  total_unique_users: z.number(),
+});
+type UserStatsForUi = z.infer<typeof UserStatsSchema>;
 
 type LoaderData = {
   userName: string;
+  repositoryId: string;
   githubUser: GithubUser | null;
   githubUserError: string | null;
-  userStats: UserStatsForUi | null;
-  pullStats: UserPullStats | null;
-  reviewStats: UserReviewStats | null;
-  userMetrics: ComputedUserMetrics;
+  userStats: Promise<UserStatsForUi | null>;
+  userMetrics: Promise<ComputedUserMetrics | null>;
+  monthlyMetrics: Promise<UserMonthlyMetrics | null>;
+  activity: Promise<UserPullStats | UserReviewStats | null>;
 };
 
 function hasRepositoryActivity(userStats: UserStatsForUi | null): boolean {
@@ -69,29 +79,43 @@ function hasRepositoryActivity(userStats: UserStatsForUi | null): boolean {
   );
 }
 
-function isGithubUser(value: unknown): value is GithubUser {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-
-  const candidate = value as Partial<GithubUser>;
-  return (
-    typeof candidate.login === "string" &&
-    typeof candidate.avatar_url === "string" &&
-    typeof candidate.created_at === "string" &&
-    typeof candidate.html_url === "string" &&
-    (candidate.name === null || typeof candidate.name === "string") &&
-    (candidate.company === null || typeof candidate.company === "string") &&
-    (candidate.location === null || typeof candidate.location === "string")
-  );
-}
-
 export const meta: MetaFunction = () => {
   return [
     { title: "Contributor Details" },
     { name: "description", content: "GitHub Contributor Activity Details" },
   ];
 };
+
+async function loadProfile(request: Request, userToken: string, login: string) {
+  try {
+    const response = await authenticatedFetch(`${API_URL}/api/github/users/${login}`, userToken, {
+      request,
+      signal: request.signal,
+    });
+    if (response.status === 404) {
+      throw new Response("GitHub user not found", { status: 404, statusText: "Not Found" });
+    }
+    if (!response.ok) {
+      const body = z
+        .object({ error: z.string() })
+        .safeParse(await response.json().catch(() => null));
+      return {
+        githubUser: null,
+        githubUserError: body.success
+          ? body.data.error
+          : `GitHub user request failed with status ${response.status}`,
+      };
+    }
+    const profile = GithubProfileSchema.safeParse(await response.json().catch(() => null));
+    return profile.success
+      ? { githubUser: profile.data, githubUserError: null }
+      : { githubUser: null, githubUserError: "Unable to parse GitHub user response" };
+  } catch (error) {
+    if (error instanceof Response || request.signal.aborted) throw error;
+    console.error("GitHub user request failed", error);
+    return { githubUser: null, githubUserError: "Unable to reach GitHub user endpoint" };
+  }
+}
 
 export async function loadContributorDetailData(
   request: Request,
@@ -103,212 +127,42 @@ export async function loadContributorDetailData(
     throw new Error("Repository not selected");
   }
 
-  const emptyComputedMetrics: ComputedUserMetrics = { metrics: {} };
-
-  try {
-    const logContext = `[userLoader repo=${repositoryId} user=${userName}]`;
-
-    async function fetchJsonWithLogging<T>(
-      label: string,
-      requestFn: () => Promise<Response>,
-    ): Promise<T | null> {
-      try {
-        const response = await requestFn();
-        const rawBody = await response.text();
-
-        if (!response.ok) {
-          console.error(
-            `${logContext} ${label} request failed`,
-            response.status,
-            response.statusText,
-            rawBody.slice(0, 200),
-          );
-          return null;
-        }
-
-        try {
-          return JSON.parse(rawBody) as T;
-        } catch (parseError) {
-          console.error(`${logContext} ${label} parse error`, parseError, rawBody.slice(0, 200));
-          return null;
-        }
-      } catch (error) {
-        console.error(`${logContext} ${label} request error`, error);
-        return null;
-      }
-    }
-
-    let githubUserError: string | null = null;
-    let githubUserStatus: number | null = null;
-    const githubUserPromise = authenticatedFetch(
-      `${API_URL}/api/github/users/${userName}`,
-      userToken,
-      { request },
-    )
-      .then(async (response) => {
-        githubUserStatus = response.status;
-        const rawBody = await response.text();
-        let parsedBody: unknown;
-
-        try {
-          parsedBody = rawBody ? JSON.parse(rawBody) : null;
-        } catch (parseError) {
-          if (!response.ok) {
-            githubUserError = `GitHub user request failed with status ${response.status}`;
-            console.error(
-              `${logContext} GitHub user fetch failed (unparseable error body)`,
-              response.status,
-              response.statusText,
-              rawBody.slice(0, 200),
-            );
-            return null;
-          }
-
-          githubUserError = "Unable to parse GitHub user response";
-          console.error(
-            `${logContext} GitHub user response parse error`,
-            parseError,
-            rawBody.slice(0, 200),
-          );
-          return null;
-        }
-
-        if (!response.ok) {
-          const message =
-            parsedBody &&
-            typeof parsedBody === "object" &&
-            typeof (parsedBody as { error?: unknown }).error === "string"
-              ? (parsedBody as { error: string }).error
-              : `GitHub user request failed with status ${response.status}`;
-          githubUserError = message;
-          if (response.status === 404) {
-            return null;
-          }
-          console.error(
-            `${logContext} GitHub user fetch failed`,
-            response.status,
-            response.statusText,
-            rawBody.slice(0, 200),
-          );
-          return null;
-        }
-
-        if (isGithubUser(parsedBody)) {
-          return parsedBody;
-        }
-
-        githubUserError = "Unable to parse GitHub user response";
-        console.error(
-          `${logContext} GitHub user response validation error`,
-          parsedBody,
-          rawBody.slice(0, 200),
-        );
-        return null;
-      })
-      .catch((fetchError) => {
-        githubUserError = "Unable to reach GitHub user endpoint";
-        console.error(`${logContext} GitHub user request error`, fetchError);
-        return null;
-      });
-
-    const userStats = await fetchJsonWithLogging<UserStatsForUi>("user stats", () =>
-      authenticatedFetch(`${API_URL}/api/repository/${repositoryId}/users/${userName}`, userToken, {
+  const login = encodeURIComponent(userName);
+  const baseUrl = `${API_URL}/api/repository/${encodeURIComponent(repositoryId)}/users/${login}`;
+  async function load<T>(path: string, schema: z.ZodType<T>): Promise<T | null> {
+    try {
+      const response = await authenticatedFetch(baseUrl + path, userToken, {
         request,
-      }),
-    );
-
-    if (!userStats) {
-      const githubUser = await githubUserPromise;
-      if (githubUserStatus === 404) {
-        throw new Response("GitHub user not found", { status: 404, statusText: "Not Found" });
-      }
-      console.error(`${logContext} user stats unavailable`);
-      return {
-        userName,
-        githubUser,
-        githubUserError,
-        userStats: null,
-        pullStats: null,
-        reviewStats: null,
-        userMetrics: emptyComputedMetrics,
-      };
+        signal: request.signal,
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return schema.parse(await response.json());
+    } catch (error) {
+      if (!request.signal.aborted)
+        console.error(`Contributor ${path || "stats"} unavailable`, error);
+      return null;
     }
-
-    if (!hasRepositoryActivity(userStats)) {
-      const githubUser = await githubUserPromise;
-      if (githubUserStatus === 404) {
-        throw new Response("GitHub user not found", { status: 404, statusText: "Not Found" });
-      }
-      return {
-        userName,
-        githubUser,
-        githubUserError,
-        userStats,
-        pullStats: null,
-        reviewStats: null,
-        userMetrics: emptyComputedMetrics,
-      };
-    }
-
-    const [githubUser, pullStats, reviewStats, computedMetrics]: [
-      GithubUser | null,
-      UserPullStats | null,
-      UserReviewStats | null,
-      ComputedUserMetrics | null,
-    ] = await Promise.all([
-      githubUserPromise,
-      fetchJsonWithLogging<UserPullStats>("pull stats", () =>
-        authenticatedFetch(
-          `${API_URL}/api/repository/${repositoryId}/users/${userName}/stats/pulls?limit=25`,
-          userToken,
-          { request },
-        ),
-      ),
-      fetchJsonWithLogging<UserReviewStats>("review stats", () =>
-        authenticatedFetch(
-          `${API_URL}/api/repository/${repositoryId}/users/${userName}/stats/reviews?limit=25`,
-          userToken,
-          { request },
-        ),
-      ),
-      fetchJsonWithLogging<ComputedUserMetrics>("computed stats", () =>
-        authenticatedFetch(
-          `${API_URL}/api/repository/${repositoryId}/users/${userName}/stats/metrics`,
-          userToken,
-          { request },
-        ),
-      ),
-    ]);
-
-    if (githubUserStatus === 404) {
-      throw new Response("GitHub user not found", { status: 404, statusText: "Not Found" });
-    }
-
-    return {
-      userName,
-      githubUser,
-      githubUserError,
-      userStats,
-      pullStats,
-      reviewStats,
-      userMetrics: computedMetrics ?? emptyComputedMetrics,
-    };
-  } catch (error) {
-    if (error instanceof Response) {
-      throw error;
-    }
-
-    console.error("Error loading user data:", error);
-    return {
-      userName,
-      githubUser: null,
-      userStats: null,
-      pullStats: null,
-      reviewStats: null,
-      githubUserError: error instanceof Error ? error.message : "Unknown error loading user",
-      userMetrics: emptyComputedMetrics,
-    };
   }
+
+  // Only GitHub can decide the route's 404. Stream repository sections independently.
+  const userStats = load("", UserStatsSchema);
+  const profile = await loadProfile(request, userToken, login);
+  const userMetrics = userStats.then((stats) =>
+    hasRepositoryActivity(stats) ? load("/stats/metrics", ComputedUserMetricsSchema) : null,
+  );
+  const monthlyMetrics = userMetrics.then((metrics) =>
+    metrics && hasDisplayableMetric(metrics.metrics)
+      ? load("/stats/monthly-metrics", UserMonthlyMetricsSchema)
+      : null,
+  );
+  const activity = userStats.then(async (stats) => {
+    if (!stats || !hasRepositoryActivity(stats)) return null;
+    // Review-only contributors go straight to Reviewed. Otherwise fetch it on demand.
+    return stats.pull_request_count > 0
+      ? load(`/stats/pulls?limit=${PAGE_SIZE}`, UserPullStatsSchema)
+      : load(`/stats/reviews?limit=${PAGE_SIZE}`, UserReviewStatsSchema);
+  });
+  return { userName, repositoryId, ...profile, userStats, userMetrics, monthlyMetrics, activity };
 }
 
 function Header({ backPath }: { backPath: string }) {
@@ -363,23 +217,64 @@ function getRelativeDayLabel(days: number): string {
 function ProfileHeader({
   user,
   githubUserError,
-  firstSeen,
-  lastSeen,
-  userPosition,
-  totalUniqueUsers,
-  userStats,
-  hasRepositoryActivity,
 }: {
   user: GithubUser | null;
   githubUserError: string | null;
-  firstSeen: Date | null;
-  lastSeen: Date | null;
-  userPosition: number;
-  totalUniqueUsers: number;
-  userStats: UserStatsForUi | null;
-  hasRepositoryActivity: boolean;
 }) {
   const memberSince = user ? new Date(user.created_at) : null;
+  return (
+    <div className="flex items-center gap-5">
+      {user && (
+        <img
+          src={user.avatar_url}
+          alt={`${user.login}'s profile`}
+          className="h-20 w-20 flex-shrink-0 rounded-full border border-gray-800 object-cover shadow-lg sm:h-24 sm:w-24"
+        />
+      )}
+      <div className="min-w-0 flex-1 break-words">
+        {user ? (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-baseline gap-2">
+              <h1 className="text-2xl font-bold leading-tight text-white">
+                {user.name || user.login}
+              </h1>
+              <a
+                href={`https://github.com/${user.login}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sm text-blue-400 hover:text-blue-300"
+              >
+                @{user.login}
+              </a>
+            </div>
+            {user.location && <p className="text-gray-300">Location: {user.location}</p>}
+            {user.company && <p className="text-gray-300">Company: {user.company}</p>}
+            {memberSince && (
+              <p className="text-gray-300">
+                GitHub member since: {memberSince.toLocaleDateString()}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="rounded-lg border border-yellow-700 bg-yellow-900 p-4 text-yellow-100">
+            <p className="font-semibold">GitHub profile unavailable</p>
+            <p className="text-sm">
+              {githubUserError ?? "We couldn't load this GitHub profile right now."}
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RepositoryActivity({ userStats }: { userStats: UserStatsForUi }) {
+  const firstSeen = userStats.first_seen_timestamp
+    ? new Date(userStats.first_seen_timestamp)
+    : null;
+  const lastSeen = userStats.last_seen_timestamp ? new Date(userStats.last_seen_timestamp) : null;
+  const { user_position: userPosition, total_unique_users: totalUniqueUsers } = userStats;
+  const active = hasRepositoryActivity(userStats);
   const now = new Date();
   const firstSeenDays = firstSeen ? Math.max(0, differenceInCalendarDays(now, firstSeen)) : null;
   const lastSeenDays = lastSeen ? Math.max(0, differenceInCalendarDays(now, lastSeen)) : null;
@@ -391,90 +286,45 @@ function ProfileHeader({
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-5">
-        {user && (
-          <img
-            src={user.avatar_url}
-            alt={`${user.login}'s profile`}
-            className="h-20 w-20 flex-shrink-0 rounded-full border border-gray-800 object-cover shadow-lg sm:h-24 sm:w-24"
-          />
+    <div className="mt-6 border-t border-gray-700 pt-4">
+      <h2 className="text-xl font-semibold text-white mb-2">
+        {active ? "Repository Activity" : "No Repository Activity"}
+      </h2>
+      <div className="space-y-2">
+        {firstSeen && firstSeenDays !== null && (
+          <p className="text-gray-300">
+            First Seen: {firstSeen.toLocaleDateString()} ({getRelativeDayLabel(firstSeenDays)})
+          </p>
         )}
-        <div className="flex-1">
-          {user ? (
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-baseline gap-2">
-                <h1 className="text-2xl font-bold leading-tight text-white">
-                  {user.name || user.login}
-                </h1>
-                <a
-                  href={`https://github.com/${user.login}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm text-blue-400 hover:text-blue-300"
-                >
-                  @{user.login}
-                </a>
-              </div>
-              {user.location && <p className="text-gray-300">Location: {user.location}</p>}
-              {user.company && <p className="text-gray-300">Company: {user.company}</p>}
-              {memberSince && (
-                <p className="text-gray-300">
-                  GitHub member since: {memberSince.toLocaleDateString()}
-                </p>
-              )}
-            </div>
-          ) : (
-            <div className="rounded-lg border border-yellow-700 bg-yellow-900 p-4 text-yellow-100">
-              <p className="font-semibold">GitHub profile unavailable</p>
-              <p className="text-sm">
-                {githubUserError ?? "We couldn't load this GitHub profile right now."}
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="border-t border-gray-700 pt-4">
-        <h2 className="text-xl font-semibold text-white mb-2">
-          {hasRepositoryActivity ? "Repository Activity" : "No Repository Activity"}
-        </h2>
-        <div className="space-y-2">
-          {firstSeen && firstSeenDays !== null && (
+        {lastSeen && lastSeenDays !== null && (
+          <p className="text-gray-300">
+            Last Seen: {lastSeen.toLocaleDateString()} ({getRelativeDayLabel(lastSeenDays)})
+          </p>
+        )}
+        {userPosition > 0 && (
+          <p className="text-gray-300">
+            {userPosition.toLocaleString()}
+            {getOrdinalSuffix(userPosition)} contributor to join (
+            {totalUniqueUsers.toLocaleString()} total)
+          </p>
+        )}
+        {active && (
+          <>
             <p className="text-gray-300">
-              First Seen: {firstSeen.toLocaleDateString()} ({getRelativeDayLabel(firstSeenDays)})
+              PR Merge Rate:{" "}
+              {userStats.pull_request_count > 0
+                ? ((userStats.merged_pull_count / userStats.pull_request_count) * 100).toFixed(1)
+                : 0}
+              % ({userStats.merged_pull_count.toLocaleString()} of{" "}
+              {userStats.pull_request_count.toLocaleString()})
             </p>
-          )}
-          {lastSeen && lastSeenDays !== null && (
-            <p className="text-gray-300">
-              Last Seen: {lastSeen.toLocaleDateString()} ({getRelativeDayLabel(lastSeenDays)})
-            </p>
-          )}
-          {userPosition > 0 && (
-            <p className="text-gray-300">
-              {userPosition.toLocaleString()}
-              {getOrdinalSuffix(userPosition)} contributor to join (
-              {totalUniqueUsers.toLocaleString()} total)
-            </p>
-          )}
-          {!hasRepositoryActivity ? null : userStats ? (
-            <>
+            {userStats.issue_count > 0 && (
               <p className="text-gray-300">
-                PR Merge Rate:{" "}
-                {userStats.pull_request_count > 0
-                  ? ((userStats.merged_pull_count / userStats.pull_request_count) * 100).toFixed(1)
-                  : 0}
-                % ({userStats.merged_pull_count.toLocaleString()} of{" "}
-                {userStats.pull_request_count.toLocaleString()})
+                Issues Created: {userStats.issue_count.toLocaleString()}
               </p>
-              {userStats.issue_count > 0 && (
-                <p className="text-gray-300">
-                  Issues Created: {userStats.issue_count.toLocaleString()}
-                </p>
-              )}
-            </>
-          ) : null}
-        </div>
+            )}
+          </>
+        )}
       </div>
     </div>
   );
@@ -651,7 +501,232 @@ function SegmentedControl({
   );
 }
 
-const PAGE_SIZE = 25;
+// React can hold a Suspense reveal for ~300ms on client navigation, even
+// for a cache hit. Subscribe to the router's streamed data without delaying
+// other sections, and ignore a late response after a navigation.
+function useStreamed<T>(promise: Promise<T | null>) {
+  const [result, setResult] = useState<{ promise: Promise<T | null>; value: T | null }>();
+  useEffect(() => {
+    let current = true;
+    const settle = (value: T | null) => {
+      if (current) setResult({ promise, value });
+    };
+    void promise.then(settle, () => settle(null));
+    return () => {
+      current = false;
+    };
+  }, [promise]);
+  return result?.promise === promise ? result.value : undefined;
+}
+
+function MetricsSection({
+  metrics,
+  monthly,
+}: {
+  metrics: ComputedUserMetrics;
+  monthly: LoaderData["monthlyMetrics"];
+}) {
+  const monthlyMetrics = useStreamed(monthly);
+  const [selectedMetric, setSelectedMetric] = useState(() => getDefaultMetric(metrics.metrics));
+  if (!hasDisplayableMetric(metrics.metrics)) return null;
+
+  return (
+    <div className="mt-8">
+      <h2 className="text-xl font-semibold mb-4">User Stats</h2>
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,55fr)_minmax(0,45fr)]">
+        <div className="min-w-0">
+          <UserMetricsTable
+            metrics={metrics}
+            selectedMetric={selectedMetric}
+            onSelectMetric={setSelectedMetric}
+          />
+        </div>
+        <div className="min-w-0 flex flex-col rounded-lg border border-gray-800 bg-gray-900/60 p-4">
+          <div className="h-64 sm:h-72 xl:h-auto xl:flex-1">
+            {monthlyMetrics === null ? (
+              <EmptyState message="Unable to load monthly data." />
+            ) : (
+              <UserMonthlyMetricsChart
+                data={monthlyMetrics ?? null}
+                selectedMetric={selectedMetric}
+                isLoading={monthlyMetrics === undefined}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function useActivityRows<T>(
+  initial: T[] | undefined,
+  page: T[] | undefined,
+  offset: number | undefined,
+) {
+  const [rows, setRows] = useState(initial);
+  useEffect(() => {
+    // A fetcher can revalidate the same page. Replace it rather than appending twice.
+    if (page && offset !== undefined) {
+      setRows((previous) => [...(previous?.slice(0, offset) ?? []), ...page]);
+    }
+  }, [page, offset]);
+  return { rows, hasMore: (page ?? initial)?.length === PAGE_SIZE };
+}
+
+function ActivitySection({
+  stats,
+  initial,
+  userName,
+  repositoryId,
+}: {
+  stats: UserStatsForUi;
+  initial: UserPullStats | UserReviewStats | null;
+  userName: string;
+  repositoryId: string;
+}) {
+  const created = initial && "recentPulls" in initial ? initial.recentPulls : undefined;
+  const reviewed = initial && "recentReviews" in initial ? initial.recentReviews : undefined;
+  const [activeTab, setActiveTab] = useState<TabOption>(
+    stats.pull_request_count === 0 && reviewed?.length !== 0 ? "reviewed" : "created",
+  );
+  const pullsFetcher = useFetcher<typeof loadPulls>();
+  const reviewsFetcher = useFetcher<typeof loadReviews>();
+  const pulls = useActivityRows(
+    stats.pull_request_count === 0 ? [] : created,
+    pullsFetcher.data?.recentPulls,
+    pullsFetcher.data?.offset,
+  );
+  const reviews = useActivityRows(
+    reviewed,
+    reviewsFetcher.data?.recentReviews,
+    reviewsFetcher.data?.offset,
+  );
+
+  const repoOwner = stats.repo_owner;
+  const repoName = stats.repo_name;
+  const pullColumns = useMemo(() => createColumns({ repoOwner, repoName }), [repoOwner, repoName]);
+  const reviewColumns = useMemo(
+    () => createIssueColumns({ repoOwner, repoName, repoRef: repositoryId }),
+    [repoOwner, repoName, repositoryId],
+  );
+
+  function loadPage(tab: TabOption) {
+    const isCreated = tab === "created";
+    const fetcher = isCreated ? pullsFetcher : reviewsFetcher;
+    if (fetcher.state !== "idle") return;
+    const offset = (isCreated ? pulls : reviews).rows?.length ?? 0;
+    const query = new URLSearchParams({
+      repositoryId,
+      limit: String(PAGE_SIZE),
+      offset: String(offset),
+    });
+    void fetcher.load(
+      `/app/api/users/${encodeURIComponent(userName)}/stats/${isCreated ? "pulls" : "reviews"}?${query}`,
+    );
+  }
+
+  function changeTab(tab: TabOption) {
+    if (tab === activeTab) return;
+    setActiveTab(tab);
+    if (tab === "reviewed" && !reviews.rows) loadPage(tab);
+  }
+
+  const isCreated = activeTab === "created";
+  const current = isCreated ? pulls : reviews;
+  const fetcher = isCreated ? pullsFetcher : reviewsFetcher;
+  const loading = fetcher.state !== "idle";
+  const failed =
+    !loading && (fetcher.data === null || (initial === null && !current.rows && !fetcher.data));
+  const tableProps = {
+    maxHeight: ACTIVITY_TABLE_MAX_HEIGHT,
+    showCustomHorizontalScrollbar: true,
+    virtualizeRows: true,
+    resetScrollOnDataChange: false,
+    onScrollNearEnd: current.hasMore
+      ? () => {
+          if (!failed) loadPage(activeTab);
+        }
+      : undefined,
+    isLoadingMore: loading,
+  };
+  const label = isCreated ? "pull requests" : "issue reviews";
+  return (
+    <div className="mt-8 flex-1 min-w-0 flex flex-col min-h-0">
+      <div className="flex flex-wrap items-center gap-4 mb-5 flex-shrink-0">
+        <h2 className="text-xl font-semibold">Pull Request Activity</h2>
+        <SegmentedControl activeTab={activeTab} onTabChange={changeTab} />
+      </div>
+      <div className="flex-1 min-h-0 min-w-0">
+        {isCreated && pulls.rows?.length ? (
+          <DataTable key="created" columns={pullColumns} data={pulls.rows} {...tableProps} />
+        ) : !isCreated && reviews.rows?.length ? (
+          <DataTable key="reviewed" columns={reviewColumns} data={reviews.rows} {...tableProps} />
+        ) : !failed ? (
+          <EmptyState message={!current.rows ? `Loading ${label}...` : `No ${label} found`} />
+        ) : null}
+        {failed && (
+          <div role="alert" className="flex items-center justify-center gap-3 py-4">
+            Unable to load {label}.
+            <Button variant="ghost" onClick={() => loadPage(activeTab)}>
+              Retry
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RepositorySections({ loaderData }: { loaderData: LoaderData }) {
+  const stats = useStreamed(loaderData.userStats);
+  const metrics = useStreamed(loaderData.userMetrics);
+  const activity = useStreamed(loaderData.activity);
+
+  if (stats === undefined) {
+    return (
+      <div role="status" className="mt-6">
+        Loading repository activity...
+      </div>
+    );
+  }
+  if (!stats) {
+    return (
+      <EmptyState message="Unable to load user data. Please check your connection and try again." />
+    );
+  }
+
+  return (
+    <>
+      <RepositoryActivity userStats={stats} />
+      {hasRepositoryActivity(stats) && (
+        <>
+          {metrics === undefined ? (
+            <div role="status" className="mt-8 h-72">
+              Loading computed metrics...
+            </div>
+          ) : metrics ? (
+            <MetricsSection metrics={metrics} monthly={loaderData.monthlyMetrics} />
+          ) : (
+            <EmptyState message="Unable to load computed metrics." />
+          )}
+          {activity === undefined ? (
+            <div role="status" className="mt-8">
+              Loading pull request activity...
+            </div>
+          ) : (
+            <ActivitySection
+              stats={stats}
+              initial={activity}
+              userName={loaderData.userName}
+              repositoryId={loaderData.repositoryId}
+            />
+          )}
+        </>
+      )}
+    </>
+  );
+}
 
 export function ContributorDetailPage({
   loaderData,
@@ -660,252 +735,12 @@ export function ContributorDetailPage({
   loaderData: LoaderData;
   buildBackPath: () => string;
 }) {
-  const { userName, githubUser, githubUserError, userStats, pullStats, reviewStats, userMetrics } =
-    loaderData;
-  const location = useLocation();
-  const navigation = useNavigation();
-  const isRouteTransition =
-    navigation.state === "loading" && navigation.location?.pathname !== location.pathname;
-  const repositoryHasActivity = hasRepositoryActivity(userStats);
-  const hasMetricTableRows = hasDisplayableMetric(userMetrics.metrics);
-  const [activeTab, setActiveTab] = useState<TabOption>(
-    (pullStats?.recentPulls.length ?? 0) === 0 && (reviewStats?.recentReviews.length ?? 0) > 0
-      ? "reviewed"
-      : "created",
-  );
-  const [selectedMetric, setSelectedMetric] = useState<UserMetricKey>(
-    getDefaultMetric(userMetrics.metrics),
-  );
-  const repoRef = useCurrentRepoRef();
-  const pullColumns = useMemo(
-    () =>
-      pullStats
-        ? createColumns({
-            repoOwner: pullStats.repoOwner,
-            repoName: pullStats.repoName,
-          })
-        : null,
-    [pullStats],
-  );
-  const reviewColumns = useMemo(
-    () =>
-      reviewStats
-        ? createIssueColumns({
-            repoOwner: reviewStats.repoOwner,
-            repoName: reviewStats.repoName,
-            repoRef: repoRef ?? undefined,
-          })
-        : null,
-    [repoRef, reviewStats],
-  );
-
-  // Async fetch for monthly metrics chart
-  const monthlyMetricsFetcher = useFetcher<UserMonthlyMetrics>();
-  const monthlyMetricsLoaded = useRef(false);
-
-  // Infinite scroll state for pulls
-  const [allPulls, setAllPulls] = useState<PullEntry[]>(pullStats?.recentPulls ?? []);
-  const [pullsHasMore, setPullsHasMore] = useState(
-    (pullStats?.recentPulls.length ?? 0) >= PAGE_SIZE,
-  );
-  const pullsOffsetRef = useRef(pullStats?.recentPulls.length ?? 0);
-  const pullsFetcher = useFetcher<{ recentPulls?: PullEntry[] }>();
-
-  // Infinite scroll state for reviews
-  const [allReviews, setAllReviews] = useState<ReviewEntry[]>(reviewStats?.recentReviews ?? []);
-  const [reviewsHasMore, setReviewsHasMore] = useState(
-    (reviewStats?.recentReviews.length ?? 0) >= PAGE_SIZE,
-  );
-  const reviewsOffsetRef = useRef(reviewStats?.recentReviews.length ?? 0);
-  const reviewsFetcher = useFetcher<{ recentReviews?: ReviewEntry[] }>();
-
-  // Reset accumulated data when loader data changes (e.g. navigating to a different user or repo)
-  useEffect(() => {
-    setAllPulls(pullStats?.recentPulls ?? []);
-    setPullsHasMore((pullStats?.recentPulls.length ?? 0) >= PAGE_SIZE);
-    pullsOffsetRef.current = pullStats?.recentPulls.length ?? 0;
-  }, [pullStats]);
-
-  useEffect(() => {
-    setAllReviews(reviewStats?.recentReviews ?? []);
-    setReviewsHasMore((reviewStats?.recentReviews.length ?? 0) >= PAGE_SIZE);
-    reviewsOffsetRef.current = reviewStats?.recentReviews.length ?? 0;
-  }, [reviewStats]);
-
-  // Reset selected metric and active tab when metrics/data change (repo or user switch)
-  useEffect(() => {
-    setSelectedMetric(getDefaultMetric(userMetrics.metrics));
-  }, [userMetrics]);
-
-  useEffect(() => {
-    setActiveTab(
-      (pullStats?.recentPulls.length ?? 0) === 0 && (reviewStats?.recentReviews.length ?? 0) > 0
-        ? "reviewed"
-        : "created",
-    );
-  }, [pullStats, reviewStats]);
-
-  // Append new pulls when fetcher returns data
-  useEffect(() => {
-    if (pullsFetcher.data?.recentPulls) {
-      const newPulls = pullsFetcher.data.recentPulls;
-      setAllPulls((prev) => [...prev, ...newPulls]);
-      pullsOffsetRef.current += newPulls.length;
-      if (newPulls.length < PAGE_SIZE) {
-        setPullsHasMore(false);
-      }
-    }
-  }, [pullsFetcher.data]);
-
-  // Load monthly metrics asynchronously; re-fetch when user or repository changes
-  // (userMetrics comes from the loader and changes on both user and repo switches)
-  useEffect(() => {
-    monthlyMetricsLoaded.current = false;
-  }, [userName, userMetrics]);
-
-  useEffect(() => {
-    if (repoRef && hasMetricTableRows && !monthlyMetricsLoaded.current) {
-      monthlyMetricsLoaded.current = true;
-      const repositoryId = encodeURIComponent(repoRef);
-      void monthlyMetricsFetcher.load(
-        `/app/api/users/${userName}/stats/monthly-metrics?repositoryId=${repositoryId}`,
-      );
-    }
-  }, [repoRef, userName, hasMetricTableRows, userMetrics]);
-
-  // Append new reviews when fetcher returns data
-  useEffect(() => {
-    if (reviewsFetcher.data?.recentReviews) {
-      const newReviews = reviewsFetcher.data.recentReviews;
-      setAllReviews((prev) => [...prev, ...newReviews]);
-      reviewsOffsetRef.current += newReviews.length;
-      if (newReviews.length < PAGE_SIZE) {
-        setReviewsHasMore(false);
-      }
-    }
-  }, [reviewsFetcher.data]);
-
-  const loadMorePulls = useCallback(() => {
-    if (!repoRef || pullsFetcher.state !== "idle" || !pullsHasMore) return;
-    const repositoryId = encodeURIComponent(repoRef);
-    void pullsFetcher.load(
-      `/app/api/users/${userName}/stats/pulls?repositoryId=${repositoryId}&limit=${PAGE_SIZE}&offset=${pullsOffsetRef.current}`,
-    );
-  }, [pullsFetcher, pullsHasMore, repoRef, userName]);
-
-  const loadMoreReviews = useCallback(() => {
-    if (!repoRef || reviewsFetcher.state !== "idle" || !reviewsHasMore) return;
-    const repositoryId = encodeURIComponent(repoRef);
-    void reviewsFetcher.load(
-      `/app/api/users/${userName}/stats/reviews?repositoryId=${repositoryId}&limit=${PAGE_SIZE}&offset=${reviewsOffsetRef.current}`,
-    );
-  }, [reviewsFetcher, repoRef, reviewsHasMore, userName]);
-
-  if (!userStats) {
-    return (
-      <div className="flex-1 font-sans text-white">
-        <Header backPath={buildBackPath()} />
-        <EmptyState message="Unable to load user data. Please check your connection and try again." />
-      </div>
-    );
-  }
-
-  const firstSeen = userStats.first_seen_timestamp
-    ? new Date(userStats.first_seen_timestamp)
-    : null;
-  const lastSeen = userStats.last_seen_timestamp ? new Date(userStats.last_seen_timestamp) : null;
-
+  const { githubUser, githubUserError, repositoryId, userName } = loaderData;
   return (
     <div className="flex-1 min-w-0 flex flex-col font-sans text-white">
       <Header backPath={buildBackPath()} />
-      <ProfileHeader
-        user={githubUser}
-        githubUserError={githubUserError}
-        firstSeen={firstSeen}
-        lastSeen={lastSeen}
-        userPosition={userStats.user_position}
-        totalUniqueUsers={userStats.total_unique_users}
-        userStats={userStats}
-        hasRepositoryActivity={repositoryHasActivity}
-      />
-
-      {repositoryHasActivity && hasMetricTableRows && (
-        <div className="mt-8">
-          <h2 className="text-xl font-semibold mb-4">User Stats</h2>
-          {!isRouteTransition && navigation.state === "loading" ? (
-            <div className="flex justify-center items-center h-32">
-              <div className="text-gray-300">Loading computed metrics...</div>
-            </div>
-          ) : (
-            <div className="flex flex-col xl:flex-row gap-6">
-              <div className="xl:w-[55%] shrink-0">
-                <UserMetricsTable
-                  metrics={userMetrics}
-                  selectedMetric={selectedMetric}
-                  onSelectMetric={setSelectedMetric}
-                />
-              </div>
-              <div className="xl:w-[45%] flex flex-col rounded-lg border border-gray-800 bg-gray-900/60 p-4">
-                <div className="h-64 sm:h-72 xl:h-auto xl:flex-1">
-                  <UserMonthlyMetricsChart
-                    data={monthlyMetricsFetcher.data ?? null}
-                    selectedMetric={selectedMetric}
-                    isLoading={monthlyMetricsFetcher.state !== "idle"}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {repositoryHasActivity && (
-        <div className="mt-8 flex-1 min-w-0 flex flex-col min-h-0">
-          <div className="flex items-center gap-6 mb-5 flex-shrink-0">
-            <h2 className="text-xl font-semibold">Pull Request Activity</h2>
-            <SegmentedControl activeTab={activeTab} onTabChange={setActiveTab} />
-          </div>
-          <div className="flex-1 min-h-0 min-w-0">
-            {!isRouteTransition && navigation.state === "loading" ? (
-              <div className="flex justify-center items-center h-32">
-                <div className="text-gray-300">
-                  {activeTab === "created"
-                    ? "Loading pull requests..."
-                    : "Loading issue reviews..."}
-                </div>
-              </div>
-            ) : activeTab === "created" ? (
-              allPulls.length > 0 && pullStats ? (
-                <DataTable
-                  columns={pullColumns ?? []}
-                  data={allPulls}
-                  maxHeight={ACTIVITY_TABLE_MAX_HEIGHT}
-                  showCustomHorizontalScrollbar
-                  onScrollNearEnd={pullsHasMore ? loadMorePulls : undefined}
-                  isLoadingMore={pullsFetcher.state !== "idle"}
-                />
-              ) : (
-                <div className="flex justify-center items-center h-32">
-                  <div className="text-gray-300">No pull requests found</div>
-                </div>
-              )
-            ) : allReviews.length > 0 && reviewStats ? (
-              <DataTable
-                columns={reviewColumns ?? []}
-                data={allReviews}
-                maxHeight={ACTIVITY_TABLE_MAX_HEIGHT}
-                showCustomHorizontalScrollbar
-                onScrollNearEnd={reviewsHasMore ? loadMoreReviews : undefined}
-                isLoadingMore={reviewsFetcher.state !== "idle"}
-              />
-            ) : (
-              <div className="flex justify-center items-center h-32">
-                <div className="text-gray-300">No issue reviews found</div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      <ProfileHeader user={githubUser} githubUserError={githubUserError} />
+      <RepositorySections key={`${repositoryId}:${userName}`} loaderData={loaderData} />
     </div>
   );
 }

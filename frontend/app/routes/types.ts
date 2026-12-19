@@ -45,19 +45,6 @@ export interface RecentPull {
   first_review_time?: string | null;
 }
 
-export interface UserStatsForUi {
-  issue_count: number;
-  pull_request_count: number;
-  merged_pull_count: number;
-  open_pull_count: number;
-  repo_owner: string;
-  repo_name: string;
-  first_seen_timestamp: string | null;
-  last_seen_timestamp: string | null;
-  user_position: number;
-  total_unique_users: number;
-}
-
 // --- Repository Details ---
 
 export interface RepositoryDetails {
