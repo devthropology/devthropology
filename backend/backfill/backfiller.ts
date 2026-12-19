@@ -449,7 +449,9 @@ export class Backfiller {
           if (error instanceof GithubArchiveError) throw error;
           // Cron needs the whole batch's throttle, but the first gap determines
           // the error shown to the user and the issue to retry.
-          progress.rateLimit = RateExceededError.fromSettled(results);
+          // A successful response can also consume the last request on this key.
+          progress.rateLimit =
+            RateExceededError.fromSettled(results) ?? this.api.getActiveRateLimit();
           const action = result.status === "rejected" ? "fetch" : "insert";
           progress.interruption =
             error instanceof RateExceededError

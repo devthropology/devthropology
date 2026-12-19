@@ -254,6 +254,25 @@ test.each([false, true])(
   },
 );
 
+test("a successful response using the last request preserves the quota signal after a sibling 500", async () => {
+  const { api, backfiller, issue, repo } = setup(IssueType.ISSUE, State.OPEN);
+  vi.mocked(api.getFullIssue).mockRestore();
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+    if (String(url).endsWith("/issues/42")) return Response.json({}, { status: 500 });
+    return Response.json({ ...issue, number: 41 }, { headers: { "x-ratelimit-remaining": "0" } });
+  });
+  try {
+    const progress = await backfiller.syncPullRequests({ mode: "LATEST_PULL_REQUESTS", count: 3 });
+    expect(progress.interruption?.message).toContain("fetch issue #42");
+    expect(progress.nextStartIssueNumber).toBe(42);
+    expect(progress.rateLimit?.secondary).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(repo.insertIssue).not.toHaveBeenCalled();
+  } finally {
+    fetch.mockRestore();
+  }
+});
+
 test("a secondary throttle wins over primary exhaustion without changing the first failure", async () => {
   const { api, backfiller } = setup();
   const primary = new RateExceededError(Date.now() + 60_000);
