@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { resolveDatabaseUrl } from "./repository/sqlClient.ts";
 
 const apiConfig = z.object({
   DATABASE_URL_PG: z.url({ protocol: /^postgres(ql)?$/ }),
@@ -12,7 +13,7 @@ export type ApiConfig = z.infer<typeof apiConfig>;
 export function readApiConfig(env: NodeJS.ProcessEnv): ApiConfig {
   const portName = env.BACKEND_PORT ? "BACKEND_PORT" : "PORT";
   const result = apiConfig.safeParse({
-    DATABASE_URL_PG: env.DATABASE_URL_PG,
+    DATABASE_URL_PG: resolveDatabaseUrl(env),
     AUTH_PASSWORD_PEPPER: env.AUTH_PASSWORD_PEPPER,
     port: env[portName] || 8000,
   });

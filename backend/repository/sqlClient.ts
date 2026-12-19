@@ -3,6 +3,11 @@ import postgres from "postgres";
 
 export type SqlClient = ReturnType<typeof postgres>;
 
+// CLI overrides take precedence. DBMate has its own, separate migration URL.
+export function resolveDatabaseUrl(environment: NodeJS.ProcessEnv, override?: string) {
+  return override ?? environment.DATABASE_URL_PG;
+}
+
 type PoolOptions = {
   max: number;
   idle_timeout: number;

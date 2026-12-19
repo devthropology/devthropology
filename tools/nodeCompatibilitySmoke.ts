@@ -1,4 +1,4 @@
-import { strictEqual } from "node:assert/strict";
+import { deepStrictEqual, strictEqual } from "node:assert/strict";
 import { once } from "node:events";
 import process from "node:process";
 import { Hono } from "hono";
@@ -65,20 +65,11 @@ try {
   server.closeAllConnections();
   await closed;
 }
-// Also load the real app/bootstrap module without starting its production server
-// or sending telemetry.
-const previousDsn = process.env.SENTRY_DSN;
-process.env.SENTRY_DSN = "";
-try {
-  const { createApp } = await import("../backend/main.ts");
-  strictEqual(typeof createApp, "function");
-} catch (error) {
-  // main installs fatal-error listeners even when imported. Keep this smoke
-  // check failing if one of those listeners handles an import/assertion error.
-  process.exitCode = 1;
-  throw error;
-} finally {
-  if (previousDsn === undefined) delete process.env.SENTRY_DSN;
-  else process.env.SENTRY_DSN = previousDsn;
-}
+// Importing the API must not take over an embedding host's error handling.
+const exceptions = process.listeners("uncaughtException");
+const rejections = process.listeners("unhandledRejection");
+const { createApp } = await import("../backend/main.ts");
+strictEqual(typeof createApp, "function");
+deepStrictEqual(process.listeners("uncaughtException"), exceptions);
+deepStrictEqual(process.listeners("unhandledRejection"), rejections);
 console.log(`Node ${process.versions.node}: imports, Temporal, CLI and HTTP checks passed`);
