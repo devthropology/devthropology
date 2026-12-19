@@ -1,4 +1,5 @@
-import { Link } from "react-router";
+import { Link, redirect } from "react-router";
+import { getAppLandingPath } from "~/utils/appLanding.server";
 import { GithubSignInButton } from "~/components/GithubSignInButton";
 import { getUserSession } from "~/utils/session.server";
 import type { LoaderFunction } from "react-router";
@@ -6,14 +7,8 @@ import type { LoaderFunction } from "react-router";
 export const loader: LoaderFunction = async ({ request }) => {
   const userSession = await getUserSession(request);
 
-  // If user is already logged in, redirect to app
   if (userSession) {
-    return new Response(null, {
-      status: 302,
-      headers: {
-        Location: "/app",
-      },
-    });
+    return redirect(await getAppLandingPath(request, userSession.token));
   }
 
   return null;

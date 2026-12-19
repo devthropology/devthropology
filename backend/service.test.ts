@@ -3,7 +3,7 @@ import {
   ok as assert,
   rejects as assertRejects,
 } from "node:assert/strict";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Service } from "./service.ts";
 import { getTestDatabase } from "./testUtils/testDatabase.ts";
 import { RepositoryDetails } from "./models/dbTypes.ts";
@@ -99,6 +99,44 @@ describe("Service Layer Tests", () => {
   });
 
   describe("getDashboardData", () => {
+    it.each([
+      ["2026-03-02", "2026-03-09", "2026-03-09T04:00:00Z"],
+      ["2026-10-26", "2026-11-02", "2026-11-02T05:00:00Z"],
+    ])(
+      "splits merge times at Eastern midnight after the DST week of %s",
+      async (prior, next, boundary) => {
+        const { repository, computedUserMetricsRepository } = await getTestDatabase();
+        const service = new Service(repository, undefined, computedUserMetricsRepository);
+        vi.spyOn(repository, "getDailyMergeMetrics").mockResolvedValue(
+          [prior, next].map((date) => ({
+            merge_date: new Date(`${date}T12:00:00Z`),
+            prs_merged: 1,
+            total_lines_changed: 0,
+            total_files_changed: 0,
+            total_lines_added: 0,
+            total_lines_deleted: 0,
+            files_added: 0,
+            files_modified: 0,
+            files_removed: 0,
+            files_renamed: 0,
+            contributor_ages: [],
+          })),
+        );
+        const monday = new Date(boundary);
+        vi.spyOn(repository, "getMergedPrTiming").mockResolvedValue([
+          { merged_at: new Date(monday.getTime() - 1), hours_to_merge: 2 },
+          { merged_at: monday, hours_to_merge: 6 },
+        ]);
+        vi.spyOn(repository, "getContributorAgeBuckets").mockResolvedValue([]);
+
+        const data = await service.getDashboardData(1, new Date(`${next}T17:00:00Z`), 1);
+        expect(data.volumeMetrics.weeklyTrends).toMatchObject([
+          { weekStartDate: prior, avgTimeToMergeHours: 2 },
+          { weekStartDate: next, avgTimeToMergeHours: 6 },
+        ]);
+      },
+    );
+
     it("returns dashboard data snapshot for tailscale repository", async () => {
       const service = await createService();
       const repoId = await getRepositoryIdByName(service, "tailscale");

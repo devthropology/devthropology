@@ -30,13 +30,6 @@ import { GithubUserFetchError } from "./models/errors/GithubUserFetchError.ts";
 import { RateExceededError } from "./models/errors/RateExceededError.ts";
 
 const EASTERN_TIME_ZONE = "America/New_York" as const;
-const EASTERN_DATE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
-  timeZone: EASTERN_TIME_ZONE,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
 const AGE_BUCKETS = [
   { key: "new", title: "New", range: "0-90d", maxDays: 90 },
   { key: "emerging", title: "Emerging", range: "90d-1y", maxDays: 365 },
@@ -429,7 +422,7 @@ export class Service {
 
     const startDate = subMonths(now, months);
 
-    const [dailyMergeMetrics, mergedPrTiming, contributorAgeBucketsRaw] = await Promise.all([
+    const [dailyMergeMetrics, prTimingData, contributorAgeBucketsRaw] = await Promise.all([
       timeAsync("fetchDailyMergeMetrics", () =>
         this.repository.getDailyMergeMetrics(startDate, now, repositoryId),
       ),
@@ -447,10 +440,6 @@ export class Service {
     const contributorAgeSamples = timeSync("countContributorAgeSamples", () =>
       dailyMerges.reduce((total, day) => total + (day.contributor_ages?.length ?? 0), 0),
     );
-    const prTimingData = timeSync("sortMergedPrTiming", () =>
-      mergedPrTiming.slice().sort((a, b) => a.merged_at.getTime() - b.merged_at.getTime()),
-    );
-
     // Aggregate daily data into weekly trends (Monday-based weeks)
     // Calculate weeks: ~4.33 weeks per month
     const weeks = Math.ceil(months * 4.33);
@@ -630,13 +619,11 @@ export class Service {
         ageCounts: Map<string, number>;
       }
     >();
-    const getWeekInfo = this.createWeekKeyMemoizer();
-    const easternDateToWeekKey = new Map<string, string>();
+    const getWeekKey = this.createWeekKeyMemoizer();
 
     // Group daily data by Monday-based weeks using Eastern Time to ensure consistency
     for (const day of dailyMerges) {
-      const { weekKey, easternDateKey } = getWeekInfo(day.merge_date);
-      easternDateToWeekKey.set(easternDateKey, weekKey);
+      const weekKey = getWeekKey(day.merge_date);
       if (!weeklyMap.has(weekKey)) {
         weeklyMap.set(weekKey, {
           prsMerged: 0,
@@ -672,9 +659,7 @@ export class Service {
 
     // Add timing data to the appropriate weeks using Eastern Time
     for (const prTiming of prTimingData) {
-      const { weekKey, easternDateKey } = getWeekInfo(prTiming.merged_at);
-      const trackedWeekKey = easternDateToWeekKey.get(easternDateKey) ?? weekKey;
-      const week = weeklyMap.get(trackedWeekKey);
+      const week = weeklyMap.get(getWeekKey(prTiming.merged_at));
       if (week) {
         week.mergeTimesHours.push(prTiming.hours_to_merge);
       }
@@ -714,34 +699,24 @@ export class Service {
     return weeklyTrends;
   }
 
-  private createWeekKeyMemoizer(): (date: Date) => {
-    weekKey: string;
-    easternDateKey: string;
-  } {
-    const cache = new Map<
-      string,
-      {
-        weekKey: string;
-        easternDateKey: string;
+  private createWeekKeyMemoizer(): (date: Date) => string {
+    // Both series are chronological. Convert only when leaving the current Eastern
+    // week, including when the PR series starts over after the daily totals.
+    let start = 0;
+    let end = 0;
+    let key = "";
+    return (date) => {
+      const ms = date.getTime();
+      if (ms < start || ms >= end) {
+        const eastern =
+          Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(EASTERN_TIME_ZONE);
+        const monday = eastern.subtract({ days: eastern.dayOfWeek - 1 }).startOfDay();
+        start = monday.epochMilliseconds;
+        // Calendar weeks can be 167 or 169 hours across DST changes.
+        end = monday.add({ weeks: 1 }).epochMilliseconds;
+        key = monday.toPlainDate().toString();
       }
-    >();
-
-    return (date: Date) => {
-      const easternDateKey = EASTERN_DATE_FORMATTER.format(date);
-      const cached = cache.get(easternDateKey);
-      if (cached) {
-        return cached;
-      }
-
-      const plainDate = Temporal.PlainDate.from(easternDateKey);
-      const daysFromMonday = (plainDate.dayOfWeek + 6) % 7;
-      const monday = plainDate.subtract({ days: daysFromMonday });
-      const computed = {
-        weekKey: monday.toString(),
-        easternDateKey,
-      };
-      cache.set(easternDateKey, computed);
-      return computed;
+      return key;
     };
   }
 

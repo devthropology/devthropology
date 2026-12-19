@@ -1542,7 +1542,6 @@ WHERE pull_request_file_id = $2;
 export const getMergedPrTiming = (sql: Sql, repositoryId: number, startDate: Date, endDate: Date) =>
   sql`
 SELECT
-    cprm.issue_created_at AS created_at,
     cprm.merged_at,
     EXTRACT(EPOCH FROM (cprm.merged_at - cprm.issue_created_at)) / 3600 AS hours_to_merge
 FROM
@@ -1554,7 +1553,7 @@ WHERE
     AND cprm.merged_at > ${startDate.toISOString()}
     AND cprm.merged_at <= ${endDate.toISOString()}
 ORDER BY
-    cprm.merged_at DESC
+    cprm.merged_at ASC
 `;
 
 export const updateRepositoryOverview = (sql: Sql, repositoryId: number) =>

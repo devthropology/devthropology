@@ -14,12 +14,15 @@ vi.mock("../config", () => ({
 }));
 vi.mock("../utils/session.server", () => ({
   requireUserSession: requireUserSessionMock,
-  getRepositoryIdFromCookie: () => null,
+  getUserSession: vi.fn(),
+  getRepositoryIdFromCookie: vi.fn(),
 }));
 vi.mock("../utils/repositoryRequests", () => ({
   fetchRepositoriesWithRetry: fetchRepositoriesMock,
 }));
 
+import { loader as landingLoader } from "../routes/_index";
+import { getRepositoryIdFromCookie, getUserSession } from "../utils/session.server";
 import { loader as settingsLoader } from "../routes/app.settings";
 import { loader as indexLoader } from "../routes/app._index";
 
@@ -36,6 +39,8 @@ const indexArgs = {
 beforeEach(() => {
   vi.clearAllMocks();
   requireUserSessionMock.mockResolvedValue(user);
+  vi.mocked(getUserSession).mockResolvedValue(user);
+  vi.mocked(getRepositoryIdFromCookie).mockReturnValue(null);
   fetchRepositoriesMock.mockResolvedValue([]);
   // Each request needs a fresh body, including the GitHub connection requests.
   authenticatedFetchMock.mockImplementation(() => Promise.resolve(Response.json([])));
@@ -83,6 +88,34 @@ describe("repository-independent settings", () => {
 });
 
 describe("app entry navigation", () => {
+  it("keeps the public landing page for signed-out visitors", async () => {
+    vi.mocked(getUserSession).mockResolvedValue(null);
+    expect(
+      await landingLoader({ ...indexArgs, request: new Request("http://example.com/") }),
+    ).toBeNull();
+    expect(fetchRepositoriesMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["repo-2", "/app/r/repo-2"],
+    ["inaccessible", "/app/r/repo-1"],
+  ])(
+    "redirects / directly using the accessible repositories (preference: %s)",
+    async (preferred, path) => {
+      const request = new Request("http://example.com/?ignored=true");
+      vi.mocked(getRepositoryIdFromCookie).mockReturnValue(preferred);
+      fetchRepositoriesMock.mockResolvedValue([
+        { id: "repo-2", org: "acme", name: "widgets" },
+        { id: "repo-1", org: "acme", name: "tools" },
+      ]);
+      const response = await landingLoader({ ...indexArgs, request });
+      expect(response).toBeInstanceOf(Response);
+      expect((response as Response).headers.get("Location")).toBe(path);
+      expect(fetchRepositoriesMock).toHaveBeenCalledTimes(1);
+      expect(fetchRepositoriesMock).toHaveBeenCalledWith(user.token, { request });
+    },
+  );
+
   it("redirects an empty account to settings", async () => {
     const result = await indexLoader(indexArgs).catch((response: Response) => response);
     if (!(result instanceof Response)) throw new Error("Expected a redirect response");
@@ -92,9 +125,12 @@ describe("app entry navigation", () => {
 
   it("retains the repository dashboard redirect", async () => {
     fetchRepositoriesMock.mockResolvedValue([{ id: "repo-1", org: "acme", name: "widgets" }]);
-    const result = await indexLoader(indexArgs).catch((response: Response) => response);
+    const url = new URL("http://example.com/app?monthsWindow=6");
+    const result = await indexLoader({ ...indexArgs, url, request: new Request(url) }).catch(
+      (response: Response) => response,
+    );
     if (!(result instanceof Response)) throw new Error("Expected a redirect response");
-    expect(result.headers.get("Location")).toBe("/app/r/repo-1");
+    expect(result.headers.get("Location")).toBe("/app/r/repo-1?monthsWindow=6");
   });
 
   it("does not treat a repository request failure as an empty account", async () => {
