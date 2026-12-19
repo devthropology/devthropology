@@ -385,9 +385,6 @@ importers:
       jsdom:
         specifier: ^28.1.0
         version: 28.1.0(supports-color@10.2.2)
-      oxfmt:
-        specifier: 0.73.0
-        version: 0.73.0
       oxlint:
         specifier: 1.88.0
         version: 1.88.0(oxlint-tsgolint@7.0.2004)
