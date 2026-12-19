@@ -4,15 +4,10 @@ import { InvalidPullError } from "../models/errors/InvalidPullError.ts";
 import { RateExceededError } from "../models/errors/RateExceededError.ts";
 import { GithubUserFetchError } from "../models/errors/GithubUserFetchError.ts";
 import { PullRequest, PullRequestSchema } from "../models/gh/pullRequest.ts";
-import { Commit, NullableCommit, NullableCommitSchema } from "../models/gh/commit.ts";
+import { Commit, NullableCommitSchema } from "../models/gh/commit.ts";
 import { RateLimit, RateLimitSchema } from "../models/gh/rateLimit.ts";
-import { Review, ReviewSchema } from "../models/gh/review.ts";
-import {
-  Comment,
-  GhCommentSchema,
-  GhIssueCommentSchema,
-  IssueComment,
-} from "../models/gh/comment.ts";
+import { ReviewSchema } from "../models/gh/review.ts";
+import { GhCommentSchema, GhIssueCommentSchema } from "../models/gh/comment.ts";
 import { PullRequestNumberSchema } from "../models/gh/pullRequestNumber.ts";
 import { State } from "../models/gh/state.ts";
 import { File, FileSchema } from "../models/gh/file.ts";
@@ -40,13 +35,27 @@ interface EndpointResponse {
   status: number;
 }
 
+export interface FetchedIssue {
+  issue: HydratedIssue;
+  responses: EndpointResponse[];
+}
+
 export class GhApi {
   baseUrl = "https://api.github.com";
   owner: string;
   repo: string;
   username: string;
   token: string | undefined;
-  issueResponseData: Record<number, EndpointResponse[]>;
+  private requests = 0;
+  private throttle?: RateExceededError;
+
+  get requestCount(): number {
+    return this.requests;
+  }
+
+  getActiveRateLimit(): RateExceededError | undefined {
+    return this.throttle && this.throttle.retryAt > Date.now() ? this.throttle : undefined;
+  }
 
   constructor(
     owner: string,
@@ -59,44 +68,36 @@ export class GhApi {
     this.repo = repo;
     this.username = username;
     this.token = token;
-    this.issueResponseData = {};
   }
 
-  async getFullIssue(number: number): Promise<HydratedIssue> {
-    this.issueResponseData = {};
-    this.issueResponseData[number] = this.issueResponseData[number] || [];
-
-    const issue = await this.getIssue(number);
-
-    const type: IssueType = issue.pull_request ? IssueType.PULL_REQUEST : IssueType.ISSUE;
-
-    if (type == IssueType.ISSUE || issue.state == State.OPEN) {
-      return {
-        ...issue,
-        hydrated_pull_request: undefined,
-        type,
-      };
+  async getFullIssue(number: number): Promise<FetchedIssue> {
+    // Raw pages belong to this fetch, even when another issue finishes first.
+    const responses: EndpointResponse[] = [];
+    const issue = await this.getIssue(number, responses);
+    const type = issue.pull_request ? IssueType.PULL_REQUEST : IssueType.ISSUE;
+    if (type === IssueType.ISSUE || issue.state === State.OPEN) {
+      return { issue: { ...issue, hydrated_pull_request: undefined, type }, responses };
     }
 
-    const pullRequest = await this.getPullRequest(number, issue.closed_at);
-    let prComments: Comment[] = [];
-    let issueComments: IssueComment[] = [];
-    let ghCommits: NullableCommit[] = [];
-    let reviews: Review[] = [];
-    let files: File[] = [];
-
-    const promises = [];
-    promises.push(this.getPullRequestCommits(number).then((data) => (ghCommits = data)));
-    promises.push(this.getPullRequestFiles(number).then((data) => (files = data)));
-    promises.push(this.getPullRequestReviews(number).then((data) => (reviews = data)));
-
-    if (pullRequest.comments !== 0) {
-      promises.push(this.getIssueComments(number).then((data) => (issueComments = data)));
-    }
-    if (pullRequest.review_comments !== 0) {
-      promises.push(this.getPullRequestComments(number).then((data) => (prComments = data)));
-    }
-    await Promise.all(promises);
+    const pullRequest = await this.getPullRequest(number, issue.closed_at, responses);
+    const components = [
+      this.fetchAndParse("commits", NullableCommitSchema, number, responses),
+      this.fetchAndParse("files", FileSchema, number, responses),
+      this.fetchAndParse("reviews", ReviewSchema, number, responses),
+      pullRequest.comments
+        ? this.fetchAndParse("comments", GhIssueCommentSchema, number, responses, "issues")
+        : [],
+      pullRequest.review_comments
+        ? this.fetchAndParse("comments", GhCommentSchema, number, responses)
+        : [],
+    ] as const;
+    const [ghCommits, files, reviews, issueComments, prComments] = await Promise.all(
+      components,
+    ).catch(async (error) => {
+      // Don't let sibling pagination outlive this issue or overlap the next batch.
+      await Promise.allSettled(components);
+      throw this.getActiveRateLimit() ?? error;
+    });
 
     let foundCommitWithNoAuthor = false;
     const commitsWithAuthor: Commit[] = ghCommits.map((ghCommit): Commit => {
@@ -133,22 +134,21 @@ export class GhApi {
       ...pullRequest,
       commentList: prComments,
       commitList: commitsWithAuthor,
-      reviews: reviews,
-      files: files,
+      reviews,
+      files,
       issueCommentList: issueComments,
     };
     return {
-      ...issue,
-      hydrated_pull_request: hydratedPullRequest,
-      type: IssueType.PULL_REQUEST,
+      issue: { ...issue, hydrated_pull_request: hydratedPullRequest, type: IssueType.PULL_REQUEST },
+      responses,
     };
   }
 
   async getMostRecentIssue(): Promise<number> {
     const url = `${this.baseUrl}/repos/${this.owner}/${this.repo}/issues?per_page=1&page=1&direction=desc&state=all`;
     const response = await this.request(url);
-    const jsonArray = await response.json();
-    return PullRequestNumberSchema.parse(jsonArray[0]).number;
+    const issues = await this.readJson(url, response);
+    return PullRequestNumberSchema.parse(Array.isArray(issues) ? issues[0] : undefined).number;
   }
 
   async getUserProfile(account: string | number): Promise<GhUserProfile> {
@@ -158,18 +158,6 @@ export class GhApi {
         ? `${this.baseUrl}/user/${account}`
         : `${this.baseUrl}/users/${account}`;
     const response = await this.request(url);
-
-    // A permissions error on one account should not stop the whole sync.
-    if (
-      response.status === 429 ||
-      (response.status === 403 &&
-        (response.headers.get("x-ratelimit-remaining") === "0" ||
-          response.headers.has("retry-after") ||
-          /rate limit/i.test(await response.text())))
-    ) {
-      const resetTime = response.headers.get("x-ratelimit-reset") ?? "";
-      throw new RateExceededError(resetTime);
-    }
 
     if (!response.ok) {
       throw new GithubUserFetchError(
@@ -205,10 +193,6 @@ export class GhApi {
     if (response.status === 404) {
       return false;
     }
-    if (response.status === 403) {
-      const resetTime = response.headers.get("x-ratelimit-reset") ?? "";
-      throw new RateExceededError(resetTime);
-    }
     if (!response.ok && response.status !== 204) {
       const body = await response.text();
       throw new Error(
@@ -219,7 +203,7 @@ export class GhApi {
     return true;
   }
 
-  async getIssue(number: number): Promise<BasicIssue> {
+  async getIssue(number: number, responses?: EndpointResponse[]): Promise<BasicIssue> {
     const url = `${this.baseUrl}/repos/${this.owner}/${this.repo}/issues/${number}`;
     const response = await this.request(url, { redirect: "manual" });
 
@@ -229,16 +213,10 @@ export class GhApi {
     if (response.status === 404) {
       throw new NotFound(number, url);
     }
-    if (response.status === 403) {
-      const resetTime = response.headers.get("x-ratelimit-reset") ?? "";
-      throw new RateExceededError(resetTime);
-    }
     if (response.status === 410) {
       throw new IssueDeleted(number);
     }
-
-    const json = await response.json();
-    this._recordEndpointResponse(number, url, json, response.status);
+    const json = await this.readJson(url, response, responses);
     return this.parseGitHubResponse(BasicIssueSchema, json, {
       schemaName: "BasicIssueSchema",
       url,
@@ -246,43 +224,22 @@ export class GhApi {
     });
   }
 
-  private async getPullRequest(number: number, issueClosedAt: Date | null): Promise<PullRequest> {
+  private async getPullRequest(
+    number: number,
+    issueClosedAt: Date | null,
+    responses: EndpointResponse[],
+  ): Promise<PullRequest> {
     const url = `${this.baseUrl}/repos/${this.owner}/${this.repo}/pulls/${number}`;
     const response = await this.request(url);
     if (response.status === 404) {
       throw new InvalidPullError(number, issueClosedAt);
     }
-    if (response.status === 403) {
-      const resetTime = response.headers.get("x-ratelimit-reset") ?? "";
-      throw new RateExceededError(resetTime);
-    }
-    const json = await response.json();
-    this._recordEndpointResponse(number, url, json, response.status);
+    const json = await this.readJson(url, response, responses);
     return this.parseGitHubResponse(PullRequestSchema, json, {
       schemaName: "PullRequestSchema",
       url,
       status: response.status,
     });
-  }
-
-  private async getPullRequestComments(number: number): Promise<Comment[]> {
-    return await this.fetchAndParse("comments", GhCommentSchema, number);
-  }
-
-  private async getIssueComments(number: number): Promise<IssueComment[]> {
-    return await this.fetchAndParse("comments", GhIssueCommentSchema, number, "issues");
-  }
-
-  private async getPullRequestCommits(number: number): Promise<NullableCommit[]> {
-    return await this.fetchAndParse("commits", NullableCommitSchema, number);
-  }
-
-  private async getPullRequestReviews(number: number): Promise<Review[]> {
-    return await this.fetchAndParse("reviews", ReviewSchema, number);
-  }
-
-  private async getPullRequestFiles(number: number): Promise<File[]> {
-    return await this.fetchAndParse("files", FileSchema, number);
   }
 
   async getPullRequestFilesById(number: number): Promise<File[]> {
@@ -293,60 +250,18 @@ export class GhApi {
     endpoint: string,
     schema: T,
     number: number,
+    responses?: EndpointResponse[],
     resource: "pulls" | "issues" = "pulls",
   ): Promise<z.output<T>[]> {
-    const perPage = 100;
-    let page = 1;
-    const items: z.output<T>[] = [];
-
-    while (true) {
-      const url = `${this.baseUrl}/repos/${this.owner}/${this.repo}/${resource}/${number}/${endpoint}?per_page=${perPage}&page=${page}`;
-      const response = await this.request(url);
-
-      if (response.status === 403) {
-        const resetTime = response.headers.get("x-ratelimit-reset") ?? "";
-        throw new RateExceededError(resetTime);
-      }
-
-      if (!response.ok) {
-        const payload = await this.readResponsePayload(response);
-        this._recordEndpointResponse(number, url, payload, response.status);
-        throw new GithubResponseStatusError(url, response.status, payload);
-      }
-
-      const jsonValue = await response.json();
-
-      if (!Array.isArray(jsonValue)) {
-        this._recordEndpointResponse(number, url, jsonValue as JsonValue, response.status);
-        throw new GithubResponseShapeError("array", url, response.status, jsonValue as JsonValue);
-      }
-
-      this._recordEndpointResponse(number, url, jsonValue as JsonValue, response.status);
-
-      if (jsonValue.length === 0) {
-        break;
-      }
-      items.push(
-        ...jsonValue.map((payload, index) =>
-          this.parseGitHubResponse(schema, payload, {
-            schemaName: `${resource}/${endpoint} item schema`,
-            url: `${url}#item-${index}`,
-            status: response.status,
-          }),
-        ),
-      );
-      if (jsonValue.length < perPage) {
-        break;
-      }
-      page++;
-    }
-
-    return items;
+    const url = `${this.baseUrl}/repos/${this.owner}/${this.repo}/${resource}/${number}/${endpoint}`;
+    return this.fetchCollection(url, schema, responses, `${resource}/${endpoint} item schema`);
   }
 
   private async fetchCollection<T extends z.ZodTypeAny>(
     baseUrl: string,
     schema: T,
+    responses?: EndpointResponse[],
+    schemaName = "collection item schema",
   ): Promise<z.output<T>[]> {
     const perPage = 100;
     let page = 1;
@@ -356,30 +271,14 @@ export class GhApi {
       const separator = baseUrl.includes("?") ? "&" : "?";
       const url = `${baseUrl}${separator}per_page=${perPage}&page=${page}`;
       const response = await this.request(url);
-
-      if (response.status === 403) {
-        const resetTime = response.headers.get("x-ratelimit-reset") ?? "";
-        throw new RateExceededError(resetTime);
-      }
-      if (!response.ok) {
-        const payload = await this.readResponsePayload(response);
-        throw new GithubResponseStatusError(url, response.status, payload);
-      }
-
-      const jsonValue = await response.json();
+      const jsonValue = await this.readJson(url, response, responses);
       if (!Array.isArray(jsonValue)) {
-        // Collection requests are not issue-scoped, so endpoint response recording is intentionally omitted here.
-        throw new GithubResponseShapeError("array", url, response.status, jsonValue as JsonValue);
+        throw new GithubResponseShapeError("array", url, response.status, jsonValue);
       }
-
-      if (jsonValue.length === 0) {
-        break;
-      }
-
       items.push(
         ...jsonValue.map((payload, index) =>
           this.parseGitHubResponse(schema, payload, {
-            schemaName: "collection item schema",
+            schemaName,
             url: `${url}#item-${index}`,
             status: response.status,
           }),
@@ -398,12 +297,14 @@ export class GhApi {
   async getRateLimit(): Promise<RateLimit> {
     const url = `${this.baseUrl}/rate_limit`;
     const response = await this.request(url);
-    const json = await response.json();
-    return RateLimitSchema.parse(json);
+    return RateLimitSchema.parse(await this.readJson(url, response));
   }
+
   private async request(url: string, options: RequestInit = {}): Promise<Response> {
     const headers = new Headers(this.getHeaders().headers);
     if (this.credentials) {
+      const limit = this.getActiveRateLimit();
+      if (limit) throw limit;
       // An injected provider replaces legacy credentials, never falls back to them.
       headers.delete("Authorization");
       const authorization = await this.credentials.getAuthorizationHeader();
@@ -412,7 +313,32 @@ export class GhApi {
       }
       headers.set("Authorization", authorization);
     }
-    return await fetch(url, { ...options, headers });
+    // Check after refreshing credentials: another request may have been throttled.
+    const blocked = this.getActiveRateLimit();
+    if (blocked) throw blocked;
+    this.requests++;
+    const response = await fetch(url, { ...options, headers });
+    if (response.status === 403 || response.status === 429) {
+      const limit = await RateExceededError.fromResponse(response);
+      if (limit) throw this.recordRateLimit(limit);
+    } else if (response.ok && response.headers.get("x-ratelimit-remaining") === "0") {
+      // Keep the last successful response, but don't start another request on this key.
+      const reset = Number(response.headers.get("x-ratelimit-reset")) * 1000;
+      this.recordRateLimit(new RateExceededError(reset));
+    }
+    return response;
+  }
+
+  private recordRateLimit(limit: RateExceededError): RateExceededError {
+    // Multiple in-flight responses can arrive with different retry hints.
+    const previous = this.getActiveRateLimit();
+    this.throttle = previous
+      ? new RateExceededError(
+          Math.max(previous.retryAt, limit.retryAt),
+          previous.secondary || limit.secondary,
+        )
+      : limit;
+    return this.throttle;
   }
 
   /** Legacy static headers only. Use API methods for provider-backed requests. */
@@ -433,20 +359,6 @@ export class GhApi {
     };
   }
 
-  private _recordEndpointResponse(
-    number: number,
-    endpoint: string,
-    response: JsonValue,
-    status: number,
-  ) {
-    this.issueResponseData[number] = this.issueResponseData[number] || [];
-    this.issueResponseData[number].push({
-      endpoint,
-      response,
-      status,
-    });
-  }
-
   private parseGitHubResponse<T extends z.ZodTypeAny>(
     schema: T,
     payload: JsonValue,
@@ -465,16 +377,23 @@ export class GhApi {
     );
   }
 
-  private async readResponsePayload(response: Response): Promise<JsonValue> {
-    const body = await response.text();
-    try {
-      return JSON.parse(body) as JsonValue;
-    } catch {
-      return body;
+  private async readJson(
+    url: string,
+    response: Response,
+    responses?: EndpointResponse[],
+  ): Promise<JsonValue> {
+    if (!response.ok) {
+      const body = await response.text();
+      let payload: JsonValue;
+      try {
+        payload = JSON.parse(body);
+      } catch {
+        payload = body;
+      }
+      throw new GithubResponseStatusError(url, response.status, payload);
     }
-  }
-
-  getEndpointResponses(): Record<number, EndpointResponse[]> {
-    return this.issueResponseData;
+    const data = await response.json();
+    responses?.push({ endpoint: url, response: data, status: response.status });
+    return data;
   }
 }

@@ -27,7 +27,6 @@ function setup(type = IssueType.PULL_REQUEST, state = State.CLOSED) {
     rate: { limit: 5000, used: 0, remaining: 5000, reset: 0 },
   });
   vi.spyOn(api, "getMostRecentIssue").mockResolvedValue(42);
-  vi.spyOn(api, "getFullIssue").mockImplementation(async (number) => ({ ...issue, number }));
   const responses = [
     {
       endpoint: "https://api.github.com/repos/org/repo/issues/42",
@@ -35,10 +34,10 @@ function setup(type = IssueType.PULL_REQUEST, state = State.CLOSED) {
       response: { extra: "raw field" },
     },
   ];
-  vi.spyOn(api, "getEndpointResponses").mockReturnValue({
-    42: responses,
-    41: [{ endpoint: "previous", status: 200, response: {} }],
-  });
+  vi.spyOn(api, "getFullIssue").mockImplementation(async (number) => ({
+    issue: { ...issue, number },
+    responses: number === 42 ? responses : [{ endpoint: "other", status: 200, response: {} }],
+  }));
   const repo = {
     insertIssue: vi.fn().mockResolvedValue(undefined),
     getClosedIssues: vi.fn().mockResolvedValue([]),
@@ -50,11 +49,13 @@ function setup(type = IssueType.PULL_REQUEST, state = State.CLOSED) {
     save: vi.fn().mockResolvedValue(undefined),
     uploadPending: vi.fn().mockResolvedValue(0),
   };
+  const logs: string[] = [];
   const backfiller = new Backfiller(api, repo as unknown as IRepository, {
     archive,
     silent: true,
+    onLog: (event) => logs.push(event.message),
   });
-  return { backfiller, repo, api, archive, responses };
+  return { backfiller, repo, api, archive, responses, logs, issue };
 }
 
 test.each([
@@ -102,19 +103,23 @@ test("a 404 fetching PR files still stops backfill without a tombstone", async (
     new GithubResponseStatusError("https://api.github.com/repos/org/repo/pulls/42/files", 404, {}),
   );
 
-  const progress = await f.backfiller.syncPullRequests({ mode: "LATEST_PULL_REQUESTS", count: 2 });
+  const progress = await f.backfiller.syncPullRequests({ mode: "LATEST_PULL_REQUESTS", count: 4 });
 
   expect(progress.processedCount).toBe(0);
   expect(progress.hitRateLimit).toBe(false);
-  expect(f.api.getFullIssue).toHaveBeenCalledTimes(1);
+  expect(progress.interruption?.message).toContain("fetch issue #42");
+  expect(vi.mocked(f.api.getFullIssue).mock.calls).toEqual([[42], [41]]);
   expect(f.repo.insertIssue).not.toHaveBeenCalled();
   expect(f.archive.save).not.toHaveBeenCalled();
 });
 
-test("failed DB writes never enter the archive", async () => {
+test("failed DB writes stop LAST_SEEN before storing lower numbers and never enter the archive", async () => {
   const f = setup();
   f.repo.insertIssue.mockRejectedValue(new Error("transaction rolled back"));
-  await f.backfiller.syncPullRequests({ mode: "LATEST", count: 1 });
+  const progress = await f.backfiller.syncPullRequests({ mode: "LAST_SEEN", count: 4 });
+  expect(progress.processedCount).toBe(0);
+  expect(progress.interruption?.message).toContain("insert issue #42");
+  expect(f.repo.insertIssue).toHaveBeenCalledTimes(1);
   expect(f.archive.save).not.toHaveBeenCalled();
 });
 
@@ -161,7 +166,7 @@ test("preserves original sync error if final upload also fails", async () => {
 
 test("rate-limit early exit still uploads pending captures and preserves progress", async () => {
   const f = setup();
-  vi.mocked(f.api.getFullIssue).mockRejectedValue(new RateExceededError("0"));
+  vi.mocked(f.api.getFullIssue).mockRejectedValue(new RateExceededError(Date.now() + 60_000));
   const progress = await f.backfiller.syncPullRequests({ mode: "LATEST_PULL_REQUESTS", count: 1 });
   expect(f.repo.insertIssue).not.toHaveBeenCalled();
   expect(f.archive.save).not.toHaveBeenCalled();
@@ -169,6 +174,81 @@ test("rate-limit early exit still uploads pending captures and preserves progres
   expect(progress.nextStartIssueNumber).toBe(42);
   expect(f.archive.uploadPending).toHaveBeenCalledTimes(1);
 });
+
+test("waits for both fetches and writes in order before starting the odd final batch", async () => {
+  const { api, repo, backfiller, issue, logs, archive } = setup();
+  const first = Promise.withResolvers<void>();
+  const secondFetched = Promise.withResolvers<void>();
+  const saved = Promise.withResolvers<void>();
+  const allowNext = Promise.withResolvers<void>();
+  const fetchIssue = vi.mocked(api.getFullIssue).mockImplementation(async (number) => {
+    if (number === 42) await first.promise;
+    if (number === 40) secondFetched.resolve();
+    return {
+      issue: { ...issue, number },
+      responses: [{ endpoint: "issue", status: 200, response: { number } }],
+    };
+  });
+  repo.getClosedIssues.mockResolvedValue([41]);
+  archive.save.mockImplementation(async ({ number }) => {
+    if (number === 40) {
+      saved.resolve();
+      await allowNext.promise;
+    }
+  });
+
+  const run = backfiller.syncPullRequests({ mode: "LATEST", count: 3 });
+  await secondFetched.promise;
+  expect(fetchIssue.mock.calls).toEqual([[42], [40]]);
+  expect(repo.insertIssue).not.toHaveBeenCalled();
+  first.resolve();
+  await saved.promise;
+  expect(fetchIssue).toHaveBeenCalledTimes(2);
+  allowNext.resolve();
+  expect((await run).processedCount).toBe(3);
+  expect(fetchIssue.mock.calls).toEqual([[42], [40], [39]]);
+  expect(repo.insertIssue.mock.calls.map(([row]) => row.number)).toEqual([42, 40, 39]);
+  expect(
+    archive.save.mock.calls.map(([row]) => [row.number, row.responses[0].response.number]),
+  ).toEqual([
+    [42, 42],
+    [40, 40],
+    [39, 39],
+  ]);
+  expect(logs.filter((line) => /^(Issue |Skipped )/.test(line))).toEqual([
+    expect.stringMatching(/^Issue 42 /),
+    "Skipped issue 41",
+    expect.stringMatching(/^Issue 40 /),
+    expect.stringMatching(/^Issue 39 /),
+  ]);
+  expect(logs).toContainEqual(
+    expect.stringMatching(/^Sync summary:[\s\S]*GitHub fetch[\s\S]*Post-processing[\s\S]*Total/),
+  );
+  expect(archive.uploadPending).toHaveBeenCalledTimes(1);
+});
+
+test.each([42, 41])(
+  "stops at throttled #%i without skipping a gap or probing quota again",
+  async (blocked) => {
+    const { api, repo, backfiller, issue, archive } = setup();
+    const limit = new RateExceededError(Date.now() + 60_000);
+    vi.mocked(api.getFullIssue).mockImplementation(async (number) => {
+      if (number === blocked) throw limit;
+      return { issue: { ...issue, number }, responses: [] };
+    });
+    const progress = await backfiller.syncPullRequests({ mode: "LATEST_PULL_REQUESTS", count: 5 });
+    expect(progress.interruption).toBe(limit);
+    expect(progress.nextStartIssueNumber).toBe(blocked);
+    expect(progress.processedCount).toBe(42 - blocked);
+    expect(api.getFullIssue).toHaveBeenCalledTimes(2);
+    expect(api.getRateLimit).toHaveBeenCalledTimes(1);
+    expect(repo.insertIssue.mock.calls.map(([row]) => row.number)).toEqual(
+      blocked === 42 ? [] : [42],
+    );
+    expect(archive.save).toHaveBeenCalledTimes(42 - blocked);
+    expect(archive.uploadPending).toHaveBeenCalledTimes(1);
+  },
+);
 
 test("a cron resume starts at the interrupted issue and counts only eligible issues", async () => {
   const { api, repo, backfiller } = setup();

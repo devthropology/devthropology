@@ -1007,10 +1007,8 @@ app.get("/debug/:id", authMiddleware, async (c: Context) => {
   try {
     const idNum = Number(c.req.param("id"));
     console.log(idNum);
-    const _issue = await ghApi.getFullIssue(idNum);
-    const responses = ghApi.getEndpointResponses();
-
-    return c.json(responses);
+    const { responses } = await ghApi.getFullIssue(idNum);
+    return c.json({ [idNum]: responses });
   } catch (error) {
     console.error("Error in /debug/:id:", error);
     return c.json({ error: "error" }, 500);
@@ -2059,7 +2057,8 @@ app.get("/api/repository/:repositoryId/sync/stream", async (c: Context) => {
       } else if (mode === "SYNC_GITHUB_TEAMS") {
         await backfiller.syncGithubTeams();
       } else {
-        await backfiller.syncPullRequests({ mode, count });
+        const progress = await backfiller.syncPullRequests({ mode, count });
+        if (progress.interruption) throw progress.interruption;
       }
     });
   } catch (error: unknown) {

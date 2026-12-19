@@ -508,8 +508,8 @@ describe("Backfiller with PostgreSQL", () => {
     it("a pull 404 keeps synced PR history and closes open stubs without replacing their metadata", async () => {
       const { api, repo, sql } = setupPullRequest404Test();
       await loadTestData("backend/test/data/madeup.jsonl", "org", "repo", 2);
-      await repo.insertIssue(await api.getFullIssue(1), 2);
-      await repo.insertIssue(await api.getFullIssue(2), 0);
+      await repo.insertIssue((await api.getFullIssue(1)).issue, 2);
+      await repo.insertIssue((await api.getFullIssue(2)).issue, 0);
       const closedPr = await repo.getFullIssue(1);
       const openPr = await repo.getFullIssue(2);
 
