@@ -71,7 +71,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Check backend formatting
-        run: pnpm run format:check
+        run: pnpm run format:backend:check
 
       - name: Run lint
         run: pnpm run lint
@@ -136,8 +136,7 @@ jobs:
         working-directory: frontend
 
       - name: Check formatting
-        run: pnpm exec oxfmt --check .
-        working-directory: frontend
+        run: pnpm run format:frontend:check
 
       - name: Run frontend tests
         run: pnpm run test:frontend

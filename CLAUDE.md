@@ -126,8 +126,9 @@
 - Filenames: `camelCase.ts`; tests `*.test.ts` colocated or under `backend/test/`.
 - Use Zod schemas for external data; keep models in `backend/models/`.
 - Format/lint examples: `pnpm run format` and `pnpm run lint` (repo root).
-- Formatting covers Git-tracked source files only; stage new files first.
-  Markdown and `frontend/` are excluded from root formatting.
+- Root formatting covers tracked JS/TS outside `frontend/` (stage new files
+  first) and the full frontend. Use `pnpm run format:frontend` for frontend only.
+- Local `pnpm install` installs prek's pre-commit hook; reinstall with `pnpm run setup`.
 - Root oxlint excludes `frontend/`; frontend lint remains configured separately
   in `frontend/`.
 

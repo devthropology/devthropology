@@ -198,8 +198,14 @@ conventions.
 
 ## Contributing
 
-```
-brew install pre-commit
+Local `pnpm install` installs the pre-commit hook using the pinned version of
+prek. Run `pnpm run setup` to reinstall it manually. Committing a frontend change
+checks formatting across the entire frontend, just like CI.
+
+```sh
+pnpm run format           # Fix backend and frontend formatting
+pnpm run format:check     # Check both without writing
+pnpm run format:frontend  # Fix just the frontend
 ```
 
 ---

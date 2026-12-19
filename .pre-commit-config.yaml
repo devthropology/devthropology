@@ -4,17 +4,17 @@ repos:
     hooks:
       - id: fmt
         name: fmt
-        entry: pnpm run format:check
+        entry: pnpm run format:backend:check
         language: system
         pass_filenames: false
         files: (\.(ts|tsx|js|jsx|mjs|cjs)$|^\.oxfmtrc\.json$)
         exclude: ^frontend/.*
       - id: fmt-frontend
         name: fmt-frontend
-        entry: bash -c 'files=(); for file in "$@"; do files+=("${file#frontend/}"); done; cd frontend && pnpm exec oxfmt --check "${files[@]}"' --
+        entry: pnpm run format:frontend:check
         language: system
-        files: ^frontend/.*\.(ts|tsx|js|jsx)$
-        pass_filenames: true
+        files: ^frontend/
+        pass_filenames: false
       - id: lint-frontend
         name: lint-frontend
         entry: bash -c 'files=(); for file in "$@"; do files+=("${file#frontend/}"); done; cd frontend && pnpm exec oxlint "${files[@]}"' --
