@@ -11,7 +11,6 @@ interface FileSystemExplorerPanelProps {
   onNodeSelect: (path: string | null) => void;
   onSelectedNodeChange: (node: FileSystemNode | null) => void;
   collapseAllVersion: number;
-  scrollSelectionVersion: number;
   onInvalidSelectedPath: (path: string) => void;
   isLoading: boolean;
 }
@@ -32,7 +31,6 @@ export function FileSystemExplorerPanel({
   onNodeSelect,
   onSelectedNodeChange,
   collapseAllVersion,
-  scrollSelectionVersion,
   onInvalidSelectedPath,
   isLoading,
 }: FileSystemExplorerPanelProps) {
@@ -50,7 +48,6 @@ export function FileSystemExplorerPanel({
             onNodeSelect={onNodeSelect}
             onSelectedNodeChange={onSelectedNodeChange}
             collapseAllVersion={collapseAllVersion}
-            scrollSelectionVersion={scrollSelectionVersion}
             onInvalidSelectedPath={onInvalidSelectedPath}
           />
         ) : isLoading ? (

@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useFetcher } from "react-router";
-import { File, Folder } from "lucide-react";
+import { File, Folder, X } from "lucide-react";
+import { PierreFileIcon } from "./PierreFileIcon";
+import { formatChange, formatCount, healthLabels } from "./fileSystemDisplay";
 import type { DataTableColumnDef as ColumnDef } from "./ui/data-table-features";
 import { ContributorTable } from "./ContributorTable";
 import { DataTable } from "./ui/data-table";
@@ -258,6 +260,7 @@ function RelatedEntitiesPanel({
 }
 
 interface FileSystemDetailProps {
+  onClose?: () => void;
   selectedNode: FileSystemNode | null;
   repository: RepositoryDetails | null;
   repositoryId: string;
@@ -265,6 +268,7 @@ interface FileSystemDetailProps {
 }
 
 export function FileSystemDetail({
+  onClose,
   selectedNode,
   repository,
   repositoryId,
@@ -465,18 +469,11 @@ export function FileSystemDetail({
     );
   }
 
-  const formatNumber = (num: number) => {
-    if (num >= 1000) {
-      return (num / 1000).toFixed(1) + "k";
-    }
-    return num.toString();
-  };
-
   const getIcon = () => {
     if (selectedNode.type === "folder") {
       return <Folder className="h-5 w-5 text-blue-400 flex-shrink-0" />;
     }
-    return <File className="h-5 w-5 text-gray-400 flex-shrink-0" />;
+    return <PierreFileIcon path={selectedNode.path} />;
   };
 
   const formatMonthYear = (dateString: string) => {
@@ -512,21 +509,6 @@ export function FileSystemDetail({
     }
   };
 
-  const getHealthLabel = (state: string): string => {
-    switch (state) {
-      case "critical":
-        return "Unowned";
-      case "warn":
-        return "Ownership Risk";
-      case "caution":
-        return "Dormant";
-      case "good":
-        return "Active";
-      default:
-        return "Stable";
-    }
-  };
-
   const prColumns = repository
     ? createColumns({ repoOwner: repository.org, repoName: repository.name, repoRef: repositoryId })
     : createColumns({ repoOwner: "", repoName: "", repoRef: repositoryId });
@@ -545,12 +527,12 @@ export function FileSystemDetail({
               href={`https://github.com/${repository.org}/${repository.name}/tree/HEAD/${selectedNode.path}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-lg font-semibold text-blue-400 hover:text-blue-300 truncate flex-shrink-0"
+              className="text-lg font-semibold text-blue-400 hover:text-blue-300 truncate min-w-0"
             >
               {selectedNode.name}
             </a>
           ) : (
-            <h2 className="text-lg font-semibold text-white truncate flex-shrink-0">
+            <h2 className="text-lg font-semibold text-white truncate min-w-0">
               {selectedNode.name}
             </h2>
           )}
@@ -559,13 +541,24 @@ export function FileSystemDetail({
               {parentPath}
             </span>
           )}
+          {onClose && (
+            <button
+              type="button"
+              aria-label="Close details"
+              title="Close details (Esc)"
+              onClick={onClose}
+              className="ml-auto flex size-7 shrink-0 items-center justify-center rounded text-gray-400 hover:bg-white/10 hover:text-white focus-visible:outline-blue-400"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         {/* Line 2: LABEL — Reason (hidden for neutral) */}
         {selectedNode.health && selectedNode.health.state !== "neutral" && (
           <p className="mt-1 text-xs truncate pl-7" title={selectedNode.health.reason || undefined}>
             <span className={`${getHealthColor()} font-semibold`}>
-              {getHealthLabel(selectedNode.health.state)}
+              {healthLabels[selectedNode.health.state]}
             </span>
             {selectedNode.health.reason && (
               <>
@@ -579,22 +572,22 @@ export function FileSystemDetail({
         {/* Line 3: Compact stats summary */}
         <div className="mt-1.5 text-xs text-gray-400 pl-7 flex flex-wrap items-center gap-x-1">
           <span>
-            <span className="text-gray-300">{formatNumber(selectedNode.total_prs)}</span> PRs
+            <span className="text-gray-300">{formatCount(selectedNode.total_prs)}</span> PRs
           </span>
           <span>
-            (<span className="text-green-400">+{formatNumber(selectedNode.total_adds)}</span>,{" "}
-            <span className="text-red-400">-{formatNumber(selectedNode.total_subs)}</span>)
+            (<span className="text-green-400">{formatChange(selectedNode.total_adds, "+")}</span>,{" "}
+            <span className="text-red-400">{formatChange(selectedNode.total_subs, "−")}</span>)
           </span>
           <span className="text-gray-600 mx-0.5">·</span>
           <span>
-            <span className="text-gray-300">{selectedNode.total_contributors}</span> contributors
+            <span className="text-gray-300">{formatCount(selectedNode.total_contributors)}</span>{" "}
+            {selectedNode.total_contributors === 1 ? "contributor" : "contributors"}
           </span>
           {selectedNode.type === "folder" && (
             <>
               <span className="text-gray-600 px-1.5">|</span>
               <span>
-                <span className="text-gray-300">{formatNumber(selectedNode.total_files)}</span>{" "}
-                files
+                <span className="text-gray-300">{formatCount(selectedNode.total_files)}</span> files
               </span>
             </>
           )}

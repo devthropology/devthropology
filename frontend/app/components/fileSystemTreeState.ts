@@ -1,108 +1,53 @@
-import type { FileSystemNode } from "../../../shared/models/fileSystemTree";
-
-export function getChildrenOf(nodes: FileSystemNode[], parentPath: string | null) {
-  return nodes.filter((node) => node.parent_path === parentPath);
-}
-
-export function sortFileSystemNodes(nodes: FileSystemNode[]) {
-  return [...nodes].sort((a, b) => {
-    if (a.type !== b.type) {
-      return a.type === "folder" ? -1 : 1;
-    }
-
-    return a.name.localeCompare(b.name);
-  });
-}
-
-export function getSortedChildrenOf(nodes: FileSystemNode[], parentPath: string | null) {
-  return sortFileSystemNodes(getChildrenOf(nodes, parentPath));
-}
+import { getFilesystemStorageKey, TTL_HOURS } from "../utils/storageKeys";
 
 export function getAncestorPaths(path: string) {
   const parts = path.split("/").filter(Boolean);
-  const ancestors: string[] = [];
-
-  for (let index = 0; index < parts.length - 1; index += 1) {
-    ancestors.push(parts.slice(0, index + 1).join("/"));
-  }
-
-  return ancestors;
+  return parts.slice(0, -1).map((_, index) => parts.slice(0, index + 1).join("/"));
 }
 
-interface CompactFolderChainOptions {
-  startNode: FileSystemNode;
-  allNodes: FileSystemNode[];
-  levelsLoaded: ReadonlySet<string>;
-  expandedFolders: ReadonlySet<string>;
-}
-
-export function getCompactFolderChain({
-  startNode,
-  allNodes,
-  levelsLoaded,
-  expandedFolders,
-}: CompactFolderChainOptions) {
-  const compactChain = [startNode];
-
-  if (startNode.type !== "folder") {
-    return compactChain;
-  }
-
-  let currentNode = startNode;
-
-  while (levelsLoaded.has(currentNode.path) && expandedFolders.has(currentNode.path)) {
-    const children = getSortedChildrenOf(allNodes, currentNode.path);
-
-    if (children.length !== 1 || children[0]?.type !== "folder") {
-      break;
+// Pierre uses trailing slashes for directories; keep the previous session format on disk.
+export function readExpansion(repositoryId: string): Set<string> {
+  try {
+    const key = getFilesystemStorageKey(repositoryId);
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return new Set();
+    const { expandedPaths, timestamp } = JSON.parse(raw);
+    if (Date.now() - timestamp < TTL_HOURS * 3600000 && Array.isArray(expandedPaths)) {
+      return new Set(
+        expandedPaths.filter((path) => typeof path === "string" && path).map((path) => path + "/"),
+      );
     }
-
-    currentNode = children[0];
-    compactChain.push(currentNode);
+    sessionStorage.removeItem(key);
+  } catch {
+    // Blocked storage or a malformed snapshot must not prevent browsing.
   }
-
-  return compactChain;
+  return new Set();
 }
 
-export function collapseExpandedFolderPaths(
-  expandedFolders: ReadonlySet<string>,
-  collapseRoot: string,
-) {
-  const nextExpandedFolders = new Set(expandedFolders);
-
-  Array.from(nextExpandedFolders).forEach((expandedPath) => {
-    if (expandedPath === collapseRoot || expandedPath.startsWith(`${collapseRoot}/`)) {
-      nextExpandedFolders.delete(expandedPath);
-    }
-  });
-
-  return nextExpandedFolders;
+export function saveExpansion(repositoryId: string, paths: Set<string>) {
+  try {
+    const key = getFilesystemStorageKey(repositoryId);
+    if (!paths.size) return sessionStorage.removeItem(key);
+    const expandedPaths = Array.from(paths, (path) => path.slice(0, -1));
+    sessionStorage.setItem(key, JSON.stringify({ expandedPaths, timestamp: Date.now() }));
+  } catch {
+    // Persistence is optional.
+  }
 }
 
-export async function collectAutoExpandFolderPaths(
-  startNode: FileSystemNode,
-  loadChildren: (node: FileSystemNode) => Promise<FileSystemNode[]>,
-) {
-  const pathsToExpand = [startNode.path];
-
-  if (startNode.type !== "folder") {
-    return pathsToExpand;
+// A flattened row toggles the last directory, but collapsing it must also
+// forget its single-child ancestors so restoring the tree won't reopen it.
+export function compactRoot(path: string, singleFolders: Set<string>) {
+  let root = path;
+  for (const parent of getAncestorPaths(path).reverse()) {
+    if (!singleFolders.has(parent + "/")) break;
+    root = parent + "/";
   }
+  return root;
+}
 
-  let currentNode = startNode;
-
-  while (currentNode.type === "folder") {
-    const children = sortFileSystemNodes(await loadChildren(currentNode)).filter(
-      (child) => child.parent_path === currentNode.path,
-    );
-
-    if (children.length !== 1 || children[0]?.type !== "folder") {
-      break;
-    }
-
-    currentNode = children[0];
-    pathsToExpand.push(currentNode.path);
+export function collapseDirectory(paths: Set<string>, path: string) {
+  for (const entry of paths) {
+    if (entry.startsWith(path)) paths.delete(entry);
   }
-
-  return pathsToExpand;
 }
