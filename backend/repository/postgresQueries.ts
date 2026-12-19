@@ -1603,7 +1603,8 @@ file_stats AS (
 ),
 extension_stats AS (
     SELECT
-        LOWER(SUBSTRING(prf.filename FROM '[.]([^./]+)$')) COLLATE "C" AS extension,
+        -- A leading dot alone isn't an extension: ignore .env but keep local in .env.local.
+        LOWER(SUBSTRING(prf.filename FROM '[^./][.]+([^./]+)$')) COLLATE "C" AS extension,
         COUNT(*) FILTER (WHERE prf.status = 'added') - COUNT(*) FILTER (WHERE prf.status = 'removed') AS net_file_count,
         SUM(prf.additions - prf.deletions) AS net_loc
     FROM
