@@ -150,7 +150,7 @@ export const createColumns = ({ repoOwner, repoName }: ColumnProps): ColumnDef<P
         </a>,
       );
     },
-    size: 70,
+    size: 96,
   },
   {
     accessorKey: "title",
@@ -177,7 +177,7 @@ export const createColumns = ({ repoOwner, repoName }: ColumnProps): ColumnDef<P
         </CellTooltip>
       );
     },
-    size: 100,
+    size: 116,
   },
   {
     accessorKey: "status",
@@ -201,12 +201,12 @@ export const createColumns = ({ repoOwner, repoName }: ColumnProps): ColumnDef<P
         </div>
       );
     },
-    size: 90,
+    size: 108,
   },
   {
     accessorKey: "additions",
     header: (props) => createCompactHeader(props, "Lines"),
-    size: 80,
+    size: 100,
     minSize: 70,
     sortFn: createPendingAwareSorter(getTotalLineChanges),
     sortUndefined: false,
@@ -259,7 +259,7 @@ export const createColumns = ({ repoOwner, repoName }: ColumnProps): ColumnDef<P
       const files = row.original.changedFiles ?? 0;
       return createRightCell(files);
     },
-    size: 70,
+    size: 92,
   },
   {
     accessorKey: "roundsOfReview",
@@ -304,12 +304,12 @@ export const createColumns = ({ repoOwner, repoName }: ColumnProps): ColumnDef<P
         </CellTooltip>,
       );
     },
-    size: 80,
+    size: 112,
   },
   {
     accessorKey: "comments",
     header: (props) => createCompactHeader(props, "Comments"),
-    size: 120,
+    size: 144,
     minSize: 100,
     sortFn: createPendingAwareSorter(getTotalComments),
     // The accessor key is virtual; v9 otherwise skips the custom sorter for undefined values.
@@ -371,7 +371,7 @@ export const createColumns = ({ repoOwner, repoName }: ColumnProps): ColumnDef<P
         "right",
       );
     },
-    size: 115,
+    size: 148,
   },
   {
     accessorKey: "hours_to_approval",
@@ -393,7 +393,7 @@ export const createColumns = ({ repoOwner, repoName }: ColumnProps): ColumnDef<P
 
       return createTimeCell(hours !== null ? formatCompactTime(hours) : "N/A", "right");
     },
-    size: 100,
+    size: 124,
   },
   {
     accessorKey: "hours_open",
@@ -442,6 +442,6 @@ export const createColumns = ({ repoOwner, repoName }: ColumnProps): ColumnDef<P
         </div>
       );
     },
-    size: 90,
+    size: 104,
   },
 ];

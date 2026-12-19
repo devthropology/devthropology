@@ -971,58 +971,44 @@ user_activity_info AS (
     ua.repository_id = $1
     AND u.gh_login = $2
 ),
-total_users_count AS (
-  SELECT COUNT(*) as total_users
+repository_users AS (
+  SELECT
+    COUNT(*) AS total_users,
+    COUNT(*) FILTER (
+      WHERE first_seen_timestamp <= (SELECT first_seen_timestamp FROM user_activity_info)
+    ) AS position
   FROM user_activity
   WHERE repository_id = $1
-),
-user_position AS (
-  SELECT
-    COUNT(*) FILTER (WHERE ranked.first_seen_timestamp <= target.first_seen_timestamp) as position
-  FROM
-    user_activity ranked,
-    (SELECT ua.first_seen_timestamp
-     FROM user_activity ua
-     JOIN "user" u USING (user_id)
-     WHERE ua.repository_id = $1 AND u.gh_login = $2) target
-  WHERE
-    ranked.repository_id = $1
 )
 SELECT
-  s.issue_count,
-  s.pull_request_count,
-  s.merged_pull_count,
-  s.open_pull_count,
+  s.*,
+  r.org AS repo_owner,
+  r.name AS repo_name,
   a.first_seen_timestamp,
   a.last_seen_timestamp,
-  COALESCE(p.position, 0) as user_position,
-  t.total_users as total_unique_users
-FROM
-  issue_stats s
+  u.position AS user_position,
+  u.total_users AS total_unique_users
+FROM issue_stats s
   LEFT JOIN user_activity_info a ON true
-  LEFT JOIN user_position p ON true
-  CROSS JOIN total_users_count t;
+  CROSS JOIN repository_users u
+  JOIN repository r ON r.repository_id = $1;
 `;
 
 export const getRecentPulls = `
-WITH TopPullRequests AS (
-    SELECT
-        i.issue_id,
-        pr.pull_request_id,
-        i.created_at,
-        i.user_id AS author_user_id
-    FROM
-        "user" u
-        JOIN issue i ON u.user_id = i.user_id
-        LEFT JOIN pull_request pr ON i.issue_id = pr.issue_id
-    WHERE
-        i.repository_id = $1
-        AND u.gh_login = $2
-        AND i.issue_type_id = 2
-    ORDER BY
-        i.created_at DESC
-    LIMIT $3
-    OFFSET $4
+WITH recent_issues AS (
+    SELECT i.issue_id, i.user_id AS author_user_id
+    FROM "user" u
+    JOIN issue i ON u.user_id = i.user_id
+    WHERE i.repository_id = $1
+      AND u.gh_login = $2
+      AND i.issue_type_id = 2
+    ORDER BY i.created_at DESC, i.issue_id DESC
+    LIMIT $3 OFFSET $4
+),
+TopPullRequests AS (
+    SELECT ri.*, pr.pull_request_id
+    FROM recent_issues ri
+    LEFT JOIN pull_request pr USING (issue_id)
 ),
 all_interactions AS (
     SELECT
@@ -1116,7 +1102,7 @@ FROM
     LEFT JOIN pull_request_round_of_review prrr ON pr.pull_request_id = prrr.pull_request_id
     LEFT JOIN comment_counts cc ON tpr.pull_request_id = cc.pull_request_id
 ORDER BY
-    i.created_at DESC;
+    i.created_at DESC, i.issue_id DESC;
 `;
 
 export const getOpenPullRequestsToSkip = `
@@ -1390,7 +1376,7 @@ reviewed_prs AS MATERIALIZED (
         MIN(min_t) AS first_interaction_time
     FROM user_pr_bounds
     GROUP BY pull_request_id, issue_id, author_user_id
-    ORDER BY latest_action_by_user DESC
+    ORDER BY latest_action_by_user DESC, pull_request_id DESC
     LIMIT ${limit}
     OFFSET ${offset}
 ),
@@ -1510,7 +1496,7 @@ FROM
     LEFT JOIN action_summary asum ON rpr.pull_request_id = asum.pull_request_id
     LEFT JOIN latest_user_review lur ON rpr.pull_request_id = lur.pull_request_id
 ORDER BY
-    rpr.latest_action_by_user DESC
+    rpr.latest_action_by_user DESC, rpr.pull_request_id DESC
 `;
 
 export const getRenamedFilesForBackfill = `
@@ -1844,66 +1830,55 @@ export const getUserMonthlyReviewMetrics = (sql: Sql, repositoryId: number, ghLo
       FROM "user"
       WHERE gh_login = ${ghLogin}
     ),
-    raw_events AS (
-      SELECT
-        pr.pull_request_id,
-        prr.submitted_at AS interaction_time,
-        TRUE AS is_review,
-        (prr.body <> '') AS is_comment
+    -- Collapse repeated interactions before looking up PR and issue details.
+    -- A review counts once (in its first month), comments in every month.
+    direct_actions AS (
+      SELECT prr.pull_request_id, date_trunc('month', prr.submitted_at)::date AS month,
+             (prr.body <> '') AS is_comment
       FROM pull_request_review prr
-      INNER JOIN target_user tu ON tu.user_id = prr.user_id
-      INNER JOIN pull_request pr ON pr.pull_request_id = prr.pull_request_id
-      INNER JOIN issue i ON i.issue_id = pr.issue_id
-      WHERE i.repository_id = ${repositoryId}
-        AND i.issue_type_id = 2
-        AND pr.merged_at IS NOT NULL
-        AND LOWER(pr.target_branch) IN ('main', 'master')
-        AND prr.user_id <> i.user_id
-        AND (prr.body <> '' OR prr.state = 'APPROVED')
+      JOIN target_user tu USING (user_id)
+      WHERE (prr.body <> '' OR prr.state = 'APPROVED')
         AND prr.submitted_at IS NOT NULL
-
       UNION ALL
-
-      SELECT
-        pr.pull_request_id,
-        prc.created_at AS interaction_time,
-        TRUE AS is_review,
-        TRUE AS is_comment
+      SELECT prc.pull_request_id, date_trunc('month', prc.created_at)::date, TRUE
       FROM pull_request_comment prc
-      INNER JOIN target_user tu ON tu.user_id = prc.user_id
-      INNER JOIN pull_request pr ON pr.pull_request_id = prc.pull_request_id
-      INNER JOIN issue i ON i.issue_id = pr.issue_id
-      WHERE i.repository_id = ${repositoryId}
-        AND i.issue_type_id = 2
-        AND pr.merged_at IS NOT NULL
-        AND LOWER(pr.target_branch) IN ('main', 'master')
-        AND prc.user_id <> i.user_id
-        AND prc.created_at IS NOT NULL
-
-      UNION ALL
-
-      SELECT
-        pr.pull_request_id,
-        ic.created_at AS interaction_time,
-        TRUE AS is_review,
-        TRUE AS is_comment
+      JOIN target_user tu USING (user_id)
+      WHERE prc.created_at IS NOT NULL
+    ),
+    direct_months AS (
+      SELECT pull_request_id, month, COUNT(*) FILTER (WHERE is_comment) AS comments
+      FROM direct_actions
+      GROUP BY pull_request_id, month
+    ),
+    issue_months AS (
+      SELECT ic.issue_id, date_trunc('month', ic.created_at)::date AS month, COUNT(*) AS comments
       FROM issue_comment ic
-      INNER JOIN target_user tu ON tu.user_id = ic.user_id
-      INNER JOIN issue i ON i.issue_id = ic.issue_id
-      INNER JOIN pull_request pr ON pr.issue_id = i.issue_id
+      JOIN target_user tu USING (user_id)
+      WHERE ic.created_at IS NOT NULL
+      GROUP BY 1, 2
+    ),
+    pr_months AS (
+      SELECT pr.pull_request_id, pr.issue_id, d.month, d.comments
+      FROM direct_months d
+      JOIN pull_request pr USING (pull_request_id)
+      WHERE pr.merged_at IS NOT NULL AND LOWER(pr.target_branch) IN ('main', 'master')
+      UNION ALL
+      SELECT pr.pull_request_id, pr.issue_id, m.month, m.comments
+      FROM issue_months m
+      JOIN pull_request pr USING (issue_id)
+      WHERE pr.merged_at IS NOT NULL AND LOWER(pr.target_branch) IN ('main', 'master')
+    ),
+    eligible_months AS (
+      SELECT m.pull_request_id, m.month, m.comments
+      FROM pr_months m
+      JOIN issue i USING (issue_id)
       WHERE i.repository_id = ${repositoryId}
         AND i.issue_type_id = 2
-        AND pr.merged_at IS NOT NULL
-        AND LOWER(pr.target_branch) IN ('main', 'master')
-        AND ic.user_id <> i.user_id
-        AND ic.created_at IS NOT NULL
+        AND i.user_id <> (SELECT user_id FROM target_user)
     ),
     pr_first_review AS (
-      SELECT
-        pull_request_id,
-        date_trunc('month', MIN(interaction_time))::date AS month
-      FROM raw_events
-      WHERE is_review
+      SELECT pull_request_id, MIN(month) AS month
+      FROM eligible_months
       GROUP BY pull_request_id
     ),
     reviews_by_month AS (
@@ -1912,12 +1887,10 @@ export const getUserMonthlyReviewMetrics = (sql: Sql, repositoryId: number, ghLo
       GROUP BY month
     ),
     comments_by_month AS (
-      SELECT
-        date_trunc('month', interaction_time)::date AS month,
-        COUNT(*)::bigint AS pr_comments
-      FROM raw_events
-      WHERE is_comment
-      GROUP BY 1
+      SELECT month, SUM(comments)::bigint AS pr_comments
+      FROM eligible_months
+      WHERE comments > 0
+      GROUP BY month
     )
     SELECT
       COALESCE(r.month, c.month) AS month,

@@ -742,20 +742,8 @@ export class PostgresRepository implements IRepository {
 
   // TODO: Should userId be passed in? Perhaps service.ts maps to userId
   async getUserStatsForUi(repositoryId: number, username: string): Promise<UserStatsForUi> {
-    const [stats, repoInfo] = await Promise.all([
-      this.sql.unsafe(getUserStats, [repositoryId, username]),
-      this.sql.unsafe(getRepositoryInfo, [repositoryId]),
-    ]);
-
-    return UserStatsForUiSchema.parse({
-      ...stats[0],
-      repo_owner: repoInfo[0].org,
-      repo_name: repoInfo[0].name,
-      first_seen_timestamp: stats[0]?.first_seen_timestamp ?? null,
-      last_seen_timestamp: stats[0]?.last_seen_timestamp ?? null,
-      user_position: stats[0]?.user_position ?? 0,
-      total_unique_users: stats[0]?.total_unique_users ?? 0,
-    });
+    const [stats] = await this.sql.unsafe(getUserStats, [repositoryId, username]);
+    return UserStatsForUiSchema.parse(stats);
   }
 
   async getUserPullStats(
@@ -782,29 +770,21 @@ export class PostgresRepository implements IRepository {
     limit: number,
     offset: number = 0,
   ): Promise<UserIssueStats> {
-    // Get repository info for response
-    const repoInfo = await this.sql.unsafe(getRepositoryInfo, [repositoryId]);
-
-    // Get user_id from username first
-    const userQuery = this.sql`
-      SELECT user_id FROM "user" WHERE gh_login = ${username}
+    const [info] = await this.sql`
+      SELECT r.org, r.name, u.user_id
+      FROM repository r
+      LEFT JOIN "user" u ON u.gh_login = ${username}
+      WHERE r.repository_id = ${repositoryId}
     `;
-    const userResult = await userQuery;
-    if (userResult.length === 0) {
-      return UserIssueStatsSchema.parse({
-        recent_issue_reviews: [],
-        repo_owner: repoInfo[0].org,
-        repo_name: repoInfo[0].name,
-      });
-    }
-    const userId = userResult[0].user_id;
-
-    const issueReviews = await getUserIssueReviews(this.sql, userId, repositoryId, limit, offset);
+    const issueReviews =
+      info.user_id == null
+        ? []
+        : await getUserIssueReviews(this.sql, info.user_id, repositoryId, limit, offset);
 
     return UserIssueStatsSchema.parse({
       recent_issue_reviews: z.array(RecentIssueReviewSchema).parse(issueReviews),
-      repo_owner: repoInfo[0].org,
-      repo_name: repoInfo[0].name,
+      repo_owner: info.org,
+      repo_name: info.name,
     });
   }
 

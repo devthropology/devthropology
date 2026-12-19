@@ -1,14 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Chart } from "~/lib/chart";
-import type { UserMetricKey } from "../../../../shared/models";
-
-interface UserMonthlyMetrics {
-  months: string[];
-  prsMerged: number[];
-  linesModified: number[];
-  prsReviewed: number[];
-  prCommentsAdded: number[];
-}
+import type { UserMetricKey, UserMonthlyMetrics } from "../../../../shared/models";
 
 interface Props {
   data: UserMonthlyMetrics | null;
@@ -81,18 +73,7 @@ export function UserMonthlyMetricsChart({ data, selectedMetric, isLoading }: Pro
   }, [data, config.dataKey]);
 
   useEffect(() => {
-    if (!canvasRef.current || !data || !values.length) {
-      if (chartRef.current) {
-        chartRef.current.destroy();
-        chartRef.current = null;
-      }
-      return;
-    }
-
-    if (chartRef.current) {
-      chartRef.current.destroy();
-      chartRef.current = null;
-    }
+    if (!canvasRef.current || !data || !values.length) return;
 
     chartRef.current = new Chart(canvasRef.current, {
       type: "bar",
@@ -111,6 +92,7 @@ export function UserMonthlyMetricsChart({ data, selectedMetric, isLoading }: Pro
       },
       options: {
         responsive: true,
+        animation: false,
         maintainAspectRatio: false,
         plugins: {
           legend: {
@@ -182,15 +164,6 @@ export function UserMonthlyMetricsChart({ data, selectedMetric, isLoading }: Pro
       }
     };
   }, [data, selectedMetric, labels, values, config]);
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (chartRef.current) {
-        chartRef.current.destroy();
-      }
-    };
-  }, []);
 
   if (isLoading) {
     return (

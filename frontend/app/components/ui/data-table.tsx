@@ -52,6 +52,8 @@ interface DataTableProps<TData extends RowData> {
   showEmptyState?: boolean;
   /** Window ordinary rows; pinned-row tables retain their existing rendering. */
   virtualizeRows?: boolean;
+  /** Disable for append-only pages so loading another page doesn't jump to the top. */
+  resetScrollOnDataChange?: boolean;
   onScrollNearEnd?: () => void;
   isLoadingMore?: boolean;
   showCustomHorizontalScrollbar?: boolean;
@@ -67,6 +69,7 @@ export function DataTable<TData extends RowData>({
   maxHeight = "600px",
   showEmptyState = true,
   virtualizeRows = false,
+  resetScrollOnDataChange = true,
   onScrollNearEnd,
   isLoadingMore = false,
   showCustomHorizontalScrollbar = false,
@@ -197,9 +200,10 @@ export function DataTable<TData extends RowData>({
       : 0;
 
   // Filtering or replacing the data should not leave the viewport below the results.
+  const scrollResetData = resetScrollOnDataChange ? data : null;
   React.useEffect(() => {
     if (isVirtualized) rowVirtualizer.scrollToOffset(0);
-  }, [data, sorting, isVirtualized, rowVirtualizer]);
+  }, [scrollResetData, sorting, isVirtualized, rowVirtualizer]);
 
   const updateHorizontalMetrics = React.useCallback(() => {
     if (!showCustomHorizontalScrollbar) return;

@@ -112,7 +112,7 @@ export const createColumns = ({
         </a>,
       );
     },
-    size: 70,
+    size: 96,
   },
   {
     accessorKey: "title",
@@ -136,13 +136,14 @@ export const createColumns = ({
       return createCenterCell(
         <Link
           to={buildContributorPath(author, repoRef)}
-          className="text-blue-400 hover:text-blue-300"
+          className="block truncate text-blue-400 hover:text-blue-300"
+          title={author}
         >
           {author}
         </Link>,
       );
     },
-    size: 100,
+    size: 160,
   },
   {
     accessorKey: "reviewStatus",
@@ -183,7 +184,7 @@ export const createColumns = ({
         </div>
       );
     },
-    size: 90,
+    size: 140,
   },
   {
     accessorKey: "createdAt",
@@ -196,7 +197,7 @@ export const createColumns = ({
         </CellTooltip>
       );
     },
-    size: 100,
+    size: 116,
   },
   {
     accessorKey: "status",
@@ -220,12 +221,12 @@ export const createColumns = ({
         </div>
       );
     },
-    size: 90,
+    size: 108,
   },
   {
     accessorKey: "additions",
     header: (props) => createCompactHeader(props, "Lines"),
-    size: 80,
+    size: 100,
     minSize: 70,
     sortFn: createPendingAwareSorter(getTotalLineChanges),
     sortUndefined: false,
@@ -277,7 +278,7 @@ export const createColumns = ({
       const files = row.original.changedFiles ?? 0;
       return createRightCell(files);
     },
-    size: 70,
+    size: 92,
   },
   {
     accessorKey: "roundsOfReview",
@@ -307,12 +308,12 @@ export const createColumns = ({
 
       return createRightCell(<div className={`font-semibold ${colorClass}`}>{rounds}</div>);
     },
-    size: 80,
+    size: 112,
   },
   {
     accessorKey: "comments",
     header: (props) => createCompactHeader(props, "Comments"),
-    size: 120,
+    size: 144,
     minSize: 100,
     sortFn: createPendingAwareSorter(getTotalComments),
     // The accessor key is virtual; v9 otherwise skips the custom sorter for undefined values.
@@ -371,6 +372,6 @@ export const createColumns = ({
         "right",
       );
     },
-    size: 100,
+    size: 116,
   },
 ];
