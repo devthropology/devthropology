@@ -2,7 +2,7 @@
   "name": "@devthropology/frontend",
   "private": true,
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": ["./app/lib/chart.ts"],
   "scripts": {
     "build": "react-router build",
     "build:self-hosted": "SELF_HOSTED=true react-router build",

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import Chart from "chart.js/auto";
+import { Chart } from "~/lib/chart";
 import type { TrendsReviewRoundsMonthlyPoint } from "../../../../shared/models/trendsInsights";
 import { getBufferedBounds, getNiceStepSize } from "./chartScale";
 import { renderLineChartTooltip } from "./lineChartTooltip";

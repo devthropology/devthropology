@@ -1,5 +1,5 @@
 import { type MutableRefObject, useEffect, useMemo, useRef } from "react";
-import Chart from "chart.js/auto";
+import { Chart } from "~/lib/chart";
 import type { ChartType, TooltipModel } from "chart.js";
 import {
   AI_PR_SIZE_BUCKETS,
