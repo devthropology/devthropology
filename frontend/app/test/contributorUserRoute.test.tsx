@@ -12,7 +12,7 @@ const { authenticatedFetchMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("../config", () => ({
-  API_URL: "http://backend.test",
+  apiBase: () => "http://backend.test",
   authenticatedFetch: authenticatedFetchMock,
 }));
 

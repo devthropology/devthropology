@@ -1,5 +1,5 @@
 import { type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
-import { API_URL, authenticatedFetch } from "../config";
+import { apiBase, authenticatedFetch } from "../config";
 import { requireUserSession } from "../utils/session.server";
 
 export async function action({ params, request, url }: ActionFunctionArgs) {
@@ -19,8 +19,8 @@ export async function action({ params, request, url }: ActionFunctionArgs) {
   const body = await request.text();
   const targetUrl =
     view === "members"
-      ? `${API_URL}/api/repository/${repoRef}/teams/${teamId}/members`
-      : `${API_URL}/api/repository/${repoRef}/teams/${teamId}`;
+      ? `${apiBase()}/api/repository/${repoRef}/teams/${teamId}/members`
+      : `${apiBase()}/api/repository/${repoRef}/teams/${teamId}`;
   const response = await authenticatedFetch(targetUrl, userSession.token, {
     method: "PATCH",
     request,
@@ -53,7 +53,7 @@ export async function loader({ params, request, url }: LoaderFunctionArgs) {
   }
 
   const response = await authenticatedFetch(
-    `${API_URL}/api/repository/${repoRef}/teams/${teamId}/members`,
+    `${apiBase()}/api/repository/${repoRef}/teams/${teamId}/members`,
     userSession.token,
     { request },
   );

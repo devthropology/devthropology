@@ -1,7 +1,7 @@
 import { Form, Link, useActionData, useNavigation, useSearchParams } from "react-router";
 import type { ActionFunction, LoaderFunction } from "react-router";
 import { createUserSession, getUserSession, sanitizeRedirectTarget } from "~/utils/session.server";
-import { API_URL, apiFetch } from "~/config";
+import { apiBase, apiFetch } from "~/config";
 import { fetchRepositoriesWithRetry } from "~/utils/repositoryRequests";
 import { REPO_ID_KEY } from "~/utils/repositoryPreferences";
 import { buildRepoScopedPath } from "~/utils/repositoryRoutes";
@@ -77,7 +77,7 @@ export const action: ActionFunction = async ({ request }) => {
   }
 
   try {
-    const response = await apiFetch(`${API_URL}/api/auth/login`, {
+    const response = await apiFetch(`${apiBase()}/api/auth/login`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

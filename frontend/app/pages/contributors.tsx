@@ -4,7 +4,7 @@ import type { UserActivityOverview } from "../routes/types";
 import { type MetaFunction } from "react-router";
 import { DataTable } from "../components/ui/data-table";
 import { EmptyState } from "../components/ui/EmptyState";
-import { API_URL, authenticatedFetch } from "~/config";
+import { apiBase, authenticatedFetch } from "~/config";
 import { Check, ChevronDown, Loader2 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import {
@@ -39,7 +39,7 @@ export async function loadContributorOverviewData(
     return { data: [] as UserActivityOverview[], repositoryId };
   }
 
-  const url = `${API_URL}/api/repository/${repositoryId}/reports/users/activity`;
+  const url = `${apiBase()}/api/repository/${repositoryId}/reports/users/activity`;
 
   try {
     console.log("Selected Repository ID:", repositoryId);

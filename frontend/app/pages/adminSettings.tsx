@@ -1,7 +1,7 @@
 import { Link, useLoaderData } from "react-router";
 import { Folder, Plus, User } from "lucide-react";
 import { useState, useEffect } from "react";
-import { API_URL, authenticatedFetch } from "../config";
+import { apiBase, authenticatedFetch } from "../config";
 
 interface Workspace {
   workspaceId: string;
@@ -52,7 +52,7 @@ export default function AdminCenter() {
   useEffect(() => {
     const fetchWorkspaces = async () => {
       try {
-        const response = await authenticatedFetch(`${API_URL}/api/workspaces`, user.token);
+        const response = await authenticatedFetch(`${apiBase()}/api/workspaces`, user.token);
         if (response.ok) {
           const data = (await response.json()) as Workspace[];
           setWorkspaces(data);
@@ -81,7 +81,7 @@ export default function AdminCenter() {
     }
 
     try {
-      const response = await authenticatedFetch(`${API_URL}/api/repository`, user.token, {
+      const response = await authenticatedFetch(`${apiBase()}/api/repository`, user.token, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -133,7 +133,7 @@ export default function AdminCenter() {
     setUserMessage(null);
 
     try {
-      const response = await authenticatedFetch(`${API_URL}/api/auth/users`, user.token, {
+      const response = await authenticatedFetch(`${apiBase()}/api/auth/users`, user.token, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -184,7 +184,7 @@ export default function AdminCenter() {
     setWorkspaceMessage(null);
 
     try {
-      const response = await authenticatedFetch(`${API_URL}/api/workspaces`, user.token, {
+      const response = await authenticatedFetch(`${apiBase()}/api/workspaces`, user.token, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

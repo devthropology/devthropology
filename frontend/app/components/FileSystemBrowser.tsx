@@ -1,7 +1,7 @@
 import { FileTree, useFileTree } from "@pierre/trees/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FileSystemNode, FileSystemTreeResponse } from "../../../shared/models/fileSystemTree";
-import { API_URL, authenticatedFetch } from "../config";
+import { apiBase, authenticatedFetch } from "../config";
 import styles from "./fileSystemTree.css?raw";
 import { formatCount, healthLabels } from "./fileSystemDisplay";
 import {
@@ -121,7 +121,7 @@ export function FileSystemBrowser({
 
   const load = useCallback(
     async (path: string, signal: AbortSignal) => {
-      const url = new URL(`${API_URL}/api/filesystem/${repositoryId}/tree`);
+      const url = new URL(`${apiBase()}/api/filesystem/${repositoryId}/tree`);
       url.searchParams.set("parent", plainPath(path));
       url.searchParams.set("contributors", "top");
       url.searchParams.set("levels", String(plainPath(path).split("/").length + 1));

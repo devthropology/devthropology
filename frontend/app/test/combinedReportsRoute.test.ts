@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { fetchMock, sessionMock } = vi.hoisted(() => ({ fetchMock: vi.fn(), sessionMock: vi.fn() }));
-vi.mock("../config", () => ({ API_URL: "http://backend.test", authenticatedFetch: fetchMock }));
+vi.mock("../config", () => ({
+  apiBase: () => "http://backend.test",
+  authenticatedFetch: fetchMock,
+}));
 vi.mock("../utils/session.server", () => ({
   requireUserSession: sessionMock,
 }));

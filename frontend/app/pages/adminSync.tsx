@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLoaderData, useNavigation, useRouteLoaderData } from "react-router";
-import { API_URL } from "../config";
+import { apiBase } from "../config";
 import SyncLogFormatter from "../components/SyncLogFormatter";
 import type { RepositoryDetails } from "../routes/types";
 
@@ -332,7 +332,7 @@ export default function SyncPage() {
         eventSourceRef.current = null;
       }
 
-      const url = new URL(`${API_URL}/api/repository/${repositoryId}/sync/stream`);
+      const url = new URL(`${apiBase()}/api/repository/${repositoryId}/sync/stream`);
       url.searchParams.append("count", count.toString());
       url.searchParams.append("mode", mode);
       url.searchParams.append("token", userToken);

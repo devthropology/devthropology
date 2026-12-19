@@ -1,7 +1,7 @@
 import { useLoaderData, useLocation, useNavigation, useSearchParams } from "react-router";
 import { type MetaFunction } from "react-router";
 import { ChevronDown } from "lucide-react";
-import { API_URL, authenticatedFetch } from "~/config";
+import { apiBase, authenticatedFetch } from "~/config";
 import { EmptyState } from "~/components/ui/EmptyState";
 import {
   DropdownMenu,
@@ -79,7 +79,7 @@ export async function loadRelationshipsData(
     return { graph: { nodes: [], edges: [] } as RelationshipGraphData, period };
   }
 
-  const url = `${API_URL}/api/repository/${repositoryId}/relationships?period=${period}`;
+  const url = `${apiBase()}/api/repository/${repositoryId}/relationships?period=${period}`;
 
   try {
     const response = await authenticatedFetch(url, userToken, {

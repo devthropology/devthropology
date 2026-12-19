@@ -4,7 +4,7 @@ import type { FileSystemTreeResponse } from "../../../shared/models/fileSystemTr
 import { authenticatedFetch } from "../config";
 import { useFileSystemContributors } from "./useFileSystemContributors";
 
-vi.mock("../config", () => ({ API_URL: "http://localhost", authenticatedFetch: vi.fn() }));
+vi.mock("../config", () => ({ apiBase: () => "http://localhost", authenticatedFetch: vi.fn() }));
 const fetchRows = vi.mocked(authenticatedFetch);
 const tree: FileSystemTreeResponse = {
   parent_path: "",

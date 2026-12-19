@@ -1,4 +1,4 @@
-import { API_URL, authenticatedFetch } from "~/config";
+import { apiBase, authenticatedFetch } from "~/config";
 import type { Team, TeamMember } from "../../../shared/models/team";
 
 export function parseCommaSeparatedParam(value: string | null): string[] {
@@ -24,7 +24,7 @@ export async function loadReportTeamFilterData(
 ): Promise<{ teams: Team[]; selectedTeamMembers: string[] }> {
   try {
     const teamsResponse = await authenticatedFetch(
-      `${API_URL}/api/repository/${repositoryId}/teams`,
+      `${apiBase()}/api/repository/${repositoryId}/teams`,
       userToken,
       { request, retryCount: 1 },
     );
@@ -44,7 +44,7 @@ export async function loadReportTeamFilterData(
       selectedTeams.map(async (team) => {
         try {
           const response = await authenticatedFetch(
-            `${API_URL}/api/repository/${repositoryId}/teams/${team.teamId}/members`,
+            `${apiBase()}/api/repository/${repositoryId}/teams/${team.teamId}/members`,
             userToken,
             { request, retryCount: 1 },
           );

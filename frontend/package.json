@@ -7,6 +7,7 @@
   ],
   "scripts": {
     "build": "react-router build",
+    "build:node": "FRONTEND_RUNTIME=node react-router build",
     "dev": "react-router dev",
     "lint": "oxlint .",
     "start": "wrangler pages dev ./build/client",

@@ -152,3 +152,9 @@ jobs:
         env:
           VITE_BACKEND_API_URL: https://api.example.invalid
         run: pnpm run build
+
+      - name: Build and exercise Node SSR with a runtime API binding
+        working-directory: frontend
+        run: |
+          pnpm run build:node
+          node smokeNode.mjs

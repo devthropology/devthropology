@@ -1,4 +1,4 @@
-import { API_URL, authenticatedFetch } from "../config";
+import { apiBase, authenticatedFetch } from "../config";
 import type { RepositoryDetails } from "../routes/types";
 
 type RawRepository = {
@@ -28,7 +28,7 @@ export async function fetchRepositoriesWithRetry(
   token: string,
   options?: { request?: Request },
 ): Promise<RepositoryDetails[]> {
-  const response = await authenticatedFetch(`${API_URL}/api/repository`, token, {
+  const response = await authenticatedFetch(`${apiBase()}/api/repository`, token, {
     ...options,
     label: "app.repositories",
   });

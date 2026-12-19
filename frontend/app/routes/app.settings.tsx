@@ -18,7 +18,7 @@ import {
   GithubConnectionsSchema,
 } from "../utils/githubConnections.server";
 import { z } from "zod";
-import { API_URL, authenticatedFetch } from "../config";
+import { apiBase, authenticatedFetch } from "../config";
 import { requireUserSession } from "../utils/session.server";
 import { buildRepoScopedPath } from "../utils/repositoryRoutes";
 import type { loader as appLoader } from "./app";
@@ -73,7 +73,7 @@ export async function loader({ request, url }: Route.LoaderArgs) {
   };
   try {
     const response = await authenticatedFetch(
-      `${API_URL}/api/workspaces?includeRepositories=1`,
+      `${apiBase()}/api/workspaces?includeRepositories=1`,
       user.token,
       { request },
     );

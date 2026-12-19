@@ -3,7 +3,7 @@ import { type MetaFunction } from "react-router";
 import { Button } from "../components/ui/button";
 import { EmptyState } from "../components/ui/EmptyState";
 import { ArrowLeft } from "lucide-react";
-import { API_URL, authenticatedFetch } from "../config";
+import { apiBase, authenticatedFetch } from "../config";
 import { DataTable } from "../components/ui/data-table";
 import { createColumns } from "../components/user-stats/columns";
 import { createColumns as createIssueColumns } from "../components/user-issue-reviews/columns";
@@ -88,7 +88,7 @@ export const meta: MetaFunction = () => {
 
 async function loadProfile(request: Request, userToken: string, login: string) {
   try {
-    const response = await authenticatedFetch(`${API_URL}/api/github/users/${login}`, userToken, {
+    const response = await authenticatedFetch(`${apiBase()}/api/github/users/${login}`, userToken, {
       request,
       signal: request.signal,
     });
@@ -128,7 +128,7 @@ export async function loadContributorDetailData(
   }
 
   const login = encodeURIComponent(userName);
-  const baseUrl = `${API_URL}/api/repository/${encodeURIComponent(repositoryId)}/users/${login}`;
+  const baseUrl = `${apiBase()}/api/repository/${encodeURIComponent(repositoryId)}/users/${login}`;
   async function load<T>(path: string, schema: z.ZodType<T>): Promise<T | null> {
     try {
       const response = await authenticatedFetch(baseUrl + path, userToken, {

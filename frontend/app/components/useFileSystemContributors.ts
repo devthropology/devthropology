@@ -3,7 +3,7 @@ import type {
   FileSystemContributor,
   FileSystemTreeResponse,
 } from "../../../shared/models/fileSystemTree";
-import { API_URL, authenticatedFetch } from "../config";
+import { apiBase, authenticatedFetch } from "../config";
 
 export function useFileSystemContributors(
   repositoryId: string,
@@ -26,7 +26,7 @@ export function useFileSystemContributors(
     if (!path || !tree?.nodes.length || contributors) return;
     const controller = new AbortController();
     const { signal } = controller;
-    const url = new URL(`${API_URL}/api/filesystem/${repositoryId}/contributors`);
+    const url = new URL(`${apiBase()}/api/filesystem/${repositoryId}/contributors`);
     url.searchParams.set("path", path);
     const load = async () => {
       const response = await authenticatedFetch(url.href, token, { signal, retryCount: 1 });

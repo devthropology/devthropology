@@ -31,28 +31,10 @@ export function isIgnorableRouteError(error: unknown): boolean {
   );
 }
 
+// The host initializes its own SDK (e.g. Pages middleware). Core uses that
+// SDK's active scope and is inert when there's no client.
 async function resolveSentryModule(): Promise<SentryCaptureModule> {
-  if (import.meta.env.SSR) {
-    const Sentry = await import("@sentry/cloudflare");
-    return {
-      captureException(error, context) {
-        return Sentry.captureException(
-          error,
-          context as Parameters<typeof Sentry.captureException>[1],
-        );
-      },
-    };
-  }
-
-  const Sentry = await import("./browserSentry");
-  return {
-    captureException(error, context) {
-      return Sentry.captureException(
-        error,
-        context as Parameters<typeof Sentry.captureException>[1],
-      );
-    },
-  };
+  return import.meta.env.SSR ? import("@sentry/core") : import("./browserSentry");
 }
 
 function loadSentryModule(): Promise<SentryCaptureModule> {

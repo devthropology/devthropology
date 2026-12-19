@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { API_URL, authenticatedFetch } from "../config";
+import { apiBase, authenticatedFetch } from "../config";
 
 // Existing seeded workspace IDs are PostgreSQL UUIDs without RFC version bits.
 const WorkspaceIdSchema = z
@@ -60,7 +60,7 @@ export async function connectionRequest(
   path: string,
   body?: unknown,
 ) {
-  const response = await authenticatedFetch(`${API_URL}/api/github-connections/${path}`, token, {
+  const response = await authenticatedFetch(`${apiBase()}/api/github-connections/${path}`, token, {
     request,
     method: body === undefined ? "GET" : "POST",
     headers: { "Content-Type": "application/json" },

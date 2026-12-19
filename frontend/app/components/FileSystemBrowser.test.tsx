@@ -17,7 +17,7 @@ vi.mock("@pierre/trees/react", async (importOriginal) => ({
     return null;
   },
 }));
-vi.mock("../config", () => ({ API_URL: "http://localhost", authenticatedFetch: vi.fn() }));
+vi.mock("../config", () => ({ apiBase: () => "http://localhost", authenticatedFetch: vi.fn() }));
 
 function node(path: string, type: FileSystemNode["type"] = "folder"): FileSystemNode {
   const parts = path.split("/");

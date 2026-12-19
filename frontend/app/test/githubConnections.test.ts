@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectionRequest, ConnectionRequestError } from "../utils/githubConnections.server";
 
 vi.mock("../config", () => ({
-  API_URL: "https://backend.test",
+  apiBase: () => "https://backend.test",
   authenticatedFetch: vi.fn(),
 }));
 import { authenticatedFetch } from "../config";

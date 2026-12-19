@@ -1,6 +1,6 @@
 import type { EntryContext } from "react-router";
 import { ServerRouter } from "react-router";
-import * as Sentry from "@sentry/cloudflare";
+import { captureException } from "@sentry/core";
 import { isbot } from "isbot";
 import * as ReactDOMServer from "react-dom/server";
 import { isIgnorableRouteError } from "./utils/sentry";
@@ -25,7 +25,7 @@ export default async function handleRequest(
           }
 
           console.error(error);
-          Sentry.captureException(error);
+          captureException(error);
           responseStatusCode = 500;
         },
       },
@@ -48,7 +48,7 @@ export default async function handleRequest(
     }
 
     console.error("Error in handleRequest:", error);
-    Sentry.captureException(error);
+    captureException(error);
     return new Response("Internal Server Error", { status: 500 });
   }
 }

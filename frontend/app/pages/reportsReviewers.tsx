@@ -12,7 +12,7 @@ import { REVIEWER_CSV_COLUMNS } from "../utils/reportCsvColumns";
 import { Check, ChevronDown, Loader2, X } from "lucide-react";
 import { ReportUserFilter } from "../components/reports/ReportUserFilter";
 import { ReportTiersToggle } from "../components/reports/ReportTiersToggle";
-import { API_URL, authenticatedFetch } from "~/config";
+import { apiBase, authenticatedFetch } from "~/config";
 import { useReportFilters } from "../utils/useReportFilters";
 import { formatDateForQuery, getDateRangeFromSearchParams } from "../utils/dateRange";
 import { Badge } from "../components/ui/badge";
@@ -73,7 +73,7 @@ export async function loadReviewerReportsData(
   const selectedTeamSlugs = parseCommaSeparatedParam(requestUrl.searchParams.get("teams"));
   const { from: startDate, to: endDate } = getDateRangeFromSearchParams(requestUrl.searchParams);
 
-  const url = new URL(`${API_URL}/api/repository/${repositoryId}/reports/reviewers`);
+  const url = new URL(`${apiBase()}/api/repository/${repositoryId}/reports/reviewers`);
   url.searchParams.set("startDate", formatDateForQuery(startDate));
   url.searchParams.set("endDate", formatDateForQuery(endDate));
 
@@ -103,7 +103,7 @@ export async function loadReviewerReportsData(
   const usersPromise = (async () => {
     try {
       const response = await authenticatedFetch(
-        `${API_URL}/api/repository/${repositoryId}/reports/users/logins`,
+        `${apiBase()}/api/repository/${repositoryId}/reports/users/logins`,
         userToken,
         { request },
       );
