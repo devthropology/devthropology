@@ -64,6 +64,7 @@ export interface IRepository {
     endDate: Date,
     repositoryId: number,
   ): Promise<MergesByDay[]>;
+  /** Chronological by merged_at; dashboard snapshots stop at the end of each period. */
   getMergedPrTiming(startDate: Date, endDate: Date, repositoryId: number): Promise<PrTiming[]>;
   getUserStatsForUi(repositoryId: number, username: string): Promise<UserStatsForUi>;
   getUserPullStats(

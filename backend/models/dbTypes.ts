@@ -338,8 +338,7 @@ export const FileSystemActivitySchema = z.object({
 export type FileSystemActivity = z.infer<typeof FileSystemActivitySchema>;
 
 export const PrTimingSchema = z.object({
-  created_at: z.coerce.date(),
-  merged_at: z.coerce.date(),
+  merged_at: z.date(),
   hours_to_merge: z.coerce.number(),
 });
 export type PrTiming = z.infer<typeof PrTimingSchema>;
