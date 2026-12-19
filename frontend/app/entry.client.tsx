@@ -12,12 +12,10 @@ import {
   SENTRY_ENVIRONMENT,
   SENTRY_RELEASE,
   TRACES_SAMPLE_RATE,
-  REPLAYS_SESSION_SAMPLE_RATE,
-  REPLAYS_ON_ERROR_SAMPLE_RATE,
 } from "./sentry.config";
 
 if (SENTRY_DSN) {
-  void import("@sentry/react")
+  void import("./utils/browserSentry")
     .then((Sentry) => {
       Sentry.init({
         dsn: SENTRY_DSN,
@@ -32,7 +30,6 @@ if (SENTRY_DSN) {
             createRoutesFromChildren,
             matchRoutes,
           }),
-          Sentry.replayIntegration(),
           Sentry.consoleLoggingIntegration({
             levels: ["error", "warn"],
           }),
@@ -44,8 +41,6 @@ if (SENTRY_DSN) {
           (target): target is string => Boolean(target),
         ),
 
-        replaysSessionSampleRate: REPLAYS_SESSION_SAMPLE_RATE,
-        replaysOnErrorSampleRate: REPLAYS_ON_ERROR_SAMPLE_RATE,
         environment: SENTRY_ENVIRONMENT,
         release: SENTRY_RELEASE,
 

@@ -1,4 +1,7 @@
-import type { DateRange } from "react-day-picker";
+export type DateRange = {
+  from: Date | undefined;
+  to?: Date | undefined;
+};
 
 const DEFAULT_DATE_RANGE_DAYS = 30;
 

@@ -1,11 +1,9 @@
 import { Link } from "react-router";
 import { useEffect, useRef } from "react";
 import type { MutableRefObject } from "react";
-import { Chart, registerables } from "chart.js";
+import { Chart } from "~/lib/chart";
 import type { UserActivityByMonth } from "~/routes/types";
 import { buildContributorPath, useCurrentRepoRef } from "~/utils/repositoryRoutes";
-
-Chart.register(...registerables);
 
 const NEW_CONTRIBUTOR_DAYS = 30;
 const CHURNED_MIN_INACTIVE_DAYS = 30;

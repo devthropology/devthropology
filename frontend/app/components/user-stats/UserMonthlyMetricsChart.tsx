@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import Chart from "chart.js/auto";
+import { Chart } from "~/lib/chart";
 import type { UserMetricKey } from "../../../../shared/models";
 
 interface UserMonthlyMetrics {

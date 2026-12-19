@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import Chart from "chart.js/auto";
+import { Chart } from "~/lib/chart";
 import type { ChartDataset } from "chart.js";
 import type { ViewMode } from "./ChartCard";
 import { useChartNormalization } from "../../utils/chartHelpers";

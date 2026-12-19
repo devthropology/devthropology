@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import Chart from "chart.js/auto";
+import { Chart } from "~/lib/chart";
 
 interface WeeklyVolume {
   weekStartDate: string;
