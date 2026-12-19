@@ -1,0 +1,95 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Backfiller with PostgreSQL > Individual test cases > Process made up PR > patches by filename 1`] = `
+[
+  {
+    "blob_sha": "bb9b77c911afd0ef1cfd20ff58c89bc0ecf92859",
+    "filename": "version/version.go",
+    "patch": "patch1",
+  },
+  {
+    "blob_sha": "50e2b30b88b76e3450b07eb18d881dd73a1049ae",
+    "filename": "version/xversion.go",
+    "patch": "patch2",
+  },
+]
+`;
+
+exports[`Backfiller with PostgreSQL > tailscale > pull requests (50) > ingested PR metadata and labels 1`] = `
+{
+  "commits": [
+    {
+      "attributed_to": "web-flow",
+      "author": "fgergo",
+      "authored_at": 2020-02-21T20:22:29.000Z,
+      "committed_at": 2020-02-21T20:22:29.000Z,
+      "committer": "web-flow",
+      "parent_count": 1,
+    },
+    {
+      "attributed_to": "fgergo",
+      "author": "fgergo",
+      "authored_at": 2020-02-21T20:22:29.000Z,
+      "committed_at": 2020-03-02T21:04:18.000Z,
+      "committer": null,
+      "parent_count": 1,
+    },
+    {
+      "attributed_to": "fgergo",
+      "author": null,
+      "authored_at": 2020-03-02T21:06:28.000Z,
+      "committed_at": 2020-03-02T21:06:28.000Z,
+      "committer": null,
+      "parent_count": 2,
+    },
+  ],
+  "labels": [
+    {
+      "color": "3DDC84",
+      "gh_label_id": "1977239935",
+      "name": "OS-android",
+    },
+    {
+      "color": "f4ee6e",
+      "gh_label_id": "2004938643",
+      "name": "L5 All users",
+    },
+    {
+      "color": "d9aaff",
+      "gh_label_id": "2004940425",
+      "name": "P5 Halts deployment",
+    },
+    {
+      "color": "0052cc",
+      "gh_label_id": "2004942155",
+      "name": "T3 Performance/Debugging",
+    },
+  ],
+  "revisions": [
+    {
+      "author_association": "NONE",
+      "base_sha": "b87396b5d91f3e3b07116bef77cc699aaad8517d",
+      "file_collection_status": "complete",
+      "gh_issue_id": 491,
+      "head_sha": "40b7d0bf531d1c7f0bd535a787279056fec829e4",
+      "labels_observed": true,
+      "merged_by": null,
+      "patch_collection_status": "complete",
+      "patches_observed": true,
+      "stored_patches": 2,
+    },
+    {
+      "author_association": "CONTRIBUTOR",
+      "base_sha": "6fbd1abcd3dcf3cd69c82de90a1391b3cefc1d00",
+      "file_collection_status": "complete",
+      "gh_issue_id": 497,
+      "head_sha": "04cb4abae5a00d78504356f15081963ecd78f5ee",
+      "labels_observed": true,
+      "merged_by": "bradfitz",
+      "patch_collection_status": "complete",
+      "patches_observed": true,
+      "stored_patches": 2,
+    },
+  ],
+}
+`;

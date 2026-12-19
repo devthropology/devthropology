@@ -10,7 +10,7 @@ import { ReviewSchema } from "../models/gh/review.ts";
 import { GhCommentSchema, GhIssueCommentSchema } from "../models/gh/comment.ts";
 import { PullRequestNumberSchema } from "../models/gh/pullRequestNumber.ts";
 import { State } from "../models/gh/state.ts";
-import { File, FileSchema } from "../models/gh/file.ts";
+import { File, FileSchema, SyncFileSchema } from "../models/gh/file.ts";
 import { BasicIssue, BasicIssueSchema, HydratedIssue } from "../models/gh/issue.ts";
 import { NotFound } from "../models/errors/notFound.ts";
 import { IssueType } from "../models/gh/issueType.ts";
@@ -85,7 +85,7 @@ export class GhApi {
     const pullRequest = await this.getPullRequest(number, issue.closed_at, responses);
     const components = [
       this.fetchAndParse("commits", NullableCommitSchema, number, responses),
-      this.fetchAndParse("files", FileSchema, number, responses),
+      this.fetchAndParse("files", SyncFileSchema, number, responses),
       this.fetchAndParse("reviews", ReviewSchema, number, responses),
       pullRequest.comments
         ? this.fetchAndParse("comments", GhIssueCommentSchema, number, responses, "issues")
@@ -105,41 +105,35 @@ export class GhApi {
       throw RateExceededError.fromSettled(failures) ?? failures[0]?.reason ?? error;
     });
 
-    let foundCommitWithNoAuthor = false;
-    const commitsWithAuthor: Commit[] = ghCommits.map((ghCommit): Commit => {
-      let author = ghCommit.user;
-      // In the event that a commit has no User (person must not have their .gitconfig set up properly), we assign the author of the PR to the commit
-      if (ghCommit.user === null || ghCommit.user === undefined) {
-        foundCommitWithNoAuthor = true;
-        author = pullRequest.user;
-      }
-      // Year of github founding; could also check for 1970 but could be error prone due to offsets; could also do less than 1971
-      if (ghCommit.commitTime < new Date("2008-01-01T00:00:00Z")) {
+    // Legacy metrics attribute a commit to the linked committer, falling back to
+    // the PR author. Preserve the raw identities separately, including nulls.
+    const commits: Commit[] = ghCommits.map((commit) => {
+      const ancient = commit.commitTime < new Date("2008-01-01T00:00:00Z");
+      if (ancient) {
         console.log(
-          `Found commit with ancient date for PR ${number} - with ancient date ${ghCommit.commitTime} setting it issue creation ${issue.created_at}`,
+          `Found commit with ancient date for PR ${number} - with ancient date ${commit.commitTime} setting it issue creation ${issue.created_at}`,
         );
-        ghCommit.commitTime = issue.created_at;
       }
       return {
-        // TODO: should this be written in a way for typescript to know that author is not nullable?
-        ...ghCommit,
-        user: author!,
+        ...commit,
+        user: commit.committer ?? pullRequest.user,
+        commitTime: ancient ? issue.created_at : commit.commitTime,
       };
     });
-    // This exists here to only log once per PR
-    if (foundCommitWithNoAuthor) {
+    if (ghCommits.some((commit) => !commit.committer)) {
       console.log(
-        `Found commit with no author for PR ${number} - assigning to ${pullRequest.user.login}`,
+        `Found commit with no linked committer for PR ${number} - assigning to ${pullRequest.user.login}`,
       );
     }
 
-    // TODO: come back and fix this, perhaps making HydratedPullRequest a proper interface and having this class just return the objects from the API
     const hydratedPullRequest: HydratedPullRequest = {
       sourceBranch: pullRequest.head.ref,
       targetBranch: pullRequest.base.ref,
+      headSha: pullRequest.head.sha,
+      baseSha: pullRequest.base.sha,
       ...pullRequest,
       commentList: prComments,
-      commitList: commitsWithAuthor,
+      commitList: commits,
       reviews,
       files,
       issueCommentList: issueComments,

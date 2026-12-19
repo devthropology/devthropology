@@ -1,4 +1,6 @@
-import { test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
+import { createSqlClient } from "../repository/sqlClient.ts";
+import { getTestDatabase } from "../testUtils/testDatabase.ts";
 import { deepStrictEqual as assertEquals, throws as assertThrows } from "node:assert/strict";
 import { parseDeleteArgs, repositoryDeletionScopes } from "./deleteRepository.ts";
 
@@ -42,6 +44,8 @@ test("deletion scopes include sync metadata but exclude shared entities", () => 
     "sync_cron_runs",
     "sync_cron_repository_api_keys",
     "issue_backfill",
+    "issue_label",
+    "pull_request_file_patch",
     "team_members",
     "workspace_repository",
     "computed_pull_request_metrics",
@@ -52,4 +56,22 @@ test("deletion scopes include sync metadata but exclude shared entities", () => 
     assertEquals(tables.includes(table), false);
   }
   for (const scope of scopes) assertEquals(scope.where.includes("$1"), true);
+});
+
+test("deletion preview counts only the selected repository's labels and patches", async () => {
+  const { connectionString } = await getTestDatabase();
+  const sql = createSqlClient(connectionString);
+  onTestFinished(() => sql.end({ timeout: 1 }));
+
+  // The recorded ingestion fixture contains one repository with both kinds of data.
+  const [repo] = await sql`SELECT repository_id FROM repository`;
+  for (const { table, where } of repositoryDeletionScopes()) {
+    if (table !== "issue_label" && table !== "pull_request_file_patch") continue;
+    const statement = `SELECT count(*)::int AS total, count(*) FILTER (WHERE ${where})::int AS scoped FROM public.${table}`;
+    const [selected] = await sql.unsafe(statement, [repo.repository_id]);
+    const [other] = await sql.unsafe(statement, [-1]);
+    expect(selected.total).toBeGreaterThan(0);
+    expect(selected.scoped).toBe(selected.total);
+    expect(other.scoped).toBe(0);
+  }
 });

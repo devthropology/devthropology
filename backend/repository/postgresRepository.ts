@@ -239,6 +239,9 @@ export class PostgresRepository implements IRepository {
         : stats;
     const uniqueUsers = this.collectUniqueUsers(issue);
     const ghUserIdToDbUserId = await this.getOrCreateUsers(uniqueUsers);
+    const userId = (user: User | null | undefined) =>
+      user ? ghUserIdToDbUserId.get(user.id)! : null;
+    const collectedAt = new Date();
 
     // Persist the issue and its related records atomically.
     const _result = await this.sql.begin(async (sql) => {
@@ -258,20 +261,46 @@ export class PostgresRepository implements IRepository {
         issue.updated_at,
         issue.closed_at,
         issue.type,
+        issue.author_association ?? null,
+        issue.labels ? collectedAt : null,
       ]);
 
-      if (issue.type != IssueType.PULL_REQUEST) {
-        return;
-      }
-
-      if (issue.state == State.OPEN) {
-        return;
-      }
-
+      if (issue.type === IssueType.PULL_REQUEST_NOT_FOUND) return;
       const issueId = Number(issueRow[0].issue_id);
+      if (issue.labels) {
+        // An observed empty list clears old labels; absent data leaves the snapshot alone.
+        await sql`DELETE FROM issue_label WHERE issue_id = ${issueId}`;
+        if (issue.labels.length) {
+          const labels = issue.labels.map((label) => [
+            issueId,
+            label.id,
+            label.name,
+            label.color ?? null,
+          ]);
+          const { query, values } = buildBulkInsert(
+            "issue_label",
+            ["issue_id", "gh_label_id", "name", "color"],
+            labels,
+          );
+          await sql.unsafe(query, values);
+        }
+      }
+
+      if (issue.type !== IssueType.PULL_REQUEST || issue.state === State.OPEN) return;
+
       const pr = issue.hydrated_pull_request;
       if (pr === undefined) {
         throw new Error("unexpected undefined pr while inserting");
+      }
+
+      const patches = new Map<string, string>();
+      for (const file of pr.files) {
+        if (file.patch) patches.set(file.filename, file.patch);
+      }
+      const fileStatus = pr.files.length === pr.changed_files ? "complete" : "partial";
+      let patchStatus = fileStatus;
+      if (fileStatus === "complete" && pr.files.some((file) => file.changes > 0 && !file.patch)) {
+        patchStatus = patches.size ? "partial" : "unavailable";
       }
 
       const prRow = await sql.unsafe(insertPullRequest, [
@@ -286,6 +315,12 @@ export class PostgresRepository implements IRepository {
         pr.additions,
         pr.deletions,
         pr.changed_files,
+        pr.headSha ?? null,
+        pr.baseSha ?? null,
+        userId(pr.merged_by),
+        fileStatus,
+        patchStatus,
+        collectedAt,
       ]);
 
       const dbPrId = Number(prRow[0].pull_request_id);
@@ -426,12 +461,26 @@ export class PostgresRepository implements IRepository {
           commit.commitTitle,
           dbUserId,
           commit.commitTime,
+          userId(commit.author),
+          userId(commit.committer),
+          commit.authoredAt ?? null,
+          commit.parentCount ?? null,
         ] as SqlValue[];
       });
-      for (const batch of chunkByParams(commitRows, 5)) {
+      for (const batch of chunkByParams(commitRows, 9)) {
         const { query, values } = buildBulkInsert(
           "pull_request_commit",
-          ["pull_request_id", "sha", "message", "user_id", "committed_at"],
+          [
+            "pull_request_id",
+            "sha",
+            "message",
+            "user_id",
+            "committed_at",
+            "author_user_id",
+            "committer_user_id",
+            "authored_at",
+            "parent_count",
+          ],
           batch,
         );
         await sql.unsafe(query, values);
@@ -448,9 +497,10 @@ export class PostgresRepository implements IRepository {
             file.changes,
             file.status,
             file.previous_filename ?? null,
+            file.sha ?? null,
           ] as SqlValue[],
       );
-      for (const batch of chunkByParams(fileRows, 7)) {
+      for (const batch of chunkByParams(fileRows, 8)) {
         const { query, values } = buildBulkInsert(
           "pull_request_file",
           [
@@ -461,10 +511,28 @@ export class PostgresRepository implements IRepository {
             "changes",
             "status",
             "previous_filename",
+            "blob_sha",
           ],
           batch,
         );
-        await sql.unsafe(query, values);
+        // Match within this PR by path, not by RETURNING row order.
+        const inserted = await sql.unsafe(
+          `${query} RETURNING pull_request_file_id, filename`,
+          values,
+        );
+        const patchRows: SqlValue[][] = [];
+        for (const row of inserted) {
+          const patch = patches.get(row.filename);
+          if (patch) patchRows.push([row.pull_request_file_id, patch]);
+        }
+        if (patchRows.length) {
+          const insert = buildBulkInsert(
+            "pull_request_file_patch",
+            ["pull_request_file_id", "patch"],
+            patchRows,
+          );
+          await sql.unsafe(insert.query, insert.values);
+        }
       }
 
       // Insert rounds of reviews
@@ -781,6 +849,7 @@ export class PostgresRepository implements IRepository {
     }
     const pr = issue.hydrated_pull_request;
     addUser(pr.user);
+    if (pr.merged_by) addUser(pr.merged_by);
 
     if (pr.reviews) {
       pr.reviews.forEach((review) => {
@@ -807,6 +876,8 @@ export class PostgresRepository implements IRepository {
     if (pr.commitList) {
       pr.commitList.forEach((commit) => {
         addUser(commit.user);
+        if (commit.author) addUser(commit.author);
+        if (commit.committer) addUser(commit.committer);
       });
     }
 

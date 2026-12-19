@@ -4,7 +4,7 @@ import {
   notDeepStrictEqual as assertNotEquals,
 } from "node:assert/strict";
 import { afterAll, beforeAll, describe, it, vi } from "vitest";
-import { HydratedIssue } from "../models/gh/issue.ts";
+import { BasicIssueSchema, HydratedIssue } from "../models/gh/issue.ts";
 import { State } from "../models/gh/state.ts";
 import { IssueType } from "../models/gh/issueType.ts";
 import { UNKNOWN_USER } from "../models/gh/user.ts";
@@ -401,6 +401,7 @@ describe("PostgresRepository", () => {
     };
 
     // Should not throw an error
+    await repo.insertIssue({ ...simpleIssue, labels: [{ id: 42, name: "bug" }] }, 0);
     await repo.insertIssue(simpleIssue, 0);
 
     // Verify the issue was inserted
@@ -411,6 +412,18 @@ describe("PostgresRepository", () => {
     assertEquals(issues.length, 1);
     assertEquals(issues[0].title, "Test Issue");
     assertEquals(issues[0].state, "open");
+    // Missing or incomplete lists preserve the full snapshot; an empty list clears it.
+    const labels = () => sql`SELECT name FROM issue_label WHERE issue_id = ${issues[0].issue_id}`;
+    for (const partial of ["feature", { name: "feature" }, { id: 9 }]) {
+      const observed = BasicIssueSchema.shape.labels.parse([{ id: 7, name: "new" }, partial]);
+      await repo.insertIssue({ ...simpleIssue, labels: observed }, 0);
+      assertEquals(
+        (await labels()).map((label) => label.name),
+        ["bug"],
+      );
+    }
+    await repo.insertIssue({ ...simpleIssue, labels: BasicIssueSchema.shape.labels.parse([]) }, 0);
+    assertEquals((await labels()).length, 0);
     assertEquals(Number(issues[0].issue_type_id), IssueType.ISSUE);
 
     await repo.close();
@@ -514,6 +527,9 @@ describe("PostgresRepository", () => {
     assertEquals(pullRequests[0].source_branch, "feature-branch");
     assertEquals(pullRequests[0].additions, 10);
     assertEquals(pullRequests[0].deletions, 5);
+    // GitHub reported two files, but this response didn't include them.
+    assertEquals(pullRequests[0].file_collection_status, "partial");
+    assertEquals(pullRequests[0].patch_collection_status, "partial");
 
     // Verify rounds of reviews was inserted
     const rounds = await sql.unsafe(
