@@ -122,6 +122,23 @@ describe("FileSystemDetail", () => {
     vi.restoreAllMocks();
   });
 
+  it("formats compact change totals and closes the selected file", () => {
+    const onClose = vi.fn();
+    render(
+      <FileSystemDetail
+        selectedNode={createNode({ total_adds: 460000, total_subs: 229700 })}
+        repository={createRepository()}
+        repositoryId="1"
+        onNavigateToPath={vi.fn()}
+        onClose={onClose}
+      />,
+    );
+    expect(screen.getByText("+460k")).toBeTruthy();
+    expect(screen.getByText("−229.7k")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close details" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it("shows the include file history toggle only on recent pulls for files with history", () => {
     const repository = createRepository();
 

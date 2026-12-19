@@ -1,5 +1,5 @@
 import { Await, useLocation, useNavigation, useOutletContext, useSearchParams } from "react-router";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 import { API_URL, authenticatedFetch } from "../config";
 import { FileSystemLayout } from "../components/FileSystemLayout";
 import { Button } from "../components/ui/button";
@@ -85,40 +85,8 @@ export default function FileSystemPage({ loaderData }: { loaderData: FileSystemP
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedNodePath = searchParams.get("path");
   const [collapseAllVersion, setCollapseAllVersion] = useState(0);
-  const [scrollSelectionVersion, setScrollSelectionVersion] = useState(() =>
-    searchParams.get("path") ? 1 : 0,
-  );
-  const lastSelectedNodePathRef = useRef<string | null>(selectedNodePath);
-  const pendingPathUpdateRef = useRef<{ path: string | null; shouldScroll: boolean } | null>(null);
-
-  if (repositoryId === null) {
-    return (
-      <div className="flex-1 font-sans text-white">
-        <EmptyState message="Repository not selected." />
-      </div>
-    );
-  }
-
-  useEffect(() => {
-    if (lastSelectedNodePathRef.current === selectedNodePath) {
-      return;
-    }
-
-    const pendingPathUpdate = pendingPathUpdateRef.current;
-    const isExpectedPathUpdate = pendingPathUpdate?.path === selectedNodePath;
-    const shouldScroll =
-      selectedNodePath !== null && (isExpectedPathUpdate ? pendingPathUpdate.shouldScroll : true);
-
-    lastSelectedNodePathRef.current = selectedNodePath;
-    pendingPathUpdateRef.current = null;
-
-    if (shouldScroll) {
-      setScrollSelectionVersion((current) => current + 1);
-    }
-  }, [selectedNodePath]);
-
   const updateSelectedPath = useCallback(
-    (path: string | null, options?: { replace?: boolean; scroll?: boolean }) => {
+    (path: string | null, options?: { replace?: boolean }) => {
       if (selectedNodePath === path) {
         return;
       }
@@ -130,10 +98,6 @@ export default function FileSystemPage({ loaderData }: { loaderData: FileSystemP
         nextParams.delete("path");
       }
 
-      pendingPathUpdateRef.current = {
-        path,
-        shouldScroll: options?.scroll ?? false,
-      };
       setSearchParams(nextParams, { replace: options?.replace ?? false });
     },
     [searchParams, selectedNodePath, setSearchParams],
@@ -141,21 +105,21 @@ export default function FileSystemPage({ loaderData }: { loaderData: FileSystemP
 
   const handleNodeSelect = useCallback(
     (path: string | null) => {
-      updateSelectedPath(path, { replace: true, scroll: false });
+      updateSelectedPath(path, { replace: true });
     },
     [updateSelectedPath],
   );
 
   const handleRelatedPathNavigate = useCallback(
     (path: string) => {
-      updateSelectedPath(path, { replace: false, scroll: true });
+      updateSelectedPath(path);
     },
     [updateSelectedPath],
   );
 
   const handleCollapseAll = useCallback(() => {
     setCollapseAllVersion((current) => current + 1);
-    updateSelectedPath(null, { replace: true, scroll: false });
+    updateSelectedPath(null, { replace: true });
   }, [updateSelectedPath]);
 
   const handleInvalidSelectedPath = useCallback(
@@ -164,10 +128,18 @@ export default function FileSystemPage({ loaderData }: { loaderData: FileSystemP
         return;
       }
 
-      updateSelectedPath(null, { replace: true, scroll: false });
+      updateSelectedPath(null, { replace: true });
     },
     [selectedNodePath, updateSelectedPath],
   );
+
+  if (repositoryId === null) {
+    return (
+      <div className="flex-1 font-sans text-white">
+        <EmptyState message="Repository not selected." />
+      </div>
+    );
+  }
 
   const isLoadingState =
     navigation.state === "loading" && navigation.location?.pathname !== location.pathname;
@@ -207,6 +179,7 @@ export default function FileSystemPage({ loaderData }: { loaderData: FileSystemP
           <Await resolve={treeData}>
             {(resolved) => (
               <FileSystemLayout
+                key={repositoryId}
                 repositoryId={repositoryId}
                 repository={repository}
                 treeData={resolved}
@@ -215,7 +188,6 @@ export default function FileSystemPage({ loaderData }: { loaderData: FileSystemP
                 onNodeSelect={handleNodeSelect}
                 onRelatedPathNavigate={handleRelatedPathNavigate}
                 collapseAllVersion={collapseAllVersion}
-                scrollSelectionVersion={scrollSelectionVersion}
                 onInvalidSelectedPath={handleInvalidSelectedPath}
                 isLoading={isLoadingState}
               />

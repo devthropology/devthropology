@@ -3,6 +3,7 @@ import type { FileSystemNode } from "../../../shared/models/fileSystemTree";
 import type { RepositoryDetails } from "../routes/types";
 
 interface FileSystemDetailPanelProps {
+  onClose: () => void;
   selectedNode: FileSystemNode | null;
   repository: RepositoryDetails | null;
   repositoryId: string;
@@ -10,6 +11,7 @@ interface FileSystemDetailPanelProps {
 }
 
 export function FileSystemDetailPanel({
+  onClose,
   selectedNode,
   repository,
   repositoryId,
@@ -18,6 +20,7 @@ export function FileSystemDetailPanel({
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-lg border border-gray-600/70 bg-slate-900/30 p-3 sm:p-4">
       <FileSystemDetail
+        onClose={onClose}
         selectedNode={selectedNode}
         repository={repository}
         repositoryId={repositoryId}

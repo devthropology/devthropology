@@ -28,7 +28,6 @@ interface FileSystemLayoutProps {
   onNodeSelect: (path: string | null) => void;
   onRelatedPathNavigate: (path: string) => void;
   collapseAllVersion: number;
-  scrollSelectionVersion: number;
   onInvalidSelectedPath: (path: string) => void;
   isLoading: boolean;
 }
@@ -42,7 +41,6 @@ export function FileSystemLayout({
   onNodeSelect,
   onRelatedPathNavigate,
   collapseAllVersion,
-  scrollSelectionVersion,
   onInvalidSelectedPath,
   isLoading,
 }: FileSystemLayoutProps) {
@@ -52,6 +50,16 @@ export function FileSystemLayout({
   const activePointerIdRef = useRef<number | null>(null);
   const [selectedNode, setSelectedNode] = useState<FileSystemNode | null>(null);
   const hasSelection = selectedNode !== null;
+  const closeDetails = useCallback(() => onNodeSelect(null), [onNodeSelect]);
+
+  useEffect(() => {
+    if (!hasSelection) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing) closeDetails();
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [hasSelection, closeDetails]);
 
   const [splitPct, setSplitPct] = useState<number>(() => {
     if (typeof window === "undefined") return DEFAULT_SPLIT;
@@ -140,7 +148,6 @@ export function FileSystemLayout({
           onNodeSelect={onNodeSelect}
           onSelectedNodeChange={setSelectedNode}
           collapseAllVersion={collapseAllVersion}
-          scrollSelectionVersion={scrollSelectionVersion}
           onInvalidSelectedPath={onInvalidSelectedPath}
           isLoading={isLoading}
         />
@@ -158,6 +165,7 @@ export function FileSystemLayout({
 
           <div className="min-h-0 flex-1 overflow-hidden">
             <FileSystemDetailPanel
+              onClose={closeDetails}
               selectedNode={selectedNode}
               repository={repository}
               repositoryId={repositoryId}
