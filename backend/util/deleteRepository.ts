@@ -16,7 +16,7 @@ const PR_CHILDREN = [
   "pull_request_review",
   "pull_request_round_of_review",
 ];
-const ISSUE_CHILDREN = ["issue_comment", "issue_backfill"];
+const ISSUE_CHILDREN = ["issue_comment", "issue_backfill", "issue_label"];
 const REPO_TABLES = [
   "computed_filesystem",
   "computed_repository_contributors",
@@ -50,6 +50,10 @@ export function repositoryDeletionScopes() {
   const cron =
     "SELECT sync_cron_repository_id FROM public.sync_cron_repositories WHERE repository_id = $1";
   return [
+    {
+      table: "pull_request_file_patch",
+      where: `pull_request_file_id IN (SELECT pull_request_file_id FROM public.pull_request_file WHERE pull_request_id IN (${pulls}))`,
+    },
     ...PR_CHILDREN.map((table) => ({
       table,
       where: `pull_request_id IN (${pulls})`,
@@ -233,7 +237,9 @@ export async function main(args: string[]) {
           const key = kind === "pull_request" ? "pull_request_id" : "issue_id";
           const children = kind === "pull_request" ? PR_CHILDREN : ISSUE_CHILDREN;
           for (const table of [...children, kind]) {
-            console.log(`${label} Deleting from ${table}...`);
+            const cascade =
+              table === "pull_request_file" ? " (cascades to pull_request_file_patch)" : "";
+            console.log(`${label} Deleting from ${table}${cascade}...`);
             const result = await tx`DELETE FROM ${tx(
               `public.${table}`,
             )} WHERE ${tx(key)} IN ${tx(ids)}`;

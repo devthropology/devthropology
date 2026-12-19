@@ -4,7 +4,7 @@ import {
   notDeepStrictEqual as assertNotEquals,
 } from "node:assert/strict";
 import { afterAll, beforeAll, describe, it, vi } from "vitest";
-import { HydratedIssue } from "../models/gh/issue.ts";
+import { BasicIssueSchema, HydratedIssue } from "../models/gh/issue.ts";
 import { State } from "../models/gh/state.ts";
 import { IssueType } from "../models/gh/issueType.ts";
 import { UNKNOWN_USER } from "../models/gh/user.ts";
@@ -412,13 +412,17 @@ describe("PostgresRepository", () => {
     assertEquals(issues.length, 1);
     assertEquals(issues[0].title, "Test Issue");
     assertEquals(issues[0].state, "open");
-    // A missing field preserves the last observation; an empty list clears it.
+    // Missing or incomplete lists preserve the full snapshot; an empty list clears it.
     const labels = () => sql`SELECT name FROM issue_label WHERE issue_id = ${issues[0].issue_id}`;
-    assertEquals(
-      (await labels()).map((label) => label.name),
-      ["bug"],
-    );
-    await repo.insertIssue({ ...simpleIssue, labels: [] }, 0);
+    for (const partial of ["feature", { name: "feature" }, { id: 9 }]) {
+      const observed = BasicIssueSchema.shape.labels.parse([{ id: 7, name: "new" }, partial]);
+      await repo.insertIssue({ ...simpleIssue, labels: observed }, 0);
+      assertEquals(
+        (await labels()).map((label) => label.name),
+        ["bug"],
+      );
+    }
+    await repo.insertIssue({ ...simpleIssue, labels: BasicIssueSchema.shape.labels.parse([]) }, 0);
     assertEquals((await labels()).length, 0);
     assertEquals(Number(issues[0].issue_type_id), IssueType.ISSUE);
 

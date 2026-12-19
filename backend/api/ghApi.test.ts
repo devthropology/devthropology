@@ -245,6 +245,36 @@ function closedPullRequest() {
   };
 }
 
+test("PR sync preserves linked accounts when GitHub returns null emails", async ({
+  onTestFinished,
+}) => {
+  const originalFetch = globalThis.fetch;
+  onTestFinished(() => {
+    globalThis.fetch = originalFetch;
+  });
+  const user = { id: 42, login: "reviewer", email: null };
+  const pull = { ...closedPullRequest(), merged_at: "2026-01-29T06:56:27Z", merged_by: user };
+  const commit = {
+    sha: "abc",
+    author: user,
+    committer: user,
+    commit: { message: "Fix bug", committer: { date: pull.merged_at } },
+  };
+  mockFetch({
+    [issueUrl]: { status: 200, body: closedPullRequestIssue() },
+    [pullUrl]: { status: 200, body: pull },
+    [`${pullUrl}/commits?per_page=100&page=1`]: { status: 200, body: [commit] },
+    [`${pullUrl}/files?per_page=100&page=1`]: { status: 200, body: [] },
+    [`${pullUrl}/reviews?per_page=100&page=1`]: { status: 200, body: [] },
+  });
+
+  const { issue } = await new GhApi(owner, repo, "", undefined).getFullIssue(issueNumber);
+  expect(issue.hydrated_pull_request).toMatchObject({
+    merged_by: user,
+    commitList: [{ author: user, committer: user, user }],
+  });
+});
+
 test("concurrent PR fetches keep each raw response and page with its own issue", async () => {
   const api = new GhApi(owner, repo, "", undefined);
   const file = { filename: "x", status: "added", additions: 1, deletions: 0, changes: 1 };
