@@ -37,6 +37,10 @@
 - Keep comparable charts on consistent scales. Label units, time periods,
   and aggregations when ambiguous. Make key values available without hovering.
 
+## Tests
+
+- Use `// @vitest-environment node` when no DOM is needed. In large tables, prefer existing labels or scoped role queries over page-wide button searches.
+
 ## Runtime configuration
 
 - The frontend doesn't load the root `.env`. Read server variables lazily from

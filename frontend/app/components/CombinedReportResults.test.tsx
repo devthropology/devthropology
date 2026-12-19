@@ -69,13 +69,13 @@ for (const report of ["authors", "reviewers"] as const) {
       render(<CombinedReportResults result={result} selection={selection} />);
       expect(screen.getByText("2 of 2 people")).toBeTruthy();
       expect(screen.queryAllByRole("link")).toHaveLength(0);
-      fireEvent.click(screen.getByRole("button", { name: `Filter ${report}` }));
+      fireEvent.click(screen.getByLabelText(`Filter ${report}`, { selector: "button" }));
       const dialog = screen.getByRole("dialog");
       fireEvent.click(within(dialog).getByRole("option", { name: "bob" }));
       expect(screen.getByText("1 of 2 people")).toBeTruthy();
       fireEvent.click(screen.getByRole("switch", { name: "Show Tiers" }));
       expect(screen.getByText("Top")).toBeTruthy();
-      fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+      fireEvent.click(screen.getByLabelText("Export CSV", { selector: "button" }));
       const [filename, csv] = vi.mocked(downloadCsv).mock.calls[0];
       expect(filename).toContain(`combined_${report}_6khJ-LgYX`);
       const lines = csv.trim().split("\r\n");
@@ -97,7 +97,7 @@ for (const report of ["authors", "reviewers"] as const) {
       render(<CombinedReportResults result={empty} selection={selection} />);
       expect(screen.getByRole("status").textContent).toContain("activity");
       expect(
-        (screen.getByRole("button", { name: "Export CSV" }) as HTMLButtonElement).disabled,
+        screen.getByLabelText<HTMLButtonElement>("Export CSV", { selector: "button" }).disabled,
       ).toBe(true);
     });
   });
