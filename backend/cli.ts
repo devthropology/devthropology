@@ -1,6 +1,11 @@
 import process, { env } from "node:process";
 import { createCli, type CreateUserOptions, type EnhancedStatsOptions } from "./cli/commands.ts";
-import { createSqlClient, resolveDatabaseUrl } from "./repository/sqlClient.ts";
+import {
+  createSqlClient,
+  type Database,
+  type DatabaseCredentials,
+  resolveDatabaseUrl,
+} from "./repository/sqlClient.ts";
 import { PostgresAuthRepository } from "./repository/postgresAuthRepository.ts";
 import { AuthenticationIdentityService } from "./services/authenticationIdentityService.ts";
 import { loadEnv } from "./util/loadEnv.ts";
@@ -10,8 +15,6 @@ import { RepositoryRepository } from "./repository/repositoryRepository.ts";
 import { runSyncCron } from "./cron/syncCron.ts";
 import { isTransientDatabaseConnectionError } from "./util/isTransientDatabaseConnectionError.ts";
 import { sleep } from "./util/sleep.ts";
-
-await loadEnv();
 
 type AuthContext = {
   identityService: AuthenticationIdentityService;
@@ -34,24 +37,14 @@ function parseRepo(repo: string): { org: string; repoName: string } {
   return { org, repoName };
 }
 
-function requireDatabaseUrl(override?: string): string {
-  const url = resolveDatabaseUrl(env, override);
-  if (!url) {
-    console.error("DATABASE_URL_PG or a command-specific --databaseUrl is required");
-    process.exit(1);
-  }
-  return url;
-}
-
-function getAuthContext(): AuthContext {
-  const connectionString = requireDatabaseUrl();
+function getAuthContext(database: Database): AuthContext {
   const passwordPepper = env.AUTH_PASSWORD_PEPPER;
   if (!passwordPepper) {
     console.error("AUTH_PASSWORD_PEPPER must be provided via environment variable");
     process.exit(1);
   }
 
-  const sql = createSqlClient(connectionString);
+  const sql = createSqlClient(database);
   const authRepository = new PostgresAuthRepository(sql);
   const identityService = new AuthenticationIdentityService(authRepository, {
     passwordPepper,
@@ -64,10 +57,8 @@ function getAuthContext(): AuthContext {
   return { identityService, cleanup };
 }
 
-function getEnhancedStatsBackfillContext(
-  databaseUrl: string | undefined,
-): EnhancedStatsBackfillContext {
-  const sql = createSqlClient(requireDatabaseUrl(databaseUrl));
+function getEnhancedStatsBackfillContext(database: Database): EnhancedStatsBackfillContext {
+  const sql = createSqlClient(database);
   const backfillRepository = new PostgresBackfillRepository(sql);
   const repositoryRepository = new RepositoryRepository(sql);
   const backfiller = new EnhancedStatsBackfiller(backfillRepository);
@@ -79,9 +70,9 @@ function getEnhancedStatsBackfillContext(
   return { backfiller, repositoryRepository, cleanup };
 }
 
-async function createUser(options: CreateUserOptions) {
+async function createUser(options: CreateUserOptions, database: Database) {
   const { username, password, role, printToken } = options;
-  const { identityService, cleanup } = getAuthContext();
+  const { identityService, cleanup } = getAuthContext(database);
 
   try {
     const user = await identityService.createUser(username, password, role);
@@ -103,8 +94,8 @@ async function createUser(options: CreateUserOptions) {
   }
 }
 
-async function enhancedStats(options: EnhancedStatsOptions) {
-  const { repo, allRepositories, databaseUrl } = options;
+async function enhancedStats(options: EnhancedStatsOptions, database: Database) {
+  const { repo, allRepositories } = options;
 
   if (!repo && !allRepositories) {
     console.error("Provide either --repo org/repo or --all-repositories");
@@ -116,8 +107,7 @@ async function enhancedStats(options: EnhancedStatsOptions) {
     process.exit(1);
   }
 
-  const { backfiller, repositoryRepository, cleanup } =
-    getEnhancedStatsBackfillContext(databaseUrl);
+  const { backfiller, repositoryRepository, cleanup } = getEnhancedStatsBackfillContext(database);
   let exitCode = 0;
 
   try {
@@ -170,8 +160,8 @@ async function enhancedStats(options: EnhancedStatsOptions) {
   }
 }
 
-async function syncCron(options: { databaseUrl?: string }) {
-  const sql = createSqlClient(requireDatabaseUrl(options.databaseUrl));
+async function syncCron(database: Database) {
+  const sql = createSqlClient(database);
   let exitCode = 0;
   const maxAttempts = 4;
 
@@ -218,6 +208,24 @@ async function syncCron(options: { databaseUrl?: string }) {
   }
 }
 
+export async function runCli(getCredentials?: () => Promise<DatabaseCredentials> | undefined) {
+  async function target(override?: string): Promise<Database> {
+    const url = resolveDatabaseUrl(env, override);
+    if (url) return url;
+    const credentials = override === undefined && (await getCredentials?.());
+    if (credentials) return credentials;
+    console.error("DATABASE_URL_PG or a command-specific --databaseUrl is required");
+    process.exit(1);
+  }
+
+  await createCli({
+    createUser: async (options) => createUser(options, await target()),
+    enhancedStats: async (options) => enhancedStats(options, await target(options.databaseUrl)),
+    syncCron: async (options) => syncCron(await target(options.databaseUrl)),
+  }).parseAsync();
+}
+
 if (import.meta.main) {
-  await createCli({ createUser, enhancedStats, syncCron }).parseAsync();
+  await loadEnv();
+  await runCli();
 }

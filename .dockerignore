@@ -18,4 +18,7 @@ coverage
 frontend/build
 frontend/build-self-hosted
 frontend/.react-router
+.vercel
+deployments/vercel
+vercel.json
 devthropology

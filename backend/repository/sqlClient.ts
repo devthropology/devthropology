@@ -22,7 +22,14 @@ const DEFAULT_OPTIONS: PoolOptions = {
   connect_timeout: 3,
 };
 
-const sharedClients = new Map<string, SqlClient>();
+// The host can supply a fresh password for every physical connection.
+export type DatabaseCredentials = {
+  url: string;
+  password: () => Promise<string>;
+  ca: string;
+};
+
+export type Database = string | DatabaseCredentials;
 
 function parseEnvInt(name: string, fallback: number): number {
   const raw = env[name];
@@ -71,26 +78,24 @@ function logPoolCreation(connectionString: string, options: PoolOptions, label: 
   );
 }
 
-export function createSqlClient(connectionString: string): SqlClient {
-  const options = resolvePoolOptions();
-  logPoolCreation(connectionString, options, "standalone");
-  return postgres(connectionString, options);
+function createPool(database: Database, options: PoolOptions, label: string): SqlClient {
+  const url = typeof database === "string" ? database : database.url;
+  logPoolCreation(url, options, label);
+  if (typeof database === "string") return postgres(url, options);
+  return postgres(url, {
+    ...options,
+    password: database.password,
+    ssl: { ca: database.ca, rejectUnauthorized: true },
+  });
 }
 
-export function createReportSqlClient(connectionString: string): SqlClient {
-  const options = resolveReportPoolOptions();
-  logPoolCreation(connectionString, options, "report");
-  return postgres(connectionString, options);
+export function createSqlClient(
+  database: Database,
+  label: "standalone" | "shared" = "standalone",
+): SqlClient {
+  return createPool(database, resolvePoolOptions(), label);
 }
 
-export function getSharedSqlClient(connectionString: string): SqlClient {
-  const existing = sharedClients.get(connectionString);
-  if (existing) {
-    return existing;
-  }
-  const options = resolvePoolOptions();
-  logPoolCreation(connectionString, options, "shared");
-  const client = postgres(connectionString, options);
-  sharedClients.set(connectionString, client);
-  return client;
+export function createReportSqlClient(database: Database): SqlClient {
+  return createPool(database, resolveReportPoolOptions(), "report");
 }

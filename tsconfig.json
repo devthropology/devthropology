@@ -12,6 +12,7 @@
   },
   "include": [
     "backend/**/*.ts",
+    "deployments/vercel/**/*.ts",
     "shared/**/*.ts",
     "tools/devAll.ts",
     "tools/nodeCompatibilitySmoke.ts",

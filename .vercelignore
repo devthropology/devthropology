@@ -1,0 +1,17 @@
+.env
+.env.*
+**/.env
+**/.env.*
+**/.vercel
+**/node_modules
+**/request_log.txt
+**/*.dump
+**/*.db
+**/*.json.zst*
+_devthropology_postgres*
+data
+backend/data
+tailscale.jsonl
+coverage
+frontend/build
+frontend/.react-router

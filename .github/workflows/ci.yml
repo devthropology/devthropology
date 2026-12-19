@@ -26,6 +26,8 @@ jobs:
           filters: |
             backend:
               - 'backend/**'
+              - 'deployments/vercel/**'
+              - 'vercel.json'
               - 'shared/**'
               - 'tools/**'
               - 'restore.ts'
@@ -45,6 +47,7 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - 'frontend/**'
+              - 'vercel.json'
               - 'shared/**'
               - '.github/workflows/ci.yml'
 

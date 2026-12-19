@@ -11,7 +11,7 @@ import { IRepository, PostgresRepository } from "./repository/repository.ts";
 import {
   createReportSqlClient,
   createSqlClient,
-  getSharedSqlClient,
+  type DatabaseCredentials,
   SqlClient,
 } from "./repository/sqlClient.ts";
 import { ComputedUserMetricsRepository } from "./repository/computedUserMetricsRepository.ts";
@@ -422,17 +422,14 @@ function registerFatalErrorHandlers(): void {
 }
 
 // Initialize with default configuration from environment
-async function initializeFromEnv(config: ApiConfig) {
+async function initializeFromEnv(config: ApiConfig, sql: SqlClient) {
   const start = Date.now();
-  const { DATABASE_URL_PG: pgUrl, AUTH_PASSWORD_PEPPER: passwordPepper } = config;
+  const { AUTH_PASSWORD_PEPPER: passwordPepper } = config;
   const repoOwner = env.REPO_OWNER!;
   const repoName = env.REPO_NAME!;
 
-  console.log("Using PostgreSQL database...");
-  sharedSqlClient = getSharedSqlClient(pgUrl);
-
+  sharedSqlClient = sql;
   repoInstance = new PostgresRepository(repoOwner, repoName, sharedSqlClient);
-  reportSqlClient = env.PG_REPORT_POOL_MAX ? createReportSqlClient(pgUrl) : null;
   const reportsRepository = reportSqlClient
     ? new PostgresRepository(repoOwner, repoName, reportSqlClient)
     : repoInstance;
@@ -451,11 +448,8 @@ async function initializeFromEnv(config: ApiConfig) {
   );
   agentContextService = new AgentContextService(repoInstance);
 
-  // Initialize repository service (only for PostgreSQL)
-  if (pgUrl) {
-    repositoryRepository = new RepositoryRepository(sharedSqlClient);
-    repositoryService = new RepositoryService(repositoryRepository);
-  }
+  repositoryRepository = new RepositoryRepository(sharedSqlClient);
+  repositoryService = new RepositoryService(repositoryRepository);
 
   teamRepository = new PostgresTeamRepository(sharedSqlClient);
   teamsService = new TeamsService(teamRepository);
@@ -481,13 +475,16 @@ async function initializeFromEnv(config: ApiConfig) {
 }
 
 async function initializeFromEnvWithRetry(config: ApiConfig): Promise<void> {
+  // Reuse pools across retries, never across different startup credentials.
+  const sql = createSqlClient(config.database, "shared");
+  reportSqlClient = env.PG_REPORT_POOL_MAX ? createReportSqlClient(config.database) : null;
   const maxAttempts = 4;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     suppressExpectedStartupDbErrorsFor(10_000);
 
     try {
-      await initializeFromEnv(config);
+      await initializeFromEnv(config, sql);
       clearExpectedStartupDbErrorSuppression();
       return;
     } catch (error) {
@@ -574,11 +571,17 @@ async function initializeWithDeps(deps: AppDependencies) {
   currentAuthAndAuthzMiddleware = createAuthAndAuthzMiddleware(authService, authzService);
 }
 
-export async function createApp(deps?: AppDependencies) {
-  if (deps) {
+export async function createApp(deps?: AppDependencies | { database: DatabaseCredentials }) {
+  if (deps && !("database" in deps)) {
     await initializeWithDeps(deps);
   } else {
-    await initializeFromEnvWithRetry(readApiConfig(env));
+    try {
+      await initializeFromEnvWithRetry(readApiConfig(env, deps?.database));
+    } catch (error) {
+      // An embedded host can retry a failed cold start in the same process.
+      await closeSqlClients();
+      throw error;
+    }
   }
 
   return {

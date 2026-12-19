@@ -128,6 +128,9 @@ Adding repositories does not start a sync.
   build for a Node host. Route `/api/*` to the backend on the browser's origin
   and set `BACKEND_API_URL` on the SSR server at runtime. This private URL
   is not a `VITE_*` variable. The build does not start a server.
+- **[Vercel Services](deployments/vercel/README.md):** use the repository root
+  for Node SSR and the API, with either standard PostgreSQL or Aurora IAM.
+  Builds do not migrate databases or schedule jobs.
 - **Pages Functions and Node SSR:** set `SESSION_SECRET` as an encrypted runtime secret
   (`openssl rand -base64 32`). For rotation, comma-separate secrets; the first
   signs, all verify. Production session cookies require HTTPS.
