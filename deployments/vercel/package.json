@@ -1,0 +1,16 @@
+{
+  "name": "@devthropology/vercel",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@aws-sdk/rds-signer": "3.1152.0",
+    "@devthropology/backend": "workspace:*",
+    "@vercel/oidc-aws-credentials-provider": "4.0.5",
+    "dbmate": "2.28.0",
+    "tsx": "4.23.15",
+    "zod": "4.1.12"
+  },
+  "engines": {
+    "node": "26.x"
+  }
+}

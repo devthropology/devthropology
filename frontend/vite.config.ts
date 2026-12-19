@@ -40,6 +40,19 @@ export default defineConfig(({ command, mode }) => {
       tsconfigPaths: true,
       dedupe: ["zod"],
     },
+    // Resolve React Aria's mixed ESM/CJS exports at build time instead of on the Node host.
+    ssr:
+      runtime === "node"
+        ? {
+            noExternal: [
+              /^react-aria/,
+              /^react-stately/,
+              /^@react-aria\//,
+              /^@react-stately\//,
+              /^@internationalized\//,
+            ],
+          }
+        : undefined,
     server: {
       watch: { ignored: ["**/*.timestamp-*.mjs"] },
     },

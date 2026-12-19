@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "frontend": {
+      "root": "frontend/",
+      "framework": "react-router",
+      "buildCommand": "pnpm run build:node",
+      "bindings": [
+        { "type": "service", "service": "backend", "format": "url", "env": "BACKEND_API_URL" }
+      ]
+    },
+    "backend": {
+      "root": "deployments/vercel/",
+      "framework": "hono",
+      "entrypoint": "api.ts",
+      "buildCommand": "node --import tsx migrate.ts"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "backend" } },
+    { "source": "/(.*)", "destination": { "service": "frontend" } }
+  ]
+}

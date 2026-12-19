@@ -1,6 +1,7 @@
 packages:
   - backend
   - frontend
+  - deployments/vercel
 
 # Only reviewed install scripts may run.
 allowBuilds:

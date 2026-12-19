@@ -1,5 +1,20 @@
-import { match, strictEqual } from "node:assert/strict";
+import { doesNotMatch, match, strictEqual } from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { createRequestHandler } from "react-router";
+
+// Local node_modules can mask a missing SSR bundle dependency on a hosted runtime.
+const serverRoot = new URL("./build/server/", import.meta.url).href;
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (context.parentURL?.startsWith(serverRoot)) {
+      doesNotMatch(
+        specifier,
+        /^(react-aria|react-stately|@react-aria\/|@react-stately\/|@internationalized\/)/,
+      );
+    }
+    return nextResolve(specifier, context);
+  },
+});
 
 // Import the production bundle before providing runtime-only service bindings.
 delete process.env.BACKEND_API_URL;
