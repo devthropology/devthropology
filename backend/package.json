@@ -10,7 +10,6 @@
     "dev": "node --import tsx --watch main.ts",
     "cli": "node --import tsx cli.ts",
     "devthropology": "node cli/devthropology.mjs",
-    "cron:backfill": "node --import tsx cron/backfill.ts",
     "cron:sync": "node --import tsx cli.ts sync-cron",
     "test": "cd .. && pnpm exec vitest run",
     "test:watch": "cd .. && pnpm exec vitest"

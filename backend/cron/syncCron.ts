@@ -1,5 +1,4 @@
-import { githubArchiveFromEnv } from "../features/githubArchive/githubArchiveService.ts";
-import { Backfiller, BackfillProgress } from "../backfill/backfiller.ts";
+import { createBackfiller } from "../features/sync/createBackfiller.ts";
 import { GhApi } from "../api/ghApi.ts";
 import { RateExceededError } from "../models/errors/RateExceededError.ts";
 import { SyncApiKey } from "../models/sync/syncApiKey.ts";
@@ -7,12 +6,6 @@ import { SyncCronOutcomeCode } from "../models/syncCron/syncCronRun.ts";
 import { SyncCronRepositoryWithDetails } from "../models/syncCron/syncCronRepository.ts";
 import { SyncCronRepository } from "../repository/syncCronRepository.ts";
 import { SqlClient } from "../repository/sqlClient.ts";
-import { PostgresRepository } from "../repository/postgresRepository.ts";
-import { PostgresComputedUserMetricsRepository } from "../repository/postgresComputedUserMetricsRepository.ts";
-import { PostgresUserRelationshipRepository } from "../repository/postgresUserRelationshipRepository.ts";
-import { UserRelationshipService } from "../services/userRelationshipService.ts";
-import { TrendsRepository } from "../features/trends/trendsRepository.ts";
-import { RepositoryContributorsRepository } from "../features/repositoryContributors/repositoryContributorsRepository.ts";
 
 export interface SyncCronRunSummary {
   repository: SyncCronRepositoryWithDetails;
@@ -100,7 +93,8 @@ async function runRepositorySync(
 
     apiKeysUsed++;
     const remainingCount = repository.batch_size - processedCount;
-    const context = buildBackfiller(sql, repository, apiKey);
+    const api = new GhApi(repository.org, repository.name, apiKey.gh_username, apiKey.api_key);
+    const backfiller = createBackfiller(sql, api);
 
     try {
       console.log(
@@ -109,13 +103,11 @@ async function runRepositorySync(
         }`,
       );
 
-      const progress: BackfillProgress =
-        nextStartIssueNumber === null
-          ? await context.backfiller.backfillFromLatestPullRequestsWithResult(remainingCount)
-          : await context.backfiller.backfillFromLatestPullRequestsStartingAt(
-              nextStartIssueNumber,
-              remainingCount,
-            );
+      const progress = await backfiller.syncPullRequests({
+        mode: "LATEST_PULL_REQUESTS",
+        count: remainingCount,
+        startIssueNumber: nextStartIssueNumber ?? undefined,
+      });
 
       processedCount += progress.processedCount;
 
@@ -138,12 +130,6 @@ async function runRepositorySync(
       outcomeCode = "PARTIAL_ERROR";
       console.error(`Error during sync for ${repository.org}/${repository.name}:`, error);
       break;
-    } finally {
-      await Promise.all([
-        context.repository.close(),
-        context.computedUserMetricsRepository.close(),
-        context.userRelationshipRepository.close(),
-      ]);
     }
   }
 
@@ -173,39 +159,4 @@ function pickNextApiKey(
   exhaustedApiKeys: Set<number>,
 ): SyncApiKey | null {
   return allowedApiKeys.find((apiKey) => !exhaustedApiKeys.has(apiKey.sync_api_key_id)) ?? null;
-}
-
-function buildBackfiller(
-  sql: SqlClient,
-  repository: SyncCronRepositoryWithDetails,
-  apiKey: SyncApiKey,
-): {
-  backfiller: Backfiller;
-  repository: PostgresRepository;
-  computedUserMetricsRepository: PostgresComputedUserMetricsRepository;
-  userRelationshipRepository: PostgresUserRelationshipRepository;
-} {
-  const repo = new PostgresRepository(repository.org, repository.name, sql);
-  const computedUserMetricsRepository = new PostgresComputedUserMetricsRepository(sql);
-  const userRelationshipRepository = new PostgresUserRelationshipRepository(sql);
-  const userRelationshipService = new UserRelationshipService(userRelationshipRepository);
-  const ghApi = new GhApi(repository.org, repository.name, apiKey.gh_username, apiKey.api_key);
-  const backfiller = new Backfiller(ghApi, repo, {
-    archive: githubArchiveFromEnv({
-      owner: repository.org,
-      name: repository.name,
-    }),
-    silent: false,
-    computedUserMetricsRepository,
-    userRelationshipService,
-    trendsRepository: new TrendsRepository(sql),
-    repositoryContributorsRepository: new RepositoryContributorsRepository(sql),
-  });
-
-  return {
-    backfiller,
-    repository: repo,
-    computedUserMetricsRepository,
-    userRelationshipRepository,
-  };
 }

@@ -1,7 +1,8 @@
 import { env } from "node:process";
 import { deepStrictEqual as assertEquals, ok as assert } from "node:assert/strict";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { Backfiller } from "./backfill/backfiller.ts";
 import { createApp } from "./main.ts";
 import { FileSystemTreeResponseSchema } from "../shared/models/fileSystemTree.ts";
 import { getTestDatabase } from "./testUtils/testDatabase.ts";
@@ -93,6 +94,41 @@ describe("Backend E2E Tests", () => {
         assertEquals(await response.text(), "User-agent: *\nDisallow: /\n");
       } finally {
         await authRepo.close();
+      }
+    });
+
+    it("streams the requested PR sync mode only after authentication", async () => {
+      const db = await getTestDatabase();
+      const sql = createSqlClient(db.connectionString);
+      const sync = vi.spyOn(Backfiller.prototype, "syncPullRequests").mockResolvedValue({
+        requestedCount: 3,
+        processedCount: 3,
+        hitRateLimit: false,
+        nextStartIssueNumber: null,
+      });
+      try {
+        const identity = new AuthenticationIdentityService(new PostgresAuthRepository(sql), {
+          passwordPepper: "test-pepper",
+        });
+        const { app } = await createApp({ ...db, sql, authenticationIdentityService: identity });
+        const path = `/api/repository/${encodeRepositoryId(1)}/sync/stream?mode=LAST_SEEN&count=3`;
+        expect((await app.request(path)).status).toBe(401);
+        expect(sync).not.toHaveBeenCalled();
+
+        const username = `sync-${crypto.randomUUID()}@example.com`;
+        await identity.createUser(username, "hunter2!", "superuser");
+        const login = await identity.authenticateWithPassword(username, "hunter2!");
+        if (!login) throw new Error("Expected login to succeed");
+        const response = await app.request(path, {
+          headers: { Cookie: `auth-token=${login.token}` },
+        });
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toBe("text/event-stream");
+        expect(await response.text()).toContain('"type":"complete"');
+        expect(sync).toHaveBeenCalledExactlyOnceWith({ mode: "LAST_SEEN", count: 3 });
+      } finally {
+        sync.mockRestore();
+        await sql.end({ timeout: 1 });
       }
     });
 

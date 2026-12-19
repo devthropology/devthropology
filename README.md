@@ -51,17 +51,11 @@ following permissions:
 
 Export your GitHub token under an env var named `GH_TOKEN`.
 
-Backfill specific user(s) in repo:
-
-```
-pnpm cli backfill -r yourorg/yourrepo -u yourusername <username1 username2 ...>
-```
-
-Backfill all PRs in repo:
-
-```
-pnpm cli backfill -r yourorg/yourrepo -u yourusername -a
-```
+Use **Data Sync** in the Admin UI to import GitHub history or refresh a repository.
+For scheduled updates, run `pnpm cron:sync` (equivalently,
+`node --import tsx backend/cli.ts sync-cron`). Each invocation syncs the latest
+pull requests for active entries in `sync_cron_repositories` using the keys
+assigned in `sync_cron_repository_api_keys`.
 
 ## Local development
 
@@ -277,13 +271,16 @@ repository
 
 #### Auth & Sync
 
-| Table                       | Description                                             |
-| --------------------------- | ------------------------------------------------------- |
-| `auth_users` / `auth_roles` | App authentication (separate from GitHub users)         |
-| `sync_api_keys`             | GitHub API keys used for sync jobs                      |
-| `sync_modes`                | Sync mode definitions (e.g., full backfill, latest PRs) |
-| `sync_repositories`         | Which repos to sync, which mode, how many to fetch      |
-| `sync_jobs`                 | Sync job history with timing                            |
+| Table                                  | Description                                         |
+| -------------------------------------- | --------------------------------------------------- |
+| `auth_users` / `auth_roles`              | App authentication (separate from GitHub users)     |
+| `sync_api_keys`                        | GitHub API keys used by scheduled syncs             |
+| `sync_cron_repositories`               | Repositories and batch sizes for scheduled syncs    |
+| `sync_cron_repository_api_keys`        | API keys allowed for each scheduled repository      |
+| `sync_cron_runs`                       | Per-repository run history, counts and outcomes     |
+
+The earlier scheduler's `sync_modes`, `sync_repositories` and `sync_jobs` tables
+remain in the database but are not used by `sync-cron`.
 
 ### Key Foreign Key Relationships
 

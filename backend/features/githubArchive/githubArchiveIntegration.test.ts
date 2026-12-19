@@ -87,7 +87,7 @@ test("GitHub fixture → Postgres → R2 rejection → restart and retry", async
       );
     // Capture the outcome so handler assertions cannot be masked as expected denial.
     const failure = await buildBackfiller()
-      .backfillFromLatest(1)
+      .syncPullRequests({ mode: "LATEST", count: 1 })
       .then(
         () => undefined,
         (error) => error,
@@ -103,7 +103,7 @@ test("GitHub fixture → Postgres → R2 rejection → restart and retry", async
 
     rejectUpload = false;
     // Fresh archive, API and repository instances: only disk/DB state survives.
-    await buildBackfiller().backfillFromLatest(1);
+    await buildBackfiller().syncPullRequests({ mode: "LATEST", count: 1 });
     if (handlerErrors.length) throw handlerErrors[0];
     expect(uploads).toHaveLength(2);
     expect(uploads[0].key).toBe(uploads[1].key);

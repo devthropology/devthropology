@@ -1,4 +1,5 @@
-import { githubArchiveFromEnv } from "./features/githubArchive/githubArchiveService.ts";
+import { createBackfiller } from "./features/sync/createBackfiller.ts";
+import { streamSync } from "./features/sync/syncStream.ts";
 import process, { env } from "node:process";
 import { appendFile } from "node:fs/promises";
 import { once } from "node:events";
@@ -38,11 +39,6 @@ import { cors } from "hono/cors";
 import { loadEnv } from "./util/loadEnv.ts";
 import { isTransientDatabaseConnectionError } from "./util/isTransientDatabaseConnectionError.ts";
 import { sleep } from "./util/sleep.ts";
-import {
-  Backfiller,
-  type BackfillerOptions,
-  type BackfillLogEvent,
-} from "./backfill/backfiller.ts";
 import { AuthenticationService } from "./authenticationService.ts";
 import type { AuthenticationResult } from "./services/authenticationIdentityService.ts";
 import { AuthorizationService } from "./authorizationService.ts";
@@ -370,9 +366,6 @@ const authMiddleware = async (c: Context, next: Next) => {
 const authAndAuthzMiddleware = async (c: Context, next: Next) => {
   return await currentAuthAndAuthzMiddleware(c, next);
 };
-let ghUsername: string | undefined;
-let token: string | undefined;
-let pgConnectionString: string | null = null;
 let sharedSqlClient: SqlClient | null = null;
 let reportSqlClient: SqlClient | null = null;
 let shutdownStarted = false;
@@ -468,12 +461,9 @@ async function initializeFromEnv(config: ApiConfig) {
   computedUserMetricsRepository = new PostgresComputedUserMetricsRepository(sharedSqlClient);
   userRelationshipRepository = new PostgresUserRelationshipRepository(sharedSqlClient);
   userRelationshipService = new UserRelationshipService(userRelationshipRepository);
-  pgConnectionString = pgUrl;
   const authRepository = new PostgresAuthRepository(sharedSqlClient);
 
-  token = env.GH_TOKEN;
-  ghUsername = env.GH_USER;
-  ghApi = new GhApi(repoOwner, repoName, ghUsername!, token);
+  ghApi = new GhApi(repoOwner, repoName, env.GH_USER ?? "", env.GH_TOKEN);
 
   service = new Service(repoInstance, ghApi, computedUserMetricsRepository, reportsRepository);
   reportsService = new ReportsService(new ReportsRepository(reportSqlClient ?? sharedSqlClient));
@@ -542,7 +532,8 @@ async function initializeFromEnvWithRetry(config: ApiConfig): Promise<void> {
 }
 
 // Initialize with provided dependencies (for testing)
-async function initializeWithDeps(deps: {
+export interface AppDependencies {
+  sql?: SqlClient;
   repository?: IRepository;
   ghApi?: GhApi;
   authService?: AuthenticationService;
@@ -558,8 +549,10 @@ async function initializeWithDeps(deps: {
   reportsService?: ReportsService;
   repositoryContributorsService?: RepositoryContributorsService;
   teamsService?: TeamsService;
-}) {
-  pgConnectionString = null;
+}
+
+async function initializeWithDeps(deps: AppDependencies) {
+  sharedSqlClient = deps.sql ?? null;
   if (!deps.repository) {
     throw new Error("Repository required");
   }
@@ -601,22 +594,6 @@ async function initializeWithDeps(deps: {
     deps.repositoryRepository || new RepositoryRepository(createSqlClient("postgresql://test")); // Default for testing
   repositoryService = deps.repositoryService || new RepositoryService(repositoryRepository);
   currentAuthAndAuthzMiddleware = createAuthAndAuthzMiddleware(authService, authzService);
-}
-
-// Factory function to create app with optional dependencies
-export interface AppDependencies {
-  repository?: IRepository;
-  ghApi?: GhApi;
-  authService?: AuthenticationService;
-  authzService?: AuthorizationService;
-  authenticationIdentityService?: AuthenticationIdentityService;
-  repositoryService?: RepositoryService;
-  repositoryRepository?: RepositoryRepository;
-  computedUserMetricsRepository: ComputedUserMetricsRepository;
-  userRelationshipRepository?: UserRelationshipRepository;
-  workspaceRepository?: IWorkspaceRepository;
-  teamRepository?: PostgresTeamRepository;
-  reportsService?: ReportsService;
 }
 
 export async function createApp(deps?: AppDependencies) {
@@ -1934,283 +1911,6 @@ app.get(
   },
 );
 
-interface BackfillerHandle {
-  backfiller: Backfiller;
-  cleanup?: () => Promise<void>;
-}
-
-async function getBackfiller(
-  repositoryId: number,
-  options?: BackfillerOptions,
-  credentials?: GithubCredentialsProvider,
-): Promise<BackfillerHandle> {
-  const allRepositories = await repoInstance.getRepositoryDetails();
-  const repository = allRepositories.find((r) => r.repository_id === repositoryId);
-
-  if (!repository) {
-    console.error(
-      `CRITICAL: Repository ${repositoryId} not found in database. Available repositories:`,
-      allRepositories.map((r) => `${r.repository_id}:${r.org}/${r.name}`).join(", "),
-    );
-    throw new Error(`Repository ${repositoryId} not found - this should not happen`);
-  }
-
-  console.log("Switching backfiller to new repository:", repository);
-  const newGhApi = new GhApi(repository.org, repository.name, ghUsername!, token, credentials);
-  let repositoryForBackfill: IRepository = repoInstance;
-  let metricsRepositoryForBackfill = computedUserMetricsRepository;
-  let relationshipServiceForBackfill = userRelationshipService;
-  let teamRepositoryForBackfill = teamRepository ?? undefined;
-  let trendsRepositoryForBackfill = sharedSqlClient
-    ? new TrendsRepository(sharedSqlClient)
-    : undefined;
-  let repositoryContributorsRepositoryForBackfill = sharedSqlClient
-    ? new RepositoryContributorsRepository(sharedSqlClient)
-    : undefined;
-
-  if (pgConnectionString && repoInstance instanceof PostgresRepository) {
-    const sql = sharedSqlClient ?? getSharedSqlClient(pgConnectionString);
-    repositoryForBackfill = new PostgresRepository(repository.org, repository.name, sql);
-    metricsRepositoryForBackfill = new PostgresComputedUserMetricsRepository(sql);
-    relationshipServiceForBackfill = new UserRelationshipService(
-      new PostgresUserRelationshipRepository(sql),
-    );
-    teamRepositoryForBackfill = new PostgresTeamRepository(sql);
-    trendsRepositoryForBackfill = new TrendsRepository(sql);
-    repositoryContributorsRepositoryForBackfill = new RepositoryContributorsRepository(sql);
-  } else {
-    repositoryForBackfill.updateRepositoryDetails(repository.org, repository.name);
-  }
-
-  const backfillerOptions: BackfillerOptions = {
-    ...options,
-    archive:
-      options?.archive ?? githubArchiveFromEnv({ owner: repository.org, name: repository.name }),
-    computedUserMetricsRepository: metricsRepositoryForBackfill,
-    userRelationshipService: relationshipServiceForBackfill,
-    teamRepository: teamRepositoryForBackfill,
-    trendsRepository: trendsRepositoryForBackfill,
-    repositoryContributorsRepository: repositoryContributorsRepositoryForBackfill,
-  };
-
-  const backfiller = new Backfiller(newGhApi, repositoryForBackfill, backfillerOptions);
-
-  return { backfiller };
-}
-
-// Create a function to get a streaming backfiller instance
-async function getStreamingBackfiller(
-  onProgress: (message: string) => void,
-  repositoryId: number,
-  options?: {
-    onLog?: (event: BackfillLogEvent) => void;
-    credentials?: GithubCredentialsProvider;
-  },
-): Promise<BackfillerHandle> {
-  const { backfiller, cleanup } = await getBackfiller(
-    repositoryId,
-    {
-      onLog: options?.onLog,
-    },
-    options?.credentials,
-  );
-
-  // Wrap the backfiller methods to report progress
-  const originalBackfillFromLatest = backfiller.backfillFromLatest.bind(backfiller);
-  backfiller.backfillFromLatest = async (maxRecordsToProcess: number) => {
-    onProgress(
-      JSON.stringify({
-        type: "start",
-        message: `Starting backfill from latest with max ${maxRecordsToProcess} records`,
-      }),
-    );
-
-    try {
-      await originalBackfillFromLatest(maxRecordsToProcess);
-      onProgress(
-        JSON.stringify({
-          type: "complete",
-          message: `Completed backfill from latest with max ${maxRecordsToProcess} records`,
-        }),
-      );
-    } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      onProgress(
-        JSON.stringify({
-          type: "error",
-          message: `Error during backfill: ${errorMessage}`,
-        }),
-      );
-      throw error;
-    }
-  };
-
-  if (typeof backfiller.backfillFromLatestPullRequests === "function") {
-    const originalBackfillFromLatestPullRequests =
-      backfiller.backfillFromLatestPullRequests.bind(backfiller);
-    backfiller.backfillFromLatestPullRequests = async (maxRecordsToProcess: number) => {
-      onProgress(
-        JSON.stringify({
-          type: "start",
-          message: `Starting backfill from latest pull requests with max ${maxRecordsToProcess} records`,
-        }),
-      );
-
-      try {
-        await originalBackfillFromLatestPullRequests(maxRecordsToProcess);
-        onProgress(
-          JSON.stringify({
-            type: "complete",
-            message: `Completed backfill from latest pull requests with max ${maxRecordsToProcess} records`,
-          }),
-        );
-      } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        onProgress(
-          JSON.stringify({
-            type: "error",
-            message: `Error during backfill: ${errorMessage}`,
-          }),
-        );
-        throw error;
-      }
-    };
-  }
-
-  if (typeof backfiller.backfillFromLastProcessed === "function") {
-    const originalBackfillFromLastProcessed = backfiller.backfillFromLastProcessed.bind(backfiller);
-
-    backfiller.backfillFromLastProcessed = async (maxRecordsToProcess: number) => {
-      onProgress(
-        JSON.stringify({
-          type: "start",
-          message: `Starting backfill from last seen with max ${maxRecordsToProcess} records`,
-        }),
-      );
-
-      try {
-        await originalBackfillFromLastProcessed(maxRecordsToProcess);
-        onProgress(
-          JSON.stringify({
-            type: "complete",
-            message: `Completed backfill from last seen with max ${maxRecordsToProcess} records`,
-          }),
-        );
-      } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        onProgress(
-          JSON.stringify({
-            type: "error",
-            message: `Error during backfill: ${errorMessage}`,
-          }),
-        );
-        throw error;
-      }
-    };
-  }
-
-  if (typeof backfiller.syncGithubProfiles === "function") {
-    const originalSyncGithubProfiles = backfiller.syncGithubProfiles.bind(backfiller);
-
-    backfiller.syncGithubProfiles = async (profileCutoffDate: Date) => {
-      onProgress(
-        JSON.stringify({
-          type: "start",
-          message: "Starting GitHub profile sync",
-        }),
-      );
-
-      try {
-        await originalSyncGithubProfiles(profileCutoffDate);
-        onProgress(
-          JSON.stringify({
-            type: "complete",
-            message: "Completed GitHub profile sync",
-          }),
-        );
-      } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        onProgress(
-          JSON.stringify({
-            type: "error",
-            message: `Error during GitHub profile sync: ${errorMessage}`,
-          }),
-        );
-        throw error;
-      }
-    };
-  }
-
-  if (typeof backfiller.syncUnsyncedGithubProfiles === "function") {
-    const originalSyncUnsyncedGithubProfiles =
-      backfiller.syncUnsyncedGithubProfiles.bind(backfiller);
-
-    backfiller.syncUnsyncedGithubProfiles = async () => {
-      onProgress(
-        JSON.stringify({
-          type: "start",
-          message: "Starting sync of missing GitHub profile data",
-        }),
-      );
-
-      try {
-        await originalSyncUnsyncedGithubProfiles();
-        onProgress(
-          JSON.stringify({
-            type: "complete",
-            message: "Completed sync of missing GitHub profile data",
-          }),
-        );
-      } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        onProgress(
-          JSON.stringify({
-            type: "error",
-            message: `Error during sync of missing GitHub profile data: ${errorMessage}`,
-          }),
-        );
-        throw error;
-      }
-    };
-  }
-
-  if (typeof backfiller.syncGithubTeams === "function") {
-    const originalSyncGithubTeams = backfiller.syncGithubTeams.bind(backfiller);
-
-    backfiller.syncGithubTeams = async () => {
-      onProgress(
-        JSON.stringify({
-          type: "start",
-          message: "Starting GitHub team sync",
-        }),
-      );
-
-      try {
-        await originalSyncGithubTeams();
-        onProgress(
-          JSON.stringify({
-            type: "complete",
-            message: "Completed GitHub team sync",
-          }),
-        );
-      } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        onProgress(
-          JSON.stringify({
-            type: "error",
-            message: `Error during GitHub team sync: ${errorMessage}`,
-          }),
-        );
-        throw error;
-      }
-    };
-  }
-
-  return { backfiller, cleanup };
-}
-
-// Repository-scoped sync endpoint with SSE streaming
-// TODO: Refactor to RESTful route: /api/repository/:repositoryId/sync/stream
 // Note: EventSource doesn't support custom headers, so we can't use authAndAuthzMiddleware
 app.get("/api/repository/:repositoryId/sync/stream", async (c: Context) => {
   try {
@@ -2330,192 +2030,38 @@ app.get("/api/repository/:repositoryId/sync/stream", async (c: Context) => {
       return c.json({ error: "Demo accounts cannot start syncs" }, 403);
     }
 
+    const sql = sharedSqlClient;
+    if (!sql) throw new Error("Database unavailable");
     let credentials: GithubCredentialsProvider | undefined;
-    const syncSql =
-      sharedSqlClient ?? (pgConnectionString ? getSharedSqlClient(pgConnectionString) : undefined);
-    if (syncSql) {
-      try {
-        credentials = await resolveGithubSyncCredentials(syncSql, user, repositoryId);
-      } catch (error) {
-        if (error instanceof ConnectionError) {
-          return c.json({ error: error.message }, 403);
-        }
-        throw error;
+    try {
+      credentials = await resolveGithubSyncCredentials(sql, user, repositoryId);
+    } catch (error) {
+      if (error instanceof ConnectionError) {
+        return c.json({ error: error.message }, 403);
       }
+      throw error;
     }
 
-    // Set up SSE headers
-    c.header("Content-Type", "text/event-stream");
-    c.header("Cache-Control", "no-cache");
-    c.header("Connection", "keep-alive");
-    c.header("X-Accel-Buffering", "no");
-
-    const encoder = new TextEncoder();
-    let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
-    let streamClosed = false;
-
-    const readable = new ReadableStream<Uint8Array>({
-      start(ctrl: ReadableStreamDefaultController<Uint8Array>) {
-        controller = ctrl;
-      },
-      cancel() {
-        streamClosed = true;
-      },
-    });
-
-    // Function to send SSE messages with error handling
-    const sendMessage = (message: string) => {
-      if (streamClosed || !controller) {
-        return;
-      }
-
-      try {
-        controller.enqueue(encoder.encode(`data: ${message}\n\n`));
-      } catch (error) {
-        streamClosed = true;
-        console.error("Error sending SSE message:", error);
-      }
-    };
-
-    const logHistory: BackfillLogEvent[] = [];
-    const maxBufferedLogs = 50;
-
-    const sendLogEvent = (event: BackfillLogEvent) => {
-      const trimmedMessage = event.message?.trim();
-      if (!trimmedMessage) {
-        return;
-      }
-
-      const payload = JSON.stringify({
-        type: "log",
-        level: event.level,
-        message: event.message,
-        timestamp: event.timestamp,
-      });
-
-      sendMessage(payload);
-    };
-
-    const trackLogEvent = (event: BackfillLogEvent) => {
-      const trimmedMessage = event.message?.trim();
-      if (!trimmedMessage) {
-        return;
-      }
-
-      logHistory.push(event);
-      if (logHistory.length > maxBufferedLogs) {
-        logHistory.shift();
-      }
-
-      sendLogEvent(event);
-    };
-
-    // Get a streaming backfiller with real-time log forwarding.
-    // NOTE: The bounded buffer lets us expose recent logs later without replaying everything.
-    const { backfiller, cleanup } = await getStreamingBackfiller(sendMessage, repositoryId, {
-      onLog: trackLogEvent,
+    const api = new GhApi(
+      repository.org,
+      repository.name,
+      ghApi.username,
+      ghApi.token,
       credentials,
-    });
-
-    // Start the backfill process asynchronously
-    (async () => {
-      try {
-        sendMessage(
-          JSON.stringify({
-            type: "info",
-            message: `Starting sync in ${mode} mode with count: ${count}`,
-          }),
-        );
-
-        // Add a small delay to ensure the message is sent
-        await new Promise((resolve) => setTimeout(resolve, 100));
-
-        // Clear URL cache before sync starts
-        urlCache.clear();
-        console.log("Cache cleared before sync");
-
-        if (mode === "SYNC_GITHUB_PROFILES") {
-          await backfiller.syncGithubProfiles(profileCutoffDate!);
-        } else if (mode === "SYNC_UNSYNCED_GITHUB_PROFILES") {
-          await backfiller.syncUnsyncedGithubProfiles();
-        } else if (mode === "SYNC_GITHUB_TEAMS") {
-          await backfiller.syncGithubTeams();
-        } else if (mode === "LAST_SEEN") {
-          await backfiller.backfillFromLastProcessed(count);
-        } else if (mode === "LATEST_PULL_REQUESTS") {
-          await backfiller.backfillFromLatestPullRequests(count);
-        } else {
-          await backfiller.backfillFromLatest(count);
-        }
-
-        // Send success message and wait a moment before closing
-        sendMessage(
-          JSON.stringify({
-            type: "success",
-            message: `Sync completed successfully`,
-          }),
-        );
-
-        // Send a final message to signal completion
-        sendMessage(
-          JSON.stringify({
-            type: "complete",
-            message: "Stream closing normally",
-          }),
-        );
-
-        // Wait a full second to ensure the message is received before closing
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-      } catch (error: unknown) {
-        console.error("SSE: Error during backfill:", error);
-        const errorMessage = error instanceof Error ? error.message : String(error);
-
-        try {
-          sendMessage(
-            JSON.stringify({
-              type: "error",
-              message: `Sync failed: ${errorMessage}`,
-            }),
-          );
-        } catch (sendError) {
-          console.error("Failed to send error message via SSE:", sendError);
-        }
-
-        // Wait a moment to ensure the message is received before closing
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-      } finally {
-        // Safely close the stream, handling potential errors
-        try {
-          if (!streamClosed) {
-            streamClosed = true;
-            if (controller) {
-              (controller as ReadableStreamDefaultController<Uint8Array>).close();
-            }
-          }
-        } catch (closeError) {
-          console.error("Error closing SSE stream:", closeError);
-        } finally {
-          if (cleanup) {
-            try {
-              await cleanup();
-            } catch (cleanupError) {
-              console.error("Error cleaning up backfiller resources:", cleanupError);
-            }
-          }
-        }
+    );
+    return streamSync(mode, count, async (onLog) => {
+      const backfiller = createBackfiller(sql, api, onLog);
+      urlCache.clear();
+      if (mode === "SYNC_GITHUB_PROFILES") {
+        await backfiller.syncGithubProfiles(profileCutoffDate!);
+      } else if (mode === "SYNC_UNSYNCED_GITHUB_PROFILES") {
+        await backfiller.syncUnsyncedGithubProfiles();
+      } else if (mode === "SYNC_GITHUB_TEAMS") {
+        await backfiller.syncGithubTeams();
+      } else {
+        await backfiller.syncPullRequests({ mode, count });
       }
-    })();
-
-    // Create a response with the correct headers explicitly set
-    const response = new Response(readable, {
-      headers: {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
-        Connection: "keep-alive",
-      },
     });
-
-    return response;
   } catch (error: unknown) {
     console.error("Error setting up streaming sync:", error);
     return c.json({ error: "Internal server error" }, 500);
