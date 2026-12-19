@@ -32,6 +32,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -135,19 +136,22 @@ for (const report of ["authors", "reviewers"] as const) {
         initialEntries: [`${path}?startDate=2026-01-01&endDate=2026-02-01`],
       },
     );
-    render(<RouterProvider router={router} />);
+    await act(async () => {
+      render(<RouterProvider router={router} />);
+    });
     const charlie = () => screen.queryByRole("link", { name: "charlie" });
-    await screen.findByRole("link", { name: "charlie" });
-    fireEvent.click(await screen.findByRole("button", { name: `Filter ${report}` }));
+    // Avoid computing accessible names for every sortable column button in the table.
+    const filterButton = (label: string) =>
+      screen.getByLabelText<HTMLButtonElement>(`Filter ${label}`, { selector: "button" });
+    expect(charlie()).toBeTruthy();
+    fireEvent.click(filterButton(report));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("option", { name: "alice" }));
     await waitFor(() => {
       expect(router.state.location.search).toContain("users=alice");
       expect(charlie()).toBeNull();
     });
     expect(screen.getByRole("link", { name: "alice" })).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Filter teams" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect(filterButton("teams").disabled).toBe(true);
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Clear all" }));
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     await waitFor(() => {
@@ -155,22 +159,20 @@ for (const report of ["authors", "reviewers"] as const) {
       expect(charlie()).toBeTruthy();
     });
     expect(loader).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Filter teams" }));
+
+    vi.useFakeTimers();
+    fireEvent.click(filterButton("teams"));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("option", { name: /Core/ }));
-    expect(
-      (screen.getByRole("button", { name: `Filter ${report}` }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-    await waitFor(
-      () => {
-        expect(router.state.location.search).toContain("teams=core");
-        expect(screen.getByRole("link", { name: "alice" })).toBeTruthy();
-        expect(charlie()).toBeNull();
-      },
-      { timeout: 2000 },
-    );
+    expect(filterButton(report).disabled).toBe(true);
+    expect(loader).toHaveBeenCalledTimes(1);
+    // Advance the team membership debounce without waiting on wall-clock time.
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    expect(router.state.location.search).toContain("teams=core");
+    expect(screen.getByRole("link", { name: "alice" })).toBeTruthy();
+    expect(charlie()).toBeNull();
     expect(loader).toHaveBeenCalledTimes(2);
     const toggle = screen.getByRole("switch", { name: "Show Tiers" });
-    await waitFor(() => expect((toggle as HTMLButtonElement).disabled).toBe(false));
+    expect((toggle as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     await act(() => router.navigate(`${path}?startDate=2025-01-01&endDate=2026-02-01&teams=core`));
