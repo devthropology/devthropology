@@ -225,6 +225,16 @@ Every synced PR starts as an **`issue`** record with its author, title, state,
 and timestamps. For closed PRs, backfill adds a **`pull_request`** record with
 merge info, branch names, and aggregate counts from GitHub's API.
 
+New syncs store file metadata and available text patches for both merged and
+closed-unmerged PRs. NULL collection statuses mean untracked history. Coverage
+is based on returned files and patch presence, not a guarantee that GitHub
+returned the entire diff.
+**Treat database dumps as source code**, even when raw GitHub archiving is off.
+
+Issue labels reflect the last observed list, not a timeline. On commits,
+`author_user_id` and `committer_user_id` are nullable GitHub-linked accounts.
+Existing metrics still use `user_id` (committer or PR author fallback).
+
 An issue endpoint 404 is `not_found` (4). If the issue identifies a closed PR
 but the pull endpoint returns 404, backfill records `pull_request_not_found`
 (8) instead. These closed records let backward sync skip the number on later
@@ -234,11 +244,13 @@ PR is unavailable. Previously synced PR details are preserved.
 ```
 repository
   └── issue                          (the root record for every PR)
+       ├── issue_label
        ├── pull_request              (1:1 via issue_id)
        │    ├── pull_request_review
        │    ├── pull_request_comment
        │    ├── pull_request_commit
        │    ├── pull_request_file
+       │    │    └── pull_request_file_patch (0 or 1 per file)
        │    ├── pull_request_round_of_review   (1:1, computed at backfill)
        │    └── computed_pull_request_metrics   (1:1, denormalized)
        └── issue_comment

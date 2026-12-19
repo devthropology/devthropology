@@ -40,8 +40,9 @@ RETURNING repository_id
 `;
 
 const insertIssueOnConflict = `
-INSERT INTO issue (repository_id, user_id, gh_issue_id, title, state, body, created_at, updated_at, closed_at, issue_type_id)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO issue (repository_id, user_id, gh_issue_id, title, state, body, created_at, updated_at, closed_at, issue_type_id,
+                   author_association, labels_collected_at)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 ON CONFLICT (repository_id, gh_issue_id)
 `;
 
@@ -66,14 +67,18 @@ export const upsertIssue = `${insertIssueOnConflict}
         created_at = excluded.created_at,
         updated_at = excluded.updated_at,
         closed_at = excluded.closed_at,
-        issue_type_id = excluded.issue_type_id
+        issue_type_id = excluded.issue_type_id,
+        author_association = COALESCE(excluded.author_association, issue.author_association),
+        labels_collected_at = COALESCE(excluded.labels_collected_at, issue.labels_collected_at)
     RETURNING
         issue_id;
 `;
 
 export const insertPullRequest = `
-INSERT INTO pull_request (issue_id, merged_at, merge_commit_sha, target_branch, source_branch, comment_count, review_comment_count, commit_count, additions, deletions, changed_files)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+INSERT INTO pull_request (issue_id, merged_at, merge_commit_sha, target_branch, source_branch, comment_count,
+                          review_comment_count, commit_count, additions, deletions, changed_files,
+                          head_sha, base_sha, merged_by_user_id, file_collection_status, patch_collection_status, patches_collected_at)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
     RETURNING
         pull_request_id;
 `;

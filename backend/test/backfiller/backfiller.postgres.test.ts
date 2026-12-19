@@ -35,10 +35,12 @@ import { TrendsRepository } from "../../features/trends/trendsRepository.ts";
 describe("Backfiller with PostgreSQL", () => {
   describe("tailscale", () => {
     let testrepo: PostgresRepository;
+    let connectionString: string;
 
     beforeAll(async () => {
-      const { repository } = await getTestDatabase();
-      testrepo = repository as PostgresRepository;
+      const db = await getTestDatabase();
+      testrepo = db.repository as PostgresRepository;
+      connectionString = db.connectionString;
     });
 
     it("pull requests (50)", async function () {
@@ -53,6 +55,48 @@ describe("Backfiller with PostgreSQL", () => {
 
       assertEquals(allIssues.length, 51);
       assertEquals(allIssues, tailscaleIssues);
+
+      // Inspect stored evidence without exposing source code in the API's issue model.
+      const sql = createSqlClient(connectionString);
+      onTestFinished(() => sql.end({ timeout: 1 }));
+      const revisions = await sql`
+        SELECT i.gh_issue_id, i.author_association, i.labels_collected_at IS NOT NULL AS labels_observed,
+               pr.head_sha, pr.base_sha, merger.gh_login AS merged_by,
+               pr.file_collection_status, pr.patch_collection_status,
+               pr.patches_collected_at IS NOT NULL AS patches_observed,
+               (SELECT count(*)::int FROM pull_request_file f
+                JOIN pull_request_file_patch p USING (pull_request_file_id)
+                WHERE f.pull_request_id = pr.pull_request_id) AS stored_patches
+        FROM issue i
+        JOIN pull_request pr USING (issue_id)
+        LEFT JOIN "user" merger ON merger.user_id = pr.merged_by_user_id
+        WHERE i.repository_id = 1 AND i.gh_issue_id IN (491, 497)
+        ORDER BY i.gh_issue_id
+      `;
+      // PR #90 includes a distinct author/committer, an unlinked account and a merge.
+      const commits = await sql`
+        SELECT author.gh_login AS author, committer.gh_login AS committer,
+               effective.gh_login AS attributed_to, c.authored_at, c.committed_at, c.parent_count
+        FROM issue i
+        JOIN pull_request pr USING (issue_id)
+        JOIN pull_request_commit c USING (pull_request_id)
+        JOIN "user" effective ON effective.user_id = c.user_id
+        LEFT JOIN "user" author ON author.user_id = c.author_user_id
+        LEFT JOIN "user" committer ON committer.user_id = c.committer_user_id
+        WHERE i.repository_id = 1 AND i.gh_issue_id = 90
+        ORDER BY c.committed_at, c.sha
+      `;
+      const labels = await sql`
+        SELECT l.gh_label_id, l.name, l.color
+        FROM issue_label l JOIN issue i USING (issue_id)
+        WHERE i.repository_id = 1 AND i.gh_issue_id = 500
+        ORDER BY l.gh_label_id
+      `;
+      expect({
+        revisions: [...revisions],
+        commits: [...commits],
+        labels: [...labels],
+      }).toMatchSnapshot("ingested PR metadata and labels");
     });
 
     it("closed issue count", async function () {
@@ -195,6 +239,14 @@ describe("Backfiller with PostgreSQL", () => {
       normalizeAllIssues(expectedIssues);
 
       assertEquals(issues, expectedIssues);
+
+      const patches = await sql`
+        SELECT f.filename, f.blob_sha, p.patch
+        FROM pull_request_file f
+        LEFT JOIN pull_request_file_patch p USING (pull_request_file_id)
+        ORDER BY f.filename
+      `;
+      expect([...patches]).toMatchSnapshot("patches by filename");
 
       const files = (await readdir(directory, { recursive: true })).filter((f) =>
         f.endsWith(".json.zst"),
@@ -410,6 +462,14 @@ describe("Backfiller with PostgreSQL", () => {
 
       const repositoryDetails = await repo.getRepositoryDetails();
       const repositoryId = repositoryDetails[0].repository_id;
+      // This file has changes, but GitHub supplied no patch.
+      const [unmerged] = await sql`
+        SELECT file_collection_status, patch_collection_status FROM pull_request
+      `;
+      expect(unmerged).toEqual({
+        file_collection_status: "complete",
+        patch_collection_status: "unavailable",
+      });
       const reviewerMetrics = await computedMetricsRepo.getMetricsForUser(
         repositoryId,
         "reviewer1",

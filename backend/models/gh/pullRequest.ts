@@ -17,13 +17,10 @@ export const PullRequestSchema = z.object({
   closed_at: DateSchema.nullable(),
   merged_at: DateSchema.nullable(),
   merge_commit_sha: z.string().nullable(),
+  merged_by: UserSchema.nullish(),
 
-  head: z.object({
-    ref: z.string(),
-  }),
-  base: z.object({
-    ref: z.string(),
-  }),
+  head: z.object({ ref: z.string(), sha: z.string().nullish() }),
+  base: z.object({ ref: z.string(), sha: z.string().nullish() }),
 
   comments: z.number(),
   review_comments: z.number(),

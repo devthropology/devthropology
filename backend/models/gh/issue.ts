@@ -1,3 +1,4 @@
+import { AuthorAssociation } from "./authorAssociation.ts";
 import { UserSchema } from "./user.ts";
 import { DateSchema } from "./dateSchema.ts";
 import { z } from "zod";
@@ -15,6 +16,16 @@ export const BasicIssueSchema = z.object({
   number: z.number(),
   state: z.nativeEnum(State),
   body: z.string().nullable(),
+  author_association: z.nativeEnum(AuthorAssociation).nullish(),
+  labels: z
+    .array(
+      z.object({
+        id: z.number().int(),
+        name: z.string(),
+        color: z.string().nullish(),
+      }),
+    )
+    .optional(),
 
   created_at: DateSchema,
   updated_at: DateSchema,
