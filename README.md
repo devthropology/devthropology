@@ -65,9 +65,10 @@ pnpm cli backfill -r yourorg/yourrepo -u yourusername -a
 
 ## Local development
 
-See `.env.example` for backend configuration. Local Postgres runs on
-`localhost:5433` with `docker compose up -d`. Check both database URLs point
-to your local database before migrating or creating users.
+Use `.env.example` as a template for the root `.env`. Set `POSTGRES_PASSWORD`
+(not `POSTGRES_PASSWORD_TEST`) to match the password in `DATABASE_URL_PG` and
+`DATABASE_URL_PG_DBMATE`. Start local Postgres with `docker compose up -d postgres`.
+Before migrating or creating users, check that both URLs point to `localhost:5433`.
 
 For a new local login, use `pnpm cli auth create-user -u <username> -p <one-off-password> -r user`
 with a disposable password, then start or restart the API to refresh its auth cache.
