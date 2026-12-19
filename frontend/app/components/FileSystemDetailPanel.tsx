@@ -4,6 +4,8 @@ import type { RepositoryDetails } from "../routes/types";
 
 interface FileSystemDetailPanelProps {
   onClose: () => void;
+  contributors?: FileSystemNode["contributors"];
+  onRetryContributors?: () => void;
   selectedNode: FileSystemNode | null;
   repository: RepositoryDetails | null;
   repositoryId: string;
@@ -12,6 +14,8 @@ interface FileSystemDetailPanelProps {
 
 export function FileSystemDetailPanel({
   onClose,
+  contributors,
+  onRetryContributors,
   selectedNode,
   repository,
   repositoryId,
@@ -21,6 +25,8 @@ export function FileSystemDetailPanel({
     <div className="flex h-full flex-col overflow-hidden rounded-lg border border-gray-600/70 bg-slate-900/30 p-3 sm:p-4">
       <FileSystemDetail
         onClose={onClose}
+        contributors={contributors}
+        onRetryContributors={onRetryContributors}
         selectedNode={selectedNode}
         repository={repository}
         repositoryId={repositoryId}

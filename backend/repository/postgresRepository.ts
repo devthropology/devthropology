@@ -1090,8 +1090,15 @@ export class PostgresRepository implements IRepository {
     repositoryId: number,
     parentPath: string,
     levels: number[],
+    topContributorOnly = false,
   ): Promise<ComputedFileSystemNode[]> {
-    const rawData = await getFileSystemNodes(this.sql, repositoryId, parentPath, levels);
+    const rawData = await getFileSystemNodes(
+      this.sql,
+      repositoryId,
+      parentPath,
+      levels,
+      topContributorOnly,
+    );
     return z.array(ComputedFileSystemNodeSchema).parse(rawData);
   }
 

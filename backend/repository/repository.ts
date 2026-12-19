@@ -91,6 +91,7 @@ export interface IRepository {
     repositoryId: number,
     parentPath: string | null,
     levels: number[],
+    topContributorOnly?: boolean,
   ): Promise<ComputedFileSystemNode[]>;
   getFileSystemNodeByPath(
     repositoryId: number,

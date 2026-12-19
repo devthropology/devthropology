@@ -1292,13 +1292,33 @@ app.get("/api/filesystem/:repositoryId/tree", authAndAuthzMiddleware, async (c: 
       `Fetching filesystem tree for repo ${repositoryId}, parent: "${parentPath}", levels: ${levels}`,
     );
 
-    const treeResponse = await service.getFileSystemTree(repositoryId, parentPath, levels);
+    const treeResponse = await service.getFileSystemTree(
+      repositoryId,
+      parentPath,
+      levels,
+      c.req.query("contributors") === "top",
+    );
     return c.json(treeResponse);
   } catch (error) {
     console.error("Error fetching filesystem tree:", error);
     return c.json({ error: "Internal server error" }, 500);
   }
 });
+
+app.get(
+  "/api/filesystem/:repositoryId/contributors",
+  authAndAuthzMiddleware,
+  async (c: Context) => {
+    const repositoryId = resolveRepositoryIdParam(c);
+    if (repositoryId === null) return c.json({ error: "Invalid repository ID" }, 400);
+    const path = c.req.query("path");
+    if (!path) return c.json({ error: "path query parameter is required" }, 400);
+
+    const contributors = await service.getFileSystemContributors(repositoryId, path);
+    if (!contributors) return c.json({ error: "Filesystem path not found" }, 404);
+    return c.json(contributors);
+  },
+);
 
 app.get("/api/filesystem/:repositoryId/prs", authAndAuthzMiddleware, async (c: Context) => {
   try {

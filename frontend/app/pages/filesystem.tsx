@@ -55,6 +55,7 @@ export async function loadFilesystemData(
 
   const url = new URL(`${API_URL}/api/filesystem/${repositoryId}/tree`);
   url.searchParams.set("levels", "1");
+  url.searchParams.set("contributors", "top");
 
   const treePromise = (async () => {
     try {

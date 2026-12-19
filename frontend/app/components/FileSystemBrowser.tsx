@@ -25,7 +25,7 @@ function listing(nodes: FileSystemNode[]) {
 }
 
 function metrics(node: FileSystemNode) {
-  const top = node.contributors?.[0];
+  const top = node.top_contributor ?? node.contributors?.[0];
   const owner = top?.gh_login ?? "–";
   const share = top ? `(${top.pct_of_changes.toFixed(1)}%)` : "";
   const parts = [
@@ -123,6 +123,7 @@ export function FileSystemBrowser({
     async (path: string, signal: AbortSignal) => {
       const url = new URL(`${API_URL}/api/filesystem/${repositoryId}/tree`);
       url.searchParams.set("parent", plainPath(path));
+      url.searchParams.set("contributors", "top");
       url.searchParams.set("levels", String(plainPath(path).split("/").length + 1));
       const response = await authenticatedFetch(url.href, token, { signal });
       if (!response.ok) throw new Error("Failed to fetch children");

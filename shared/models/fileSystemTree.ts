@@ -78,6 +78,13 @@ export const FileSystemNodeSchema = z.object({
   // For folders: aggregated stats from all descendant files
   // For files: individual file contributor breakdown
   contributors: z.array(FileSystemContributorSchema).optional(),
+  // Lightweight listings include the row decoration instead of the full array.
+  top_contributor: FileSystemContributorSchema.pick({
+    gh_login: true,
+    pct_of_changes: true,
+  })
+    .nullable()
+    .optional(),
 
   // Health status based on activity and contributor recency
   health: NodeHealthSchema.optional(),

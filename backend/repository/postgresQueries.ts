@@ -1946,15 +1946,31 @@ export const getFileSystemNodes = (
   repositoryId: number,
   parentPath: string,
   levels: number[],
-) =>
-  sql`
-  SELECT repository_id, path, parent_path, level, node_data
-  FROM computed_filesystem
-  WHERE repository_id = ${repositoryId}
-    ${parentPath !== "" ? sql`AND parent_path = ${parentPath}` : sql``}
-    ${levels.length > 0 ? sql`AND level = ANY(${levels})` : sql``}
-  ORDER BY path
-`;
+  topContributorOnly = false,
+) => {
+  // Only a level-one listing implies a null parent. Other level filters span folders.
+  const rootOnly = parentPath === "" && levels.length === 1 && levels[0] === 1;
+  const data = topContributorOnly
+    ? sql`(node_data - 'contributors') || jsonb_build_object(
+        'top_contributor', CASE WHEN node_data #> '{contributors,0}' IS NOT NULL THEN
+          jsonb_build_object(
+            'gh_login', node_data #> '{contributors,0,gh_login}',
+            'pct_of_changes', node_data #> '{contributors,0,pct_of_changes}'
+          )
+        END
+      )`
+    : sql`node_data`;
+
+  return sql`
+    SELECT repository_id, path, parent_path, level, ${data} AS node_data
+    FROM computed_filesystem
+    WHERE repository_id = ${repositoryId}
+      ${rootOnly ? sql`AND parent_path IS NULL` : sql``}
+      ${parentPath !== "" ? sql`AND parent_path = ${parentPath}` : sql``}
+      ${levels.length > 0 ? sql`AND level = ANY(${levels})` : sql``}
+    ORDER BY path
+  `;
+};
 
 /**
  * Fetches distinct PRs that touch a filesystem path.

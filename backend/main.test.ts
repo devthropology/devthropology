@@ -3,6 +3,7 @@ import { deepStrictEqual as assertEquals, ok as assert } from "node:assert/stric
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createApp } from "./main.ts";
+import { FileSystemTreeResponseSchema } from "../shared/models/fileSystemTree.ts";
 import { getTestDatabase } from "./testUtils/testDatabase.ts";
 import { AuthenticationService } from "./authenticationService.ts";
 import { AuthorizationService } from "./authorizationService.ts";
@@ -192,6 +193,37 @@ describe("Backend E2E Tests", () => {
         const encodedData = await encodedResponse.json();
 
         assertEquals(encodedData, numericData);
+
+        const base = `/api/filesystem/${encodedRepositoryId}`;
+        const listing = await app.request(`${base}/tree?levels=1&contributors=top`, { headers });
+        assertEquals(listing.status, 200);
+        const full = FileSystemTreeResponseSchema.parse(encodedData);
+        const summary = FileSystemTreeResponseSchema.parse(await listing.json());
+        assertEquals(
+          summary.nodes,
+          full.nodes.map(({ contributors, ...node }) => {
+            const top = contributors?.[0];
+            return {
+              ...node,
+              top_contributor: top
+                ? { gh_login: top.gh_login, pct_of_changes: top.pct_of_changes }
+                : null,
+            };
+          }),
+        );
+
+        const selected = full.nodes.find((node) => node.contributors?.length);
+        assert(selected);
+        const details = `${base}/contributors?path=${encodeURIComponent(selected.path)}`;
+        const result = await app.request(details, { headers });
+        assertEquals(result.status, 200);
+        assertEquals(await result.json(), selected.contributors);
+        assertEquals((await app.request(details)).status, 401);
+        assertEquals((await app.request(`${base}/contributors`, { headers })).status, 400);
+        assertEquals(
+          (await app.request(`${base}/contributors?path=missing-node`, { headers })).status,
+          404,
+        );
       } finally {
         await authRepo.close();
       }
@@ -508,6 +540,11 @@ describe("Backend E2E Tests", () => {
           { headers },
         );
         assertEquals(denied.status, 403);
+        const contributors = await app.request(
+          `/api/filesystem/${encodeRepositoryId(unrelated.repository_id)}/contributors?path=src`,
+          { headers },
+        );
+        assertEquals(contributors.status, 403);
       } finally {
         if (userId) {
           await sql`DELETE FROM workspace WHERE created_by = ${userId}`;

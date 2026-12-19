@@ -261,6 +261,8 @@ function RelatedEntitiesPanel({
 
 interface FileSystemDetailProps {
   onClose?: () => void;
+  contributors?: FileSystemNode["contributors"];
+  onRetryContributors?: () => void;
   selectedNode: FileSystemNode | null;
   repository: RepositoryDetails | null;
   repositoryId: string;
@@ -269,7 +271,9 @@ interface FileSystemDetailProps {
 
 export function FileSystemDetail({
   onClose,
+  onRetryContributors,
   selectedNode,
+  contributors = selectedNode?.contributors,
   repository,
   repositoryId,
   onNavigateToPath,
@@ -616,17 +620,28 @@ export function FileSystemDetail({
         </div>
 
         <div className="flex-1 min-h-0">
-          {activeTab === "contributors" && (
-            <>
-              {selectedNode.contributors && selectedNode.contributors.length > 0 ? (
-                <ContributorTable contributors={selectedNode.contributors} />
-              ) : (
-                <div className="flex items-center justify-center h-20 text-gray-400 text-sm">
-                  No contributor data available
-                </div>
-              )}
-            </>
-          )}
+          {activeTab === "contributors" &&
+            (contributors?.length ? (
+              <ContributorTable contributors={contributors} />
+            ) : (
+              <div
+                className="flex items-center justify-center gap-2 h-20 text-gray-400 text-sm"
+                role="status"
+              >
+                {onRetryContributors ? (
+                  <>
+                    Could not load contributors.
+                    <button type="button" className="text-blue-400" onClick={onRetryContributors}>
+                      Retry
+                    </button>
+                  </>
+                ) : contributors ? (
+                  "No contributor data available"
+                ) : (
+                  "Loading contributors..."
+                )}
+              </div>
+            ))}
 
           {activeTab === "prs" && (
             <>
