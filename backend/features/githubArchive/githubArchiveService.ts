@@ -12,7 +12,7 @@ import {
   type GithubArchive,
   type GithubArchiveSnapshot,
 } from "./githubArchiveTypes.ts";
-import { createGithubArchiveUploader, type GithubArchiveUpload } from "./githubArchiveUploader.ts";
+import type { GithubArchiveUpload } from "./githubArchiveUploader.ts";
 
 /** Read environment only when a sync is constructed, not for unrelated commands. */
 export function githubArchiveFromEnv(repository: {
@@ -82,7 +82,9 @@ export function createGithubArchive(
   return {
     async uploadPending() {
       if (!config.s3) return 0;
-      const batch = upload ? undefined : createGithubArchiveUploader(config);
+      const batch = upload
+        ? undefined
+        : (await import("./githubArchiveUploader.ts")).createGithubArchiveUploader(config);
       const send = upload ?? batch!.upload;
       let uploaded = 0;
       const root = join(pendingRoot, repoPath);

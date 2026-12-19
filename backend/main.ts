@@ -1,4 +1,3 @@
-import { createBackfiller } from "./features/sync/createBackfiller.ts";
 import { streamSync } from "./features/sync/syncStream.ts";
 import process, { env } from "node:process";
 import { appendFile } from "node:fs/promises";
@@ -2028,6 +2027,7 @@ app.get("/api/repository/:repositoryId/sync/stream", async (c: Context) => {
       ghApi.token,
       credentials,
     );
+    const { createBackfiller } = await import("./features/sync/createBackfiller.ts");
     return streamSync(mode, count, async (onLog) => {
       const backfiller = createBackfiller(sql, api, onLog);
       urlCache.clear();
