@@ -48,7 +48,7 @@ export async function auroraCredentials(env: NodeJS.ProcessEnv): Promise<Databas
   };
 }
 
-// An explicit Postgres URL always selects the normal API/CLI connection path.
+// An explicit Postgres URL always selects the normal API connection path.
 export function databaseCredentials(env: NodeJS.ProcessEnv) {
   if (env.DATABASE_URL_PG || !env.PG_PGHOST) return undefined;
   return auroraCredentials(env);

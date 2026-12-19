@@ -130,7 +130,7 @@ Adding repositories does not start a sync.
   is not a `VITE_*` variable. The build does not start a server.
 - **[Vercel Services](deployments/vercel/README.md):** use the repository root
   for Node SSR and the API, with either standard PostgreSQL or Aurora IAM.
-  Builds do not migrate databases or schedule jobs.
+  Aurora migrations are opt-in for Vercel production builds. No scheduler is installed.
 - **Pages Functions and Node SSR:** set `SESSION_SECRET` as an encrypted runtime secret
   (`openssl rand -base64 32`). For rotation, comma-separate secrets; the first
   signs, all verify. Production session cookies require HTTPS.

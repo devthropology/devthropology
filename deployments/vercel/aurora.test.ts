@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import { readApiConfig } from "../../backend/apiConfig.ts";
-import { createReportSqlClient, createSqlClient } from "../../backend/repository/sqlClient.ts";
+import * as pools from "../../backend/repository/sqlClient.ts";
+import { getEmptyTestDatabase } from "../../backend/testUtils/testDatabase.ts";
 import { runCommand } from "../../backend/util/runCommand.ts";
 import { auroraCredentials, databaseCredentials } from "./aurora.ts";
 import { migrate } from "./migrate.ts";
@@ -32,7 +33,10 @@ const env = {
   PG_RDS_CA_PEM: "-----BEGIN CERTIFICATE-----\\nfixture",
 };
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+});
 
 it("leaves ordinary Postgres credentials and explicit database URLs alone", () => {
   expect(databaseCredentials({})).toBeUndefined();
@@ -49,7 +53,7 @@ it("requires verified TLS and rejects partial IAM settings without printing thei
   expect(signer).not.toHaveBeenCalled();
 });
 
-it("uses the same IAM identity and CA for API, reporting and CLI pools, signing on demand", async () => {
+it("uses the same IAM identity and CA for API and reporting pools, signing on demand", async () => {
   const database = await databaseCredentials(env);
   if (!database) throw new Error("Expected IAM credentials");
   const api = readApiConfig({ AUTH_PASSWORD_PEPPER: "fixture" }, database);
@@ -67,11 +71,7 @@ it("uses the same IAM identity and CA for API, reporting and CLI pools, signing 
     username: env.PG_PGUSER,
     credentials: "mock-provider",
   });
-  const clients = [
-    createSqlClient(api.database),
-    createReportSqlClient(api.database),
-    createSqlClient(database),
-  ];
+  const clients = [pools.createSqlClient(api.database), pools.createReportSqlClient(api.database)];
   try {
     for (const client of clients) {
       expect(client.options.ssl).toEqual({ ca: database.ca, rejectUnauthorized: true });
@@ -86,19 +86,52 @@ it("uses the same IAM identity and CA for API, reporting and CLI pools, signing 
   }
 });
 
-it("never migrates previews or silently picks an ambiguous target", async () => {
-  await expect(migrate({ ...env, VERCEL_ENV: "preview" })).rejects.toThrow("disabled");
-  await expect(migrate({ ...env, DATABASE_URL_PG_DBMATE: "configured" })).rejects.toThrow(
-    "root db:migrate",
+const production = {
+  ...env,
+  VERCEL: "1",
+  VERCEL_ENV: "production",
+  VERCEL_DEPLOYMENT_ID: "fixture",
+  AUTO_MIGRATE: "true",
+};
+
+it("skips migrations unless explicitly enabled for a Vercel production build", async () => {
+  for (const override of [
+    { AUTO_MIGRATE: undefined },
+    { AUTO_MIGRATE: "false" },
+    { VERCEL: undefined },
+    { VERCEL_ENV: "preview" },
+    { VERCEL_ENV: "development" },
+    { VERCEL_TARGET_ENV: "staging" },
+  ]) {
+    await migrate({ ...production, ...override });
+  }
+  expect(provider).not.toHaveBeenCalled();
+  expect(runCommand).not.toHaveBeenCalled();
+});
+
+it("fails closed for an incomplete or ambiguous production target", async () => {
+  await expect(migrate({ ...production, VERCEL_DEPLOYMENT_ID: undefined })).rejects.toThrow(
+    "hosted",
   );
-  await expect(migrate({})).rejects.toThrow("Missing or invalid Aurora configuration");
+  await expect(migrate({ ...production, DATABASE_URL_PG_DBMATE: "configured" })).rejects.toThrow(
+    "overrides",
+  );
+  await expect(migrate({ ...production, DATABASE_URL_PG: "configured" })).rejects.toThrow(
+    "overrides",
+  );
+  await expect(migrate({ ...production, PG_PGHOST: undefined })).rejects.toThrow("PG_PGHOST");
   expect(sign).not.toHaveBeenCalled();
   expect(runCommand).not.toHaveBeenCalled();
 });
 
-it("passes a one-off credential to DBMate, cleans up the CA and redacts failures", async () => {
+it("locks out concurrent builds, cleans up the CA and redacts DBMate failures", async () => {
+  const local = await getEmptyTestDatabase();
+  const first = pools.createSqlClient(local);
+  const second = pools.createSqlClient(local);
+  vi.spyOn(pools, "createSqlClient").mockReturnValueOnce(first).mockReturnValueOnce(second);
   let ca = "";
   vi.mocked(runCommand).mockImplementationOnce(async (_, args, options) => {
+    await expect(migrate(production)).rejects.toThrow("Another deployment");
     expect(args).toEqual(["migrate"]);
     const url = new URL(options!.env!.DATABASE_URL);
     expect(decodeURIComponent(url.password)).toBe("fixture%2F&+");
@@ -107,7 +140,8 @@ it("passes a one-off credential to DBMate, cleans up the CA and redacts failures
     expect(readFileSync(ca, "utf8")).toBe(env.PG_RDS_CA_PEM.replace("\\n", "\n"));
     return { code: 1, success: false, signal: null, stdout: "", stderr: "sensitive" };
   });
-  await expect(migrate(env)).rejects.toThrow(/^Aurora migration failed \(exit 1\)$/);
+  await expect(migrate(production)).rejects.toThrow(/^Aurora migration failed \(exit 1\)$/);
+  expect(runCommand).toHaveBeenCalledTimes(1);
   expect(sign).toHaveBeenCalledTimes(1);
   expect(existsSync(ca)).toBe(false);
 });

@@ -3,18 +3,44 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveBinary } from "dbmate";
+import { createSqlClient, type DatabaseCredentials } from "../../backend/repository/sqlClient.ts";
 import { runCommand } from "../../backend/util/runCommand.ts";
 import { auroraCredentials } from "./aurora.ts";
 
-// Explicit operator command only. Never run this as a package build hook.
+// Only the Vercel backend build invokes this. Never migrate on function startup.
 export async function migrate(env: NodeJS.ProcessEnv) {
-  if (env.VERCEL_ENV && env.VERCEL_ENV !== "production") {
-    throw new Error("Aurora migrations are disabled in non-production Vercel environments");
+  if (
+    env.AUTO_MIGRATE !== "true" ||
+    env.VERCEL !== "1" ||
+    env.VERCEL_ENV !== "production" ||
+    (env.VERCEL_TARGET_ENV && env.VERCEL_TARGET_ENV !== "production")
+  ) {
+    console.log("Skipping Aurora migrations");
+    return;
+  }
+  if (!env.VERCEL_DEPLOYMENT_ID) {
+    throw new Error("AUTO_MIGRATE requires a hosted Vercel deployment");
   }
   if (env.DATABASE_URL_PG || env.DATABASE_URL_PG_DBMATE) {
-    throw new Error("Use the root db:migrate command for a configured Postgres URL");
+    throw new Error("AUTO_MIGRATE is only supported for Aurora IAM without Postgres URL overrides");
   }
+
   const database = await auroraCredentials(env);
+  const sql = createSqlClient(database);
+  try {
+    // Hold the lock on a separate connection for the lifetime of the DBMate process.
+    await sql.begin(async (tx) => {
+      const [lock] =
+        await tx`SELECT pg_try_advisory_xact_lock(hashtext('devthropology.migrations')) AS acquired`;
+      if (!lock.acquired) throw new Error("Another deployment is running migrations");
+      await applyMigrations(database);
+    });
+  } finally {
+    await sql.end();
+  }
+}
+
+async function applyMigrations(database: DatabaseCredentials) {
   const dir = await mkdtemp(join(tmpdir(), "dbmate-"));
   try {
     const ca = join(dir, "ca.pem");

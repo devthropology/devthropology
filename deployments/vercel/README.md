@@ -16,7 +16,7 @@ Set `SESSION_SECRET` for SSR and `AUTH_PASSWORD_PEPPER` for the API. Preserve
 the existing values when moving an installation. Configure GitHub credentials
 and callback URLs as needed (see [setup](../../README.md)). Keep preview data,
 roles and secrets separate from production. **Previews can write application
-data** even though builds never run migrations.
+data** even though preview builds never run migrations.
 
 Choose one database configuration:
 
@@ -35,21 +35,20 @@ Choose one database configuration:
   the server certificate and hostname; `PG_PGSSLMODE` cannot disable this.
   It signs a new password per connection, not once per function instance.
 
-## Operator commands
+## Optional Aurora migrations
 
-Run from the repository root with the target variables exported in a trusted
-shell. These commands don't load the root `.env`. IAM requires a valid Vercel
-OIDC identity trusted by the target role, including when running locally.
+Builds skip migrations by default. To apply pending migrations automatically,
+set `AUTO_MIGRATE=true` **only in the production Vercel environment**. Enable
+Vercel system environment variables and allow the build to reach the existing
+Aurora database with a migration-authorized IAM identity. Leave both
+`DATABASE_URL_PG` and `DATABASE_URL_PG_DBMATE` unset. This option uses the
+same IAM role and database user as the API; leave it off if your runtime
+identity must not have schema privileges.
 
-- User provisioning: `pnpm --filter @devthropology/vercel run cli auth create-user --help`.
-  The same CLI supports the existing sync and backfill commands. An explicit
-  `--databaseUrl` on commands that support it always overrides IAM.
-- **Aurora migrations:** after verifying the target, use a migration-authorized
-  identity and run `pnpm --filter @devthropology/vercel run db:migrate:iam`.
-  This runs DBMate against the existing database only, using the same schema
-  directory as the root command. It refuses non-production Vercel environments
-  and configurations with either standard database URL set.
+The backend build runs DBMate before rollout, never on function startup.
+Preview, development and custom environments skip this step. Missing settings,
+a concurrent migration or a migration failure block the production build.
+A failed deployment does **not** undo applied migrations, and the previous
+version may still be serving traffic. Keep schema changes backward-compatible.
 
-No scheduler is installed. If replacing a deployment that defines Vercel cron
-jobs or runs migrations at build time, arrange those operations separately
-before cutover. Do not run two schedulers against the same database.
+No scheduler is installed. Arrange any scheduled jobs separately before cutover.

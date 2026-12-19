@@ -12,7 +12,8 @@
     "backend": {
       "root": "deployments/vercel/",
       "framework": "hono",
-      "entrypoint": "api.ts"
+      "entrypoint": "api.ts",
+      "buildCommand": "node --import tsx migrate.ts"
     }
   },
   "rewrites": [

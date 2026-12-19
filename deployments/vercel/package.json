@@ -2,10 +2,6 @@
   "name": "@devthropology/vercel",
   "private": true,
   "type": "module",
-  "scripts": {
-    "cli": "node --import tsx cli.ts",
-    "db:migrate:iam": "node --import tsx migrate.ts"
-  },
   "dependencies": {
     "@aws-sdk/rds-signer": "3.1152.0",
     "@devthropology/backend": "workspace:*",
