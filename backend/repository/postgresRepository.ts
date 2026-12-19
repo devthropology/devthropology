@@ -55,7 +55,6 @@ import {
   deleteOldFileSystem,
   deleteOldUserActivity,
   dropTempUserActivityTable,
-  getAllProcessedPullRequests,
   getAllUsers,
   getContributorAgeBuckets,
   getFileSystemNodeByPath,
@@ -63,7 +62,6 @@ import {
   getFileSystemPRs,
   getMergedPrTiming,
   getMergesByDay,
-  getOpenPullRequestsToSkip,
   getRecentPulls,
   getRenamedFilesForBackfill,
   getRepositoryInfo,
@@ -134,17 +132,12 @@ function buildBulkInsert(
 export class PostgresRepository implements IRepository {
   private sql: SqlClient;
   private readonly userCache = new Map<number, { dbId: number; type: string | null }>();
-  private org: string;
-  private repo: string;
+  private readonly org: string;
+  private readonly repo: string;
   private repoId: number | null = null;
 
   constructor(org: string, repo: string, sql: SqlClient) {
     this.sql = sql;
-    this.org = org;
-    this.repo = repo;
-  }
-
-  updateRepositoryDetails(org: string, repo: string): void {
     this.org = org;
     this.repo = repo;
   }
@@ -511,22 +504,6 @@ export class PostgresRepository implements IRepository {
       AND issue_type_id != $2
     `;
     const result = await this.sql.unsafe(query, [repoId, IssueType.PULL_REQUEST]);
-    return result.map((row) => Number(row.gh_issue_id));
-  }
-
-  async getOpenPullRequestsToSkip(userName: string, created: Date): Promise<number[]> {
-    const repoId = await this.getRepositoryId(this.org, this.repo);
-    const result = await this.sql.unsafe(getOpenPullRequestsToSkip, [
-      repoId,
-      userName,
-      created.toISOString(),
-    ]);
-    return result.map((row) => Number(row.gh_issue_id));
-  }
-
-  async getAllProcessedPullRequests(userName: string): Promise<number[]> {
-    const repoId = await this.getRepositoryId(this.org, this.repo);
-    const result = await this.sql.unsafe(getAllProcessedPullRequests, [repoId, userName]);
     return result.map((row) => Number(row.gh_issue_id));
   }
 

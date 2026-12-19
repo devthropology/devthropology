@@ -3,48 +3,42 @@ import { deepStrictEqual as assertEquals, ok as assert } from "node:assert/stric
 import { getTestDatabase } from "../testUtils/testDatabase.ts";
 import { RepositoryRepository } from "./repositoryRepository.ts";
 import { createSqlClient } from "./sqlClient.ts";
-import { SyncRepository } from "./syncRepository.ts";
 import { SyncCronRepository } from "./syncCronRepository.ts";
 
 describe("SyncCronRepository", () => {
   let syncCronRepository: SyncCronRepository;
-  let syncRepository: SyncRepository;
   let repositoryRepository: RepositoryRepository;
-  let connectionString: string;
-  let cleanupSql: ReturnType<typeof createSqlClient>;
+  let sql: ReturnType<typeof createSqlClient>;
   let createdRepositoryIds: number[];
   let createdApiKeys: string[];
 
   beforeEach(async () => {
     const testDb = await getTestDatabase();
-    connectionString = testDb.connectionString;
-    cleanupSql = createSqlClient(connectionString);
-    syncCronRepository = new SyncCronRepository(createSqlClient(connectionString));
-    syncRepository = new SyncRepository(createSqlClient(connectionString));
-    repositoryRepository = new RepositoryRepository(createSqlClient(connectionString));
+    sql = createSqlClient(testDb.connectionString);
+    syncCronRepository = new SyncCronRepository(sql);
+    repositoryRepository = new RepositoryRepository(sql);
     createdRepositoryIds = [];
     createdApiKeys = [];
   });
 
   afterEach(async () => {
     if (createdRepositoryIds.length > 0) {
-      await cleanupSql`
+      await sql`
         DELETE FROM repository
-        WHERE repository_id IN ${cleanupSql(createdRepositoryIds)}
+        WHERE repository_id IN ${sql(createdRepositoryIds)}
       `;
     }
 
     if (createdApiKeys.length > 0) {
-      await cleanupSql`
+      await sql`
         DELETE FROM sync_api_keys
-        WHERE api_key IN ${cleanupSql(createdApiKeys)}
+        WHERE api_key IN ${sql(createdApiKeys)}
       `;
     }
 
     await syncCronRepository.close();
-    await syncRepository.close();
     await repositoryRepository.close();
-    await cleanupSql.end({ timeout: 1 });
+    await sql.end({ timeout: 1 });
   });
 
   it("stores cron repositories, api key mappings, and latest runs", async () => {
@@ -59,10 +53,11 @@ describe("SyncCronRepository", () => {
     createdRepositoryIds.push(repoA.repository_id, repoB.repository_id);
 
     const apiKeyValue = `token-${crypto.randomUUID()}`;
-    const key = await syncRepository.insertApiKey({
-      apiKey: apiKeyValue,
-      ghUsername: `gh-${crypto.randomUUID()}`,
-    });
+    const [key] = await sql`
+      INSERT INTO sync_api_keys (api_key, gh_username)
+      VALUES (${apiKeyValue}, ${`gh-${crypto.randomUUID()}`})
+      RETURNING sync_api_key_id::int
+    `;
     createdApiKeys.push(apiKeyValue);
 
     const cronRepoA = await syncCronRepository.upsertRepository({

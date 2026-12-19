@@ -1105,36 +1105,6 @@ ORDER BY
     i.created_at DESC, i.issue_id DESC;
 `;
 
-export const getOpenPullRequestsToSkip = `
-SELECT
-    gh_issue_id
-FROM
-    issue
-LEFT JOIN
-    pull_request pr USING (issue_id)
-JOIN
-    "user" USING (user_id)
-WHERE
-    repository_id = $1
-    AND gh_login = $2
-    AND (state = 'open' AND created_at > $3)
-`;
-
-export const getAllProcessedPullRequests = `
-SELECT
-    gh_issue_id
-FROM
-    issue
-LEFT JOIN
-    pull_request pr USING (issue_id)
-JOIN
-    "user" USING (user_id)
-WHERE
-    repository_id = $1
-    AND gh_login = $2
-    AND closed_at IS NOT NULL
-`;
-
 export const getUserActivity = `
 SELECT
     user_id,

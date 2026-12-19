@@ -15,7 +15,6 @@ import {
 } from "../models/gh/comment.ts";
 import { PullRequestNumberSchema } from "../models/gh/pullRequestNumber.ts";
 import { State } from "../models/gh/state.ts";
-import { PullRequestSearch, PullRequestSearchSchema } from "../models/gh/pullRequestSearch.ts";
 import { File, FileSchema } from "../models/gh/file.ts";
 import { BasicIssue, BasicIssueSchema, HydratedIssue } from "../models/gh/issue.ts";
 import { NotFound } from "../models/errors/notFound.ts";
@@ -394,36 +393,6 @@ export class GhApi {
     }
 
     return items;
-  }
-
-  async getPullRequestNumbersByUser(author: string): Promise<number[]> {
-    const perPage = 100;
-    let oldestSeenPr = new Date();
-    const searchResults: PullRequestSearch[] = [];
-    while (true) {
-      const encodedQuery = encodeURI(
-        `author:${author} repo:${this.owner}/${this.repo} created:<${oldestSeenPr.toISOString()}`,
-      );
-      const url = `${this.baseUrl}/search/issues?q=${encodedQuery}&per_page=${perPage}`;
-
-      const response = await this.request(url);
-      if (response.status != 200) {
-        const body = await response.text();
-        throw new Error(response.status + " with message " + body);
-      }
-
-      const json = await response.json();
-      const schema = PullRequestSearchSchema.parse(json);
-      searchResults.push(schema);
-      if (schema.items.length < perPage) {
-        break;
-      }
-
-      oldestSeenPr = schema.items.reduce((oldest, item) => {
-        return new Date(item.created_at) < new Date(oldest.created_at) ? item : oldest;
-      }).created_at;
-    }
-    return searchResults.flatMap((result) => result.items.map((item) => item.number));
   }
 
   async getRateLimit(): Promise<RateLimit> {

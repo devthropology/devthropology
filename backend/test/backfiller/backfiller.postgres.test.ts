@@ -178,7 +178,7 @@ describe("Backfiller with PostgreSQL", () => {
         trendsRepository,
       });
 
-      await backfiller.backfillFromLatest(3);
+      await backfiller.syncPullRequests({ mode: "LATEST", count: 3 });
 
       const testrepo = new PostgresRepository("org", "repo", sql);
       const closedIssues = await testrepo.getClosedIssues();
@@ -225,7 +225,7 @@ describe("Backfiller with PostgreSQL", () => {
           r.endpoint.includes("/issues/1/comments?"),
         ).response[0].node_id,
       ).toBe("PRR_kwDOBqLpXs38bMxk");
-      await backfiller.backfillFromLatest(3);
+      await backfiller.syncPullRequests({ mode: "LATEST", count: 3 });
       expect(
         (await readdir(directory, { recursive: true }))
           .filter((f) => f.endsWith(".json.zst"))
@@ -267,7 +267,7 @@ describe("Backfiller with PostgreSQL", () => {
           trendsRepository: new TrendsRepository(sql),
         });
 
-        await backfiller.backfillFromLatest(1);
+        await backfiller.syncPullRequests({ mode: "LATEST", count: 1 });
 
         const comments = await sql.unsafe<{ body: string }[]>(
           "SELECT body FROM issue_comment WHERE gh_issue_comment_id = $1",
@@ -297,7 +297,7 @@ describe("Backfiller with PostgreSQL", () => {
         trendsRepository,
       });
 
-      await backfiller.backfillFromLatest(1);
+      await backfiller.syncPullRequests({ mode: "LATEST", count: 1 });
 
       const testrepo = new PostgresRepository("org", "repo", sql);
       const closedIssues = await testrepo.getClosedIssues();
@@ -406,7 +406,7 @@ describe("Backfiller with PostgreSQL", () => {
         trendsRepository,
       });
 
-      await backfiller.backfillFromLatest(1);
+      await backfiller.syncPullRequests({ mode: "LATEST", count: 1 });
 
       const repositoryDetails = await repo.getRepositoryDetails();
       const repositoryId = repositoryDetails[0].repository_id;
@@ -471,7 +471,10 @@ describe("Backfiller with PostgreSQL", () => {
         trendsRepository: new TrendsRepository(sql),
       });
 
-      const progress = await backfiller.backfillFromLatestPullRequestsWithResult(3);
+      const progress = await backfiller.syncPullRequests({
+        mode: "LATEST_PULL_REQUESTS",
+        count: 3,
+      });
       expect(progress.processedCount).toBe(3);
       const repoId = await repo.getRepositoryId("org", "repo");
       const rows = await sql`
@@ -498,7 +501,7 @@ describe("Backfiller with PostgreSQL", () => {
       expect((await repo.getRepositoryOverview(repoId))?.total_prs).toBe(1);
 
       getFullIssue.mockClear();
-      await backfiller.backfillFromLatest(3);
+      await backfiller.syncPullRequests({ mode: "LATEST", count: 3 });
       expect(getFullIssue).not.toHaveBeenCalled();
     });
 
@@ -572,7 +575,7 @@ describe("Backfiller with PostgreSQL", () => {
         trendsRepository,
       });
 
-      await backfiller.backfillFromLatest(1);
+      await backfiller.syncPullRequests({ mode: "LATEST", count: 1 });
 
       const testrepo = new PostgresRepository("org", "repo", sql);
       const closedIssues = await testrepo.getClosedIssues();
@@ -614,7 +617,7 @@ describe("Backfiller with PostgreSQL", () => {
         trendsRepository,
       });
 
-      await backfiller.backfillFromLatest(1);
+      await backfiller.syncPullRequests({ mode: "LATEST", count: 1 });
 
       const testrepo = new PostgresRepository("org", "repo", sql);
       const closedIssues = await testrepo.getClosedIssues();
@@ -656,7 +659,7 @@ describe("Backfiller with PostgreSQL", () => {
         trendsRepository,
       });
 
-      await backfiller.backfillFromLatest(1);
+      await backfiller.syncPullRequests({ mode: "LATEST", count: 1 });
 
       const testrepo = new PostgresRepository("org", "repo", sql);
       const closedIssues = await testrepo.getClosedIssues();

@@ -26,7 +26,6 @@ export type DbRow = Record<string, unknown>;
 
 export interface IRepository {
   close(): Promise<void>;
-  updateRepositoryDetails(org: string, repo: string): void;
   getRepositoryDetails(): Promise<RepositoryDetails[]>;
   getOrCreateUsers(users: User[]): Promise<Map<number, number>>;
   collectUniqueUsers(issue: HydratedIssue): User[];
@@ -34,8 +33,6 @@ export interface IRepository {
   getLowestIssueId(): Promise<number>;
   getClosedIssues(): Promise<number[]>;
   getOpenNonPullRequestIssues(): Promise<number[]>;
-  getOpenPullRequestsToSkip(userName: string, created: Date): Promise<number[]>;
-  getAllProcessedPullRequests(userName: string): Promise<number[]>;
   getFullIssue(ghIssueNumber: number): Promise<FullIssue | FullPullRequest>;
   getIssue(ghIssueNumber: number): Promise<DbRow>;
   getReviewerStats(

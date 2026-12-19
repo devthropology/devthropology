@@ -31,7 +31,6 @@ strictEqual(parseEnv("BASE=value\nEXPANDED=$BASE", {}).EXPANDED, "value");
 let dispatched = false;
 const unexpected = () => Promise.reject(new Error("Unexpected CLI action"));
 await createCli({
-  backfill: unexpected,
   createUser: unexpected,
   enhancedStats: unexpected,
   syncCron: (options) => {

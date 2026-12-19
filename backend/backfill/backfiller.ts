@@ -35,6 +35,11 @@ export interface BackfillLogEvent {
   timestamp: string;
 }
 
+export type PullRequestSyncOptions = { count: number } & (
+  | { mode: "LATEST" | "LAST_SEEN" }
+  | { mode: "LATEST_PULL_REQUESTS"; startIssueNumber?: number }
+);
+
 export interface BackfillProgress {
   requestedCount: number;
   processedCount: number;
@@ -300,10 +305,10 @@ export class Backfiller {
     await Promise.all(parallelTasks);
   }
 
-  private async withArchiveUploads<T>(operation: () => Promise<T>): Promise<T> {
-    let outcome: { ok: true; value: T } | { ok: false; error: unknown };
+  async syncPullRequests(options: PullRequestSyncOptions): Promise<BackfillProgress> {
+    let outcome: { ok: true; progress: BackfillProgress } | { ok: false; error: unknown };
     try {
-      outcome = { ok: true, value: await operation() };
+      outcome = { ok: true, progress: await this.runPullRequestSync(options) };
     } catch (error) {
       outcome = { ok: false, error };
     }
@@ -313,10 +318,11 @@ export class Backfiller {
       const uploadStartedAt = Date.now();
       try {
         const uploaded = await this.archive.uploadPending();
-        if (uploaded > 0)
+        if (uploaded > 0) {
           this.log(
             `Uploaded ${uploaded} GitHub archives to S3/R2 in ${this.formatDuration(Date.now() - uploadStartedAt)}`,
           );
+        }
       } catch (error) {
         this.logError(
           `${outcome.ok ? "Sync processing completed; " : ""}GitHub archive upload failed after ${this.formatDuration(Date.now() - uploadStartedAt)}; pending files retained`,
@@ -326,77 +332,30 @@ export class Backfiller {
       }
     }
     if (!outcome.ok) throw outcome.error;
-    return outcome.value;
+    return outcome.progress;
   }
 
-  async forUsers(...users: string[]) {
-    return this.withArchiveUploads(() => this.forUsersInternal(users));
-  }
-
-  private async forUsersInternal(users: string[]) {
-    const startingLimit = await this.printRateLimit();
-    for (const user of users) {
-      const pullRequestNumbersByUser = (await this.getPrsToProcess(user)).slice(0, 5);
-      this.log("Processing user " + user + " with " + pullRequestNumbersByUser.length + " PRs");
-      for (let i = 0; i < pullRequestNumbersByUser.length; i++) {
-        await this.processIssue(pullRequestNumbersByUser[i]);
-        if (i % 10 === 0 && i > 0) {
-          this.log("Processed PRs " + i + "/" + pullRequestNumbersByUser.length);
-        }
+  private async prepareSync(options: PullRequestSyncOptions) {
+    const { count, mode } = options;
+    if (mode === "LAST_SEEN") {
+      this.log("Loading lowest synced issue from database...");
+      const startedAt = Date.now();
+      const lowest = await this.repo.getLowestIssueId();
+      const duration = this.formatDuration(Date.now() - startedAt);
+      if (lowest > 1) {
+        this.log(
+          `Resuming backward from #${lowest - 1} (up to ${count.toLocaleString()} issues, loaded in ${duration})...`,
+        );
+      } else if (lowest === 0) {
+        this.log(`No issues synced yet (loaded in ${duration})`);
+      } else {
+        this.log(`No earlier issues to sync before #${lowest} (loaded in ${duration})`);
       }
+      return { start: lowest - 1, skip: new Set<number>() };
     }
 
-    const endLimit = await this.printRateLimit();
-    this.log("Rate limit used: " + (startingLimit - endLimit));
-    //  this.repo.close();
-  }
-
-  async backfillFromLatest(maxRecordsToProcess: number) {
-    await this.backfillFromLatestInternal(maxRecordsToProcess, {
-      skipOpenNonPullRequests: false,
-    });
-  }
-
-  async backfillFromLatestPullRequests(maxRecordsToProcess: number) {
-    await this.backfillFromLatestInternal(maxRecordsToProcess, {
-      skipOpenNonPullRequests: true,
-    });
-  }
-
-  async backfillFromLatestPullRequestsWithResult(
-    maxRecordsToProcess: number,
-  ): Promise<BackfillProgress> {
-    return await this.backfillFromLatestInternal(maxRecordsToProcess, {
-      skipOpenNonPullRequests: true,
-    });
-  }
-
-  async backfillFromLatestPullRequestsStartingAt(
-    startIssueNumber: number,
-    maxRecordsToProcess: number,
-  ): Promise<BackfillProgress> {
-    return await this.backfillFromLatestInternal(maxRecordsToProcess, {
-      skipOpenNonPullRequests: true,
-      startIssueNumber,
-    });
-  }
-
-  private async backfillFromLatestInternal(
-    maxRecordsToProcess: number,
-    options: { skipOpenNonPullRequests: boolean; startIssueNumber?: number },
-  ): Promise<BackfillProgress> {
-    return this.withArchiveUploads(() => this.backfillFromLatestRun(maxRecordsToProcess, options));
-  }
-
-  private async backfillFromLatestRun(
-    maxRecordsToProcess: number,
-    options: { skipOpenNonPullRequests: boolean; startIssueNumber?: number },
-  ): Promise<BackfillProgress> {
-    const startingLimit = await this.printRateLimit();
-    let latestIssue: number;
-    if (options.startIssueNumber !== undefined) {
-      latestIssue = options.startIssueNumber;
-    } else {
+    let latestIssue = mode === "LATEST_PULL_REQUESTS" ? options.startIssueNumber : undefined;
+    if (latestIssue === undefined) {
       this.log("Fetching latest issue number from GitHub...");
       const latestIssueStart = Date.now();
       latestIssue = await this.api.getMostRecentIssue();
@@ -411,7 +370,7 @@ export class Backfiller {
     const processed = new Set<number>(closedIssues);
 
     const loadedParts = [`${closedIssues.length.toLocaleString()} closed issues`];
-    if (options.skipOpenNonPullRequests) {
+    if (mode === "LATEST_PULL_REQUESTS") {
       const openNonPullRequests = await this.repo.getOpenNonPullRequestIssues();
       for (const issueId of openNonPullRequests) {
         processed.add(issueId);
@@ -421,30 +380,30 @@ export class Backfiller {
     this.log(
       `Loaded ${loadedParts.join(" and ")} (${this.formatDuration(Date.now() - loadSyncedStart)})`,
     );
-    this.log(
-      `Syncing backward from #${latestIssue} (up to ${maxRecordsToProcess.toLocaleString()} issues)...`,
-    );
+    this.log(`Syncing backward from #${latestIssue} (up to ${count.toLocaleString()} issues)...`);
+    return { start: latestIssue, skip: processed };
+  }
 
+  private async runPullRequestSync(options: PullRequestSyncOptions): Promise<BackfillProgress> {
+    const startingLimit = await this.printRateLimit();
+    const { start, skip } = await this.prepareSync(options);
     let recordsProcessed = 0;
-    let hitRateLimit = false;
     let nextStartIssueNumber: number | null = null;
+    let skippedCount = 0;
     const skippedIssues: number[] = [];
-    for (let i = latestIssue; i > 0; i--) {
-      if (processed.has(i)) {
+    for (let i = start; i > 0 && recordsProcessed < options.count; i--) {
+      if (skip.has(i)) {
+        skippedCount++;
         skippedIssues.push(i);
         continue;
       }
       this.printSkippedIssues(skippedIssues);
-      if (recordsProcessed >= maxRecordsToProcess) {
-        break;
-      }
       try {
         await this.processIssue(i);
         recordsProcessed++;
       } catch (e) {
         if (e instanceof GithubArchiveError) throw e;
         if (e instanceof RateExceededError) {
-          hitRateLimit = true;
           nextStartIssueNumber = i;
           this.logError("Aborting: " + e.message);
         } else {
@@ -467,78 +426,16 @@ export class Backfiller {
     // Print consolidated timing summary
     this.printTimingSummary("Total Processing", timingStart, timingSummary);
 
-    //  this.repo.close();
     const endLimit = await this.printRateLimit();
     this.log("Rate limit used: " + (startingLimit - endLimit));
-    this.log(`Records processed: ${recordsProcessed} Skipped: ${skippedIssues.length}`);
+    this.log(`Records processed: ${recordsProcessed} Skipped: ${skippedCount}`);
 
     return {
-      requestedCount: maxRecordsToProcess,
+      requestedCount: options.count,
       processedCount: recordsProcessed,
-      hitRateLimit,
+      hitRateLimit: nextStartIssueNumber !== null,
       nextStartIssueNumber,
     };
-  }
-
-  async backfillFromLastProcessed(maxRecordsToProcess: number) {
-    return this.withArchiveUploads(() =>
-      this.backfillFromLastProcessedInternal(maxRecordsToProcess),
-    );
-  }
-
-  private async backfillFromLastProcessedInternal(maxRecordsToProcess: number) {
-    const startingLimit = await this.printRateLimit();
-
-    this.log("Loading lowest synced issue from database...");
-    const lowestIssueStart = Date.now();
-    const lastProcessedIssue = await this.repo.getLowestIssueId();
-    const lowestIssueDuration = this.formatDuration(Date.now() - lowestIssueStart);
-    if (lastProcessedIssue > 1) {
-      this.log(
-        `Resuming backward from #${lastProcessedIssue - 1} (up to ${maxRecordsToProcess.toLocaleString()} issues, loaded in ${lowestIssueDuration})...`,
-      );
-    } else if (lastProcessedIssue === 0) {
-      this.log(`No issues synced yet (loaded in ${lowestIssueDuration})`);
-    } else {
-      this.log(
-        `No earlier issues to sync before #${lastProcessedIssue} (loaded in ${lowestIssueDuration})`,
-      );
-    }
-
-    let recordsProcessed = 0;
-    for (let i = lastProcessedIssue - 1; i > 0; i--) {
-      if (recordsProcessed >= maxRecordsToProcess) {
-        break;
-      }
-      try {
-        await this.processIssue(i);
-        recordsProcessed++;
-      } catch (e) {
-        if (e instanceof GithubArchiveError) throw e;
-        if (e instanceof RateExceededError) {
-          this.logError("Aborting: " + e.message);
-        } else {
-          this.logError("Unknown error for issue " + i, e);
-        }
-        break;
-      }
-    }
-
-    const timingStart = Date.now();
-    const timingSummary = new Map<string, number>();
-    await this.timeOperation(
-      "User activity update",
-      () => this.repo.updateUserActivity(),
-      timingSummary,
-    );
-    await this.runPostProcessing(timingSummary);
-
-    // Print consolidated timing summary
-    this.printTimingSummary("Total Processing", timingStart, timingSummary);
-
-    const endLimit = await this.printRateLimit();
-    this.log("Rate limit used: " + (startingLimit - endLimit));
-    this.log(`Records processed: ${recordsProcessed}`);
   }
 
   private printSkippedIssues(skippedIssues: number[]): void {
@@ -620,20 +517,6 @@ export class Backfiller {
     const prettyDate = issue.created_at.toLocaleDateString("en-US", options);
     this.printStopwatch(stopWatch, `Issue ${num} (${prettyDate})`);
     this.log();
-  }
-
-  private async getPrsToProcess(userName: string): Promise<number[]> {
-    const allPrsForUser = await this.api.getPullRequestNumbersByUser(userName);
-    const allPrsSet = new Set(allPrsForUser);
-
-    const processedPrs = await this.repo.getAllProcessedPullRequests(userName);
-    processedPrs.forEach((processedPr) => allPrsSet.delete(processedPr));
-
-    const daysAgo = new Date();
-    daysAgo.setDate(daysAgo.getDate() - 1);
-    const openPrsToSkip = await this.repo.getOpenPullRequestsToSkip(userName, daysAgo);
-    openPrsToSkip.forEach((openPr) => allPrsSet.delete(openPr));
-    return Array.from(allPrsSet);
   }
 
   private async printRateLimit(): Promise<number> {

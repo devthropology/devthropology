@@ -13,7 +13,6 @@
     "start:prod": "pnpm --filter @devthropology/frontend start:self-hosted",
     "cli": "node --import tsx backend/cli.ts",
     "devthropology": "node backend/cli/devthropology.mjs",
-    "cron:backfill": "pnpm --filter @devthropology/backend cron:backfill",
     "cron:sync": "pnpm --filter @devthropology/backend cron:sync",
     "db:new": "DBMATE_MIGRATIONS_DIR=backend/schema_migrations/postgres dbmate --env DATABASE_URL_PG_DBMATE new",
     "db:migrate": "DBMATE_MIGRATIONS_DIR=backend/schema_migrations/postgres DBMATE_NO_DUMP_SCHEMA=1 dbmate --env DATABASE_URL_PG_DBMATE up",

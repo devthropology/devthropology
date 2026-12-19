@@ -1,21 +1,8 @@
-import { githubArchiveFromEnv } from "./features/githubArchive/githubArchiveService.ts";
 import process, { env } from "node:process";
-import {
-  type BackfillOptions,
-  createCli,
-  type CreateUserOptions,
-  type EnhancedStatsOptions,
-  normalizeCliArgs,
-} from "./cli/commands.ts";
-import { Backfiller } from "./backfill/backfiller.ts";
-import { GhApi } from "./api/ghApi.ts";
-import { PostgresRepository } from "./repository/postgresRepository.ts";
+import { createCli, type CreateUserOptions, type EnhancedStatsOptions } from "./cli/commands.ts";
 import { createSqlClient } from "./repository/sqlClient.ts";
-import { PostgresComputedUserMetricsRepository } from "./repository/postgresComputedUserMetricsRepository.ts";
-import { PostgresUserRelationshipRepository } from "./repository/postgresUserRelationshipRepository.ts";
 import { PostgresAuthRepository } from "./repository/postgresAuthRepository.ts";
 import { AuthenticationIdentityService } from "./services/authenticationIdentityService.ts";
-import { UserRelationshipService } from "./services/userRelationshipService.ts";
 import { loadEnv } from "./util/loadEnv.ts";
 import { PostgresBackfillRepository } from "./repository/postgresBackfillRepository.ts";
 import { EnhancedStatsBackfiller } from "./backfill/enhancedStatsBackfiller.ts";
@@ -23,14 +10,8 @@ import { RepositoryRepository } from "./repository/repositoryRepository.ts";
 import { runSyncCron } from "./cron/syncCron.ts";
 import { isTransientDatabaseConnectionError } from "./util/isTransientDatabaseConnectionError.ts";
 import { sleep } from "./util/sleep.ts";
-import { TrendsRepository } from "./features/trends/trendsRepository.ts";
 
 await loadEnv();
-
-type BackfillContext = {
-  backfiller: Backfiller;
-  cleanup: () => Promise<void>;
-};
 
 type AuthContext = {
   identityService: AuthenticationIdentityService;
@@ -51,46 +32,6 @@ function parseRepo(repo: string): { org: string; repoName: string } {
   }
 
   return { org, repoName };
-}
-
-function getBackfillContext(
-  repo: string,
-  username: string,
-  databaseUrl: string | undefined,
-  ghToken: string,
-): BackfillContext {
-  const orgName = repo.split("/")[0];
-  const repoName = repo.split("/")[1];
-  const connectionString = databaseUrl ?? env.DATABASE_URL_PG;
-
-  if (!connectionString) {
-    console.error("DATABASE_URL_PG must be provided via --databaseUrl or environment variable");
-    process.exit(1);
-  }
-
-  const sql = createSqlClient(connectionString);
-  const repoInstance = new PostgresRepository(orgName, repoName, sql);
-  const computedUserMetricsRepository = new PostgresComputedUserMetricsRepository(sql);
-  const userRelationshipRepository = new PostgresUserRelationshipRepository(sql);
-  const userRelationshipService = new UserRelationshipService(userRelationshipRepository);
-  const api = new GhApi(orgName, repoName, username, ghToken);
-
-  const backfiller = new Backfiller(api, repoInstance, {
-    archive: githubArchiveFromEnv({ owner: orgName, name: repoName }),
-    computedUserMetricsRepository,
-    userRelationshipService,
-    trendsRepository: new TrendsRepository(sql),
-  });
-
-  const cleanup = async () => {
-    await Promise.all([
-      repoInstance.close(),
-      computedUserMetricsRepository.close(),
-      sql.end({ timeout: 1 }),
-    ]);
-  };
-
-  return { backfiller, cleanup };
 }
 
 function getAuthContext(): AuthContext {
@@ -140,30 +81,6 @@ function getEnhancedStatsBackfillContext(
   };
 
   return { backfiller, repositoryRepository, cleanup };
-}
-
-async function backfill(options: BackfillOptions, users: string[]) {
-  const { all, allLastSeen, repo, username, databaseUrl, ghToken } = options;
-  const { backfiller, cleanup } = getBackfillContext(repo, username, databaseUrl, ghToken);
-
-  try {
-    if (all) {
-      console.log(`Backfilling all data for repo ${repo}...`);
-      await backfiller.backfillFromLatest(2000);
-      return;
-    }
-
-    if (allLastSeen) {
-      console.log(`Backfilling all data for repo ${repo} starting with last seen...`);
-      await backfiller.backfillFromLastProcessed(2000);
-      return;
-    }
-
-    console.log(`Backfilling data for users ${users.join(", ")} for repo ${repo}...`);
-    await backfiller.forUsers(...users);
-  } finally {
-    await cleanup();
-  }
 }
 
 async function createUser(options: CreateUserOptions) {
@@ -313,8 +230,5 @@ async function syncCron(options: { databaseUrl?: string }) {
 }
 
 if (import.meta.main) {
-  await createCli({ backfill, createUser, enhancedStats, syncCron }).parseAsync(
-    normalizeCliArgs(process.argv.slice(2)),
-    { from: "user" },
-  );
+  await createCli({ createUser, enhancedStats, syncCron }).parseAsync();
 }

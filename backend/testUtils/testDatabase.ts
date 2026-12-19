@@ -251,7 +251,7 @@ async function initializeSeededTemplate(connectionString: string) {
       trendsRepository: new TrendsRepository(sql),
       repositoryContributorsRepository: new RepositoryContributorsRepository(sql),
     });
-    await backfiller.backfillFromLatest(testRepo.maxRecords);
+    await backfiller.syncPullRequests({ mode: "LATEST", count: testRepo.maxRecords });
     console.log(`✅ Tailscale fixture loaded (${(performance.now() - start).toFixed(1)}ms)`);
   } finally {
     await sql.end({ timeout: 1 });
