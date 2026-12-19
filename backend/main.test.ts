@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { Backfiller } from "./backfill/backfiller.ts";
 import { createApp } from "./main.ts";
+import * as timers from "./util/sleep.ts";
 import { FileSystemTreeResponseSchema } from "../shared/models/fileSystemTree.ts";
 import { getTestDatabase } from "./testUtils/testDatabase.ts";
 import { AuthenticationService } from "./authenticationService.ts";
@@ -119,6 +120,8 @@ describe("Backend E2E Tests", () => {
         await identity.createUser(username, "hunter2!", "superuser");
         const login = await identity.authenticateWithPassword(username, "hunter2!");
         if (!login) throw new Error("Expected login to succeed");
+        // No EventSource client needs the grace period after the terminal event.
+        using _closeDelay = vi.spyOn(timers, "sleep").mockResolvedValueOnce(undefined);
         const response = await app.request(path, {
           headers: { Cookie: `auth-token=${login.token}` },
         });
