@@ -16,6 +16,12 @@ import {
   type ChangesQuery,
   type ChangesResponse,
 } from "../../../shared/models/changes";
+import {
+  classificationSummarySchema,
+  classifierVersion,
+} from "../../../shared/models/prClassification";
+import { label } from "../components/changes/classificationLabels";
+import { ClassificationCells } from "../components/changes/ClassificationCells";
 import { SelectedChange } from "../components/changes/SelectedChange";
 import { ReportUserFilter } from "../components/reports/ReportUserFilter";
 import { EnhancedDateRangePicker } from "../components/ui/EnhancedDateRangePicker";
@@ -54,10 +60,16 @@ const columns: { key: ChangesQuery["sort"]; label: string; className: string }[]
   { key: "merged", label: "Merged", className: "hidden text-right sm:table-cell" },
 ];
 
-type Props = { query: ChangesQuery; result: ChangesResponse; repository: RepositoryDetails };
+type Props = {
+  canClassify: boolean;
+  query: ChangesQuery;
+  result: ChangesResponse;
+  repository: RepositoryDetails;
+};
 
-export function ChangesPage({ query, result, repository }: Props) {
+export function ChangesPage({ query, result, repository, canClassify }: Props) {
   const [params, setParams] = useSearchParams();
+  const classification = canClassify && query.table === "classification";
   const navigation = useNavigation();
   const pending = navigation.location;
   // Toggle against the pending URL so rapid multi-select clicks accumulate.
@@ -71,12 +83,14 @@ export function ChangesPage({ query, result, repository }: Props) {
     () => ({ from: parseDateParam(startDate), to: parseDateParam(endDate) }),
     [startDate, endDate],
   );
+  const coverage = result.coverage;
   const first = (page - 1) * changesPageSize;
   const last = first + result.rows.length;
 
   function openChange(number: number) {
     const next = new URLSearchParams(params);
     next.set("pr", String(number));
+    if (classification) next.set("view", "classification");
     setParams(next, { state: { preserveContentScroll: true } });
   }
 
@@ -84,6 +98,7 @@ export function ChangesPage({ query, result, repository }: Props) {
     const next = new URLSearchParams(filters);
     next.delete("page");
     next.delete("pr");
+    next.delete("view");
     for (const [key, value] of Object.entries(changes)) {
       if (value) next.set(key, value);
       else next.delete(key);
@@ -104,12 +119,18 @@ export function ChangesPage({ query, result, repository }: Props) {
 
   return (
     <div className="min-w-0 space-y-4 pb-6">
-      <SelectedChange repository={repository} result={result} page={page} />
+      <SelectedChange
+        canClassify={canClassify}
+        repository={repository}
+        result={result}
+        page={page}
+      />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-baseline gap-3">
           <h1 className="text-2xl font-semibold tracking-tight text-white">Changes</h1>
           <span className="text-sm text-gray-400" aria-live="polite">
-            {count(result.total)} merged {result.total === 1 ? "PR" : "PRs"}
+            {count(result.total)} {query.purpose || query.effect ? "matching" : "merged"}{" "}
+            {result.total === 1 ? "PR" : "PRs"}
           </span>
           {pending && (
             <Loader2 className="h-4 w-4 animate-spin text-blue-400" aria-label="Loading changes" />
@@ -194,16 +215,130 @@ export function ChangesPage({ query, result, repository }: Props) {
           {selected.length + Number(!!query.q) > 1 && (
             <button
               className="text-blue-400 hover:underline"
-              onClick={() => update({ users: "", teams: "", q: "" })}
+              onClick={() => update({ users: "", teams: "", q: "", purpose: "", effect: "" })}
             >
               Clear filters
             </button>
           )}
         </div>
       )}
+      {canClassify && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div
+            role="group"
+            aria-label="Changes table"
+            className="flex gap-1 rounded-lg bg-black/20 p-1 text-sm font-medium"
+          >
+            {["Overview", "Classification"].map((name) => (
+              <button
+                key={name}
+                aria-pressed={classification === (name === "Classification")}
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  if (name === "Classification") next.set("table", "classification");
+                  else {
+                    next.delete("table");
+                    next.delete("purpose");
+                    next.delete("effect");
+                    if (query.purpose || query.effect) next.delete("page");
+                  }
+                  setParams(next);
+                }}
+                className="rounded-md px-3 py-1.5 text-gray-400 hover:text-white focus-visible:outline-blue-400 aria-pressed:bg-white/10 aria-pressed:text-white"
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          {classification && coverage && (
+            <div
+              className="flex items-center gap-2 text-xs tabular-nums text-gray-400"
+              aria-live="polite"
+              title="Coverage before filtering by classification"
+            >
+              <span className="h-1.5 w-20 overflow-hidden rounded-full bg-white/10">
+                <span
+                  className="block h-full bg-blue-400"
+                  style={{
+                    width: `${coverage.total ? (100 * coverage.classified) / coverage.total : 0}%`,
+                  }}
+                />
+              </span>
+              {count(coverage.classified)} of {count(coverage.total)} classified ·{" "}
+              {classifierVersion}
+            </div>
+          )}
+          {classification && (
+            <details className="text-xs text-gray-400 open:basis-full">
+              <summary className="cursor-pointer text-blue-400 hover:underline focus-visible:outline-blue-300">
+                How to read these labels
+              </summary>
+              <p className="mt-2 max-w-3xl leading-relaxed">
+                <strong className="text-gray-200">Purpose</strong> is why the PR was written.{" "}
+                <strong className="text-gray-200">Runtime effect</strong> is what the code changes,
+                not whether it has shipped. “Internal” means operations change without changing what
+                callers get. “Mixed” flags a separate behavior change alongside the main work.
+                Complexity describes the implementation, not effort. Test changes cover this PR
+                only.
+              </p>
+            </details>
+          )}
+        </div>
+      )}
       {/* Several columns move into the row summary on small screens. Keep their sort controls available. */}
-      <div className="flex items-center gap-2 text-sm text-gray-400 lg:hidden">
-        <label htmlFor="change-sort">Sort by</label>
+      <div
+        className={`flex flex-wrap items-center gap-2 text-sm text-gray-400 ${classification ? "" : "lg:hidden"}`}
+      >
+        {classification && (
+          <>
+            <select
+              aria-label="Classification status or purpose"
+              className="rounded border border-white/20 bg-gray-900 px-2 py-1 text-white"
+              value={query.purpose ?? ""}
+              onChange={({ target: { value } }) =>
+                update(
+                  value === "unclassified" ? { purpose: value, effect: "" } : { purpose: value },
+                )
+              }
+            >
+              <option value="">All PRs</option>
+              <option value="classified">Classified only</option>
+              <option value="unclassified">Not classified</option>
+              <optgroup label="Purpose">
+                {classificationSummarySchema.shape.purpose.options.map((value) => (
+                  <option key={value} value={value}>
+                    {label(value)}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+            <select
+              aria-label="Runtime effect"
+              className="rounded border border-white/20 bg-gray-900 px-2 py-1 text-white disabled:text-gray-500"
+              disabled={query.purpose === "unclassified"}
+              value={query.effect ?? ""}
+              onChange={({ target: { value } }) => update({ effect: value })}
+            >
+              <option value="">All runtime effects</option>
+              {classificationSummarySchema.shape.runtimeEffect.options.map((value) => (
+                <option key={value} value={value}>
+                  {label(value)}
+                </option>
+              ))}
+            </select>
+            {(query.purpose || query.effect) && (
+              <button
+                className="text-blue-400 hover:underline"
+                onClick={() => update({ purpose: "", effect: "" })}
+              >
+                Clear classification filters
+              </button>
+            )}
+          </>
+        )}
+        <label className={classification ? "sm:ml-auto" : ""} htmlFor="change-sort">
+          Sort by
+        </label>
         <select
           id="change-sort"
           className="rounded border border-white/20 bg-gray-900 px-2 py-1 text-white"
@@ -244,28 +379,49 @@ export function ChangesPage({ query, result, repository }: Props) {
           </caption>
           <TableHeader>
             <TableRow className="border-white/10 hover:bg-transparent">
-              {columns.map(({ key, label, className }) => {
-                const active = sort === key;
-                const Icon = active ? (direction === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
-                return (
-                  <TableHead
-                    key={key}
-                    scope="col"
-                    aria-sort={
-                      active ? (direction === "asc" ? "ascending" : "descending") : undefined
-                    }
-                    className={`whitespace-nowrap px-3 text-gray-400 ${className}`}
-                  >
-                    <button
-                      className={`inline-flex items-center gap-1 hover:text-white ${active ? "text-blue-400" : ""}`}
-                      onClick={() => update({ sort: key, direction: nextDirection(query, key) })}
-                    >
-                      {label}
-                      <Icon className="h-3.5 w-3.5" />
-                    </button>
+              {classification ? (
+                <>
+                  <TableHead scope="col" className="w-3/5 px-3 text-gray-400 lg:w-[42%]">
+                    Pull request
                   </TableHead>
-                );
-              })}
+                  <TableHead scope="col" className="px-3 text-gray-400">
+                    <span className="lg:hidden">Classification</span>
+                    <span className="hidden lg:inline">Purpose</span>
+                  </TableHead>
+                  {["Runtime effect", "Complexity", "Test changes"].map((name) => (
+                    <TableHead
+                      key={name}
+                      scope="col"
+                      className="hidden px-3 text-gray-400 lg:table-cell"
+                    >
+                      {name}
+                    </TableHead>
+                  ))}
+                </>
+              ) : (
+                columns.map(({ key, label, className }) => {
+                  const active = sort === key;
+                  const Icon = active ? (direction === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
+                  return (
+                    <TableHead
+                      key={key}
+                      scope="col"
+                      aria-sort={
+                        active ? (direction === "asc" ? "ascending" : "descending") : undefined
+                      }
+                      className={`whitespace-nowrap px-3 text-gray-400 ${className}`}
+                    >
+                      <button
+                        className={`inline-flex items-center gap-1 hover:text-white ${active ? "text-blue-400" : ""}`}
+                        onClick={() => update({ sort: key, direction: nextDirection(query, key) })}
+                      >
+                        {label}
+                        <Icon className="h-3.5 w-3.5" />
+                      </button>
+                    </TableHead>
+                  );
+                })
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -313,31 +469,47 @@ export function ChangesPage({ query, result, repository }: Props) {
                         {row.title}
                       </button>
                     </div>
-                    <div className="mt-1 flex flex-wrap gap-2 text-xs text-gray-400 lg:hidden">
-                      <span className="md:hidden">{author}</span>
-                      <span className="sm:hidden">{merged}</span>
-                      <span>
-                        {count(row.files)} {row.files === 1 ? "file" : "files"}
-                      </span>
-                      <span>
-                        {row.rounds ?? "—"} review {row.rounds === 1 ? "round" : "rounds"}
-                      </span>
-                    </div>
+                    {classification ? (
+                      <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-gray-400">
+                        {author}
+                        <time dateTime={row.merged}>{merged}</time>
+                        <span className="tabular-nums">
+                          +{count(row.additions)} −{count(row.deletions)}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="mt-1 flex flex-wrap gap-2 text-xs text-gray-400 lg:hidden">
+                        <span className="md:hidden">{author}</span>
+                        <span className="sm:hidden">{merged}</span>
+                        <span>
+                          {count(row.files)} {row.files === 1 ? "file" : "files"}
+                        </span>
+                        <span>
+                          {row.rounds ?? "—"} review {row.rounds === 1 ? "round" : "rounds"}
+                        </span>
+                      </div>
+                    )}
                   </TableCell>
-                  <TableCell className="hidden min-w-36 px-3 md:table-cell">{author}</TableCell>
-                  <TableCell className="whitespace-nowrap px-3 text-right tabular-nums">
-                    <span className="text-emerald-400">+{count(row.additions)}</span>{" "}
-                    <span className="text-rose-400">−{count(row.deletions)}</span>
-                  </TableCell>
-                  <TableCell className="hidden px-3 text-right tabular-nums lg:table-cell">
-                    {count(row.files)}
-                  </TableCell>
-                  <TableCell className="hidden px-3 text-right tabular-nums lg:table-cell">
-                    {row.rounds ?? "—"}
-                  </TableCell>
-                  <TableCell className="hidden whitespace-nowrap px-3 text-right text-gray-400 sm:table-cell">
-                    <time dateTime={row.merged}>{merged}</time>
-                  </TableCell>
+                  {classification ? (
+                    <ClassificationCells summary={row.classification} />
+                  ) : (
+                    <>
+                      <TableCell className="hidden min-w-36 px-3 md:table-cell">{author}</TableCell>
+                      <TableCell className="whitespace-nowrap px-3 text-right tabular-nums">
+                        <span className="text-emerald-400">+{count(row.additions)}</span>{" "}
+                        <span className="text-rose-400">−{count(row.deletions)}</span>
+                      </TableCell>
+                      <TableCell className="hidden px-3 text-right tabular-nums lg:table-cell">
+                        {count(row.files)}
+                      </TableCell>
+                      <TableCell className="hidden px-3 text-right tabular-nums lg:table-cell">
+                        {row.rounds ?? "—"}
+                      </TableCell>
+                      <TableCell className="hidden whitespace-nowrap px-3 text-right text-gray-400 sm:table-cell">
+                        <time dateTime={row.merged}>{merged}</time>
+                      </TableCell>
+                    </>
+                  )}
                 </TableRow>
               );
             })}
@@ -355,7 +527,7 @@ export function ChangesPage({ query, result, repository }: Props) {
                 Go to first page
               </button>
             ) : (
-              <Link to="." className="text-blue-400">
+              <Link to={classification ? "?table=classification" : "."} className="text-blue-400">
                 Reset filters
               </Link>
             )}

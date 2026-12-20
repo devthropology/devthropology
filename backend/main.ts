@@ -26,6 +26,9 @@ import { PostgresUserRelationshipRepository } from "./repository/postgresUserRel
 import { UserRelationshipService } from "./services/userRelationshipService.ts";
 import { Service } from "./service.ts";
 import { ChangesRepository } from "./features/changes/changesRepository.ts";
+import { ClassificationRepository } from "./features/prClassification/classificationRepository.ts";
+import { createClassificationService } from "./features/prClassification/classificationService.ts";
+import { getEvidencePreview } from "./features/prClassification/evidence.ts";
 import { registerChangesRoutes } from "./features/changes/changesRoutes.ts";
 import { TrendsRepository } from "./features/trends/trendsRepository.ts";
 import { registerTrendsRoutes } from "./features/trends/trendsRoutes.ts";
@@ -1735,8 +1738,17 @@ registerReportsRoutes(app, {
 });
 
 registerChangesRoutes(app, {
+  classify: (id, evidence, revision) => {
+    if (!sharedSqlClient) throw new Error("Database unavailable");
+    const classify = createClassificationService(new ClassificationRepository(sharedSqlClient));
+    return classify(id, evidence, env.OPENAI_API_KEY?.trim(), revision);
+  },
   authAndAuthzMiddleware,
   resolveRepositoryIdParam,
+  getEvidence: (repositoryId, number) => {
+    if (!sharedSqlClient) throw new Error("Database unavailable");
+    return getEvidencePreview(sharedSqlClient, repositoryId, number);
+  },
   getChangesRepository: () => {
     if (!sharedSqlClient) throw new Error("Database unavailable");
     return new ChangesRepository(sharedSqlClient);

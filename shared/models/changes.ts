@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { classificationSummarySchema } from "./prClassification.ts";
 
 export const changesPageSize = 50;
 export const changesTimeZone = "America/New_York";
@@ -18,6 +19,11 @@ const date = z.iso.date().refine((value) => value >= "1000-01-01");
 
 export const changesQuerySchema = z
   .object({
+    table: z.enum(["overview", "classification"]).default("overview"),
+    purpose: classificationSummarySchema.shape.purpose
+      .or(z.enum(["classified", "unclassified"]))
+      .optional(),
+    effect: classificationSummarySchema.shape.runtimeEffect.optional(),
     startDate: date,
     endDate: date,
     users: selection,
@@ -27,6 +33,9 @@ export const changesQuerySchema = z
     direction: z.enum(["asc", "desc"]).default("desc"),
     page: z.coerce.number().int().min(1).max(1000000).default(1),
   })
+  .refine(({ table, purpose, effect }) =>
+    table === "classification" ? !(purpose === "unclassified" && effect) : !purpose && !effect,
+  )
   .refine(({ startDate, endDate }) => startDate <= endDate)
   .refine(({ users, teams }) => !users.length || !teams.length);
 
@@ -42,11 +51,20 @@ const changeSummarySchema = z.object({
   files: z.number().int(),
   rounds: z.number().int().nullable(),
   merged: timestamp,
+  classification: z
+    .union([
+      classificationSummarySchema,
+      z.enum(["pending", "failed", "no_patches", "unclassified"]),
+    ])
+    .optional(),
 });
 
 export const changesResponseSchema = z.object({
   previousNumber: z.number().int().nullable(),
   nextNumber: z.number().int().nullable(),
+  coverage: z
+    .object({ classified: z.int().nonnegative(), total: z.int().nonnegative() })
+    .optional(),
   total: z.number().int().nonnegative(),
   authors: z.array(z.string()),
   teams: z.array(z.object({ slug: z.string(), name: z.string() })),

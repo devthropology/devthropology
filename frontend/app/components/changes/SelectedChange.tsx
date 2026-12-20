@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef } from "react";
-import { useFetcher, useSearchParams } from "react-router";
+import { useFetcher, useRevalidator, useSearchParams } from "react-router";
 import { Loader2 } from "lucide-react";
 import {
   changeNumberSchema,
@@ -13,6 +13,14 @@ import { ChangeDrawer } from "./ChangeDrawer";
 // Keep the Markdown renderer and file icons out of the initial table bundle.
 const ChangeDetail = lazy(async () => ({ default: (await import("./ChangeDetail")).ChangeDetail }));
 
+const ClassifierInput = lazy(async () => ({
+  default: (await import("./ClassifierInput")).ClassifierInput,
+}));
+
+const ClassificationPanel = lazy(async () => ({
+  default: (await import("./ClassificationPanel")).ClassificationPanel,
+}));
+
 function LoadingChange() {
   return (
     <p role="status" className="flex items-center gap-2 text-sm text-gray-400">
@@ -22,9 +30,10 @@ function LoadingChange() {
   );
 }
 
-function LoadChange({ repoRef, number }: { repoRef: string; number: number }) {
+function LoadChange({ path }: { path: string }) {
   const { load, data, state } = useFetcher<typeof loader>();
-  const path = `/app/api/repository/${encodeURIComponent(repoRef)}/changes/${number}`;
+  const { revalidate } = useRevalidator();
+  const [params] = useSearchParams();
   const requested = useRef<string | null>(null);
   useEffect(() => {
     if (requested.current === path) return;
@@ -43,27 +52,57 @@ function LoadChange({ repoRef, number }: { repoRef: string; number: number }) {
     );
   return (
     <Suspense fallback={<LoadingChange />}>
-      <ChangeDetail detail={data.detail} />
+      {data.classification ? (
+        <ClassificationPanel
+          initial={data.classification}
+          path={path}
+          onSaved={params.get("table") === "classification" ? () => void revalidate() : undefined}
+        />
+      ) : data.evidence ? (
+        <ClassifierInput evidence={data.evidence} />
+      ) : (
+        <ChangeDetail detail={data.detail} />
+      )}
     </Suspense>
   );
 }
 
-type Props = { result: ChangesResponse; page: number; repository: RepositoryDetails };
+type Props = {
+  canClassify: boolean;
+  result: ChangesResponse;
+  page: number;
+  repository: RepositoryDetails;
+};
 
-export function SelectedChange({ result, page, repository }: Props) {
+export function SelectedChange({ result, page, repository, canClassify }: Props) {
   const [params, setParams] = useSearchParams();
+  const requestedView = params.get("view");
+  const view =
+    canClassify && (requestedView === "evidence" || requestedView === "classification")
+      ? requestedView
+      : "overview";
   const selection = changeNumberSchema.safeParse(params.get("pr"));
   if (!selection.success) return null;
   const number = selection.data;
+  const path = `/app/api/repository/${encodeURIComponent(repository.id)}/changes/${number}${view !== "overview" ? "?view=" + view : ""}`;
   const index = result.rows.findIndex((row) => row.number === number);
   const position = (page - 1) * changesPageSize + index + 1;
 
   function select(target: number | null, targetPage = page) {
     const next = new URLSearchParams(params);
-    if (target === null) next.delete("pr");
-    else next.set("pr", String(target));
+    if (target === null) {
+      next.delete("pr");
+      next.delete("view");
+    } else next.set("pr", String(target));
     if (targetPage !== page) next.set("page", String(targetPage));
     setParams(next, { replace: true, state: { preserveContentScroll: targetPage === page } });
+  }
+
+  function changeView(target: string) {
+    const next = new URLSearchParams(params);
+    if (target !== "overview") next.set("view", target);
+    else next.delete("view");
+    setParams(next, { replace: true, state: { preserveContentScroll: true } });
   }
 
   function step(delta: -1 | 1) {
@@ -87,7 +126,30 @@ export function SelectedChange({ result, page, repository }: Props) {
       onNext={step(1)}
       onClose={() => select(null)}
     >
-      <LoadChange key={`${repository.id}:${number}`} repoRef={repository.id} number={number} />
+      {canClassify && (
+        <div
+          role="group"
+          aria-label="Pull request view"
+          className="mb-5 flex gap-1 rounded-lg bg-black/20 p-1 text-xs font-medium sm:text-sm"
+        >
+          {[
+            { label: "Overview", value: "overview" },
+            { label: "Classifier input", value: "evidence" },
+            { label: "Classification", value: "classification" },
+          ].map(({ label, value }) => (
+            <button
+              type="button"
+              key={label}
+              aria-pressed={view === value}
+              onClick={() => changeView(value)}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-md py-2 text-gray-400 hover:text-white focus-visible:outline-blue-400 aria-pressed:bg-white/10 aria-pressed:text-white"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      <LoadChange key={path} path={path} />
     </ChangeDrawer>
   );
 }
