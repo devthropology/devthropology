@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import viteConfig from "../vite.config";

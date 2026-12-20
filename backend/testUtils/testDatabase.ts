@@ -132,7 +132,9 @@ function getContainer(): Promise<StartedPostgreSqlContainer> {
       {
         realpath: false,
         stale: 60_000,
-        retries: { forever: true, minTimeout: 100, maxTimeout: 1000 },
+        // Warm lookups are short. Stagger competing workers instead of having
+        // them wake together and back off for a full second after losing a race.
+        retries: { forever: true, randomize: true, minTimeout: 20, maxTimeout: 150 },
       },
     );
     try {

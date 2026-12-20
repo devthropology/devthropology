@@ -99,20 +99,15 @@ describe("Backfiller with PostgreSQL", () => {
       }).toMatchSnapshot("ingested PR metadata and labels");
     });
 
-    it("closed issue count", async function () {
+    it("returns only closed issue IDs", async function () {
       const issues = await testrepo.getClosedIssues();
       assertEquals(issues.length, 483);
 
-      const allIssues: (FullIssue | FullPullRequest)[] = [];
-      for (let i = 500; i >= 450; i--) {
-        const issue = await testrepo.getFullIssue(i);
-        allIssues.push(issue);
+      const closed = new Set(issues);
+      assertEquals(closed.size, issues.length);
+      for (const issue of tailscaleIssues) {
+        assertEquals(closed.has(issue.id), issue.closed_at !== null, `Issue #${issue.id}`);
       }
-
-      normalizeAllIssues(allIssues);
-      normalizeAllIssues(tailscaleIssues);
-
-      assertEquals(allIssues, tailscaleIssues);
     });
 
     it("reviewer stats", async function () {

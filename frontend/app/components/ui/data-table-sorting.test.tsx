@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it } from "vitest";
 import { createColumns as createPullColumns, type PullEntry } from "../user-stats/columns";
@@ -43,13 +43,19 @@ const rowIds = (container: HTMLElement) =>
     Number(row.querySelector("td")?.textContent?.replace("#", "")),
   );
 
+function sortButton(name: string) {
+  // Multi-line headers split their text across spans. Only compute the matching button's name.
+  const header = screen.getByText((_, cell) => cell?.textContent === name, { selector: "th" });
+  return within(header).getByRole("button", { name });
+}
+
 it.each([
   ["Comments", [2, 3, 1]],
   ["First HumanReview", [2, 3, 1]],
   ["ApprovalTime", [1, 3, 2]],
   ["TimeOpen", [3, 2, 1]],
 ])("sorts pull rows by derived %s values", (header, expectedIds) => {
-  const { container, getByRole } = render(
+  const { container } = render(
     <MemoryRouter>
       <DataTable
         columns={createPullColumns({ repoOwner: "example", repoName: "repo" })}
@@ -57,7 +63,7 @@ it.each([
       />
     </MemoryRouter>,
   );
-  fireEvent.click(getByRole("button", { name: header }));
+  fireEvent.click(sortButton(header));
   expect(rowIds(container)).toEqual(expectedIds);
 });
 
@@ -77,7 +83,7 @@ const review = (issueId: number, authorComments: number): ReviewEntry => ({
 });
 
 it("sorts review rows by their derived comment totals", () => {
-  const { container, getByRole } = render(
+  const { container } = render(
     <MemoryRouter>
       <DataTable
         columns={createReviewColumns({ repoOwner: "example", repoName: "repo" })}
@@ -85,6 +91,6 @@ it("sorts review rows by their derived comment totals", () => {
       />
     </MemoryRouter>,
   );
-  fireEvent.click(getByRole("button", { name: "Comments" }));
+  fireEvent.click(sortButton("Comments"));
   expect(rowIds(container)).toEqual([2, 3, 1]);
 });
