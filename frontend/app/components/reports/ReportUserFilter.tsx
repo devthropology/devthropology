@@ -19,6 +19,7 @@ export function ReportUserFilter({
   onToggle,
   onClear,
   label,
+  singleSelect = false,
   disabled = false,
 }: {
   users: string[];
@@ -26,11 +27,17 @@ export function ReportUserFilter({
   onToggle: (username: string) => void;
   onClear: () => void;
   label: "authors" | "reviewers";
+  singleSelect?: boolean;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const focusSearchInput = () => searchInputRef.current?.focus();
+  const triggerText = singleSelect ? (selectedUsers[0] ?? `All ${label}`) : `Filter ${label}`;
+  const afterSelection = () => {
+    if (singleSelect) setOpen(false);
+    else requestAnimationFrame(focusSearchInput);
+  };
 
   return (
     <Popover
@@ -44,20 +51,21 @@ export function ReportUserFilter({
         <button
           type="button"
           disabled={disabled}
-          aria-label={`Filter ${label}`}
+          aria-label={singleSelect ? `Filter ${label}: ${triggerText}` : triggerText}
           className={cn(
             "inline-flex h-10 w-full md:w-[240px] items-center justify-between rounded-md border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-400",
             "border-white/20 bg-[#0f172a] text-white hover:border-blue-400 hover:bg-blue-500/10",
+            singleSelect && "md:w-full",
             disabled && "cursor-not-allowed opacity-50 hover:border-white/20 hover:bg-[#0f172a]",
             selectedUsers.length > 0 && "border-blue-400",
           )}
         >
-          <span>Filter {label}</span>
-          <ChevronDown className="h-4 w-4" />
+          <span className="truncate">{triggerText}</span>
+          <ChevronDown className="h-4 w-4 shrink-0" />
         </button>
       </PopoverTrigger>
       <PopoverContent
-        align="end"
+        align={singleSelect ? "start" : "end"}
         sideOffset={8}
         className="z-[70] w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-white/10 bg-[#111827] p-0 text-white shadow-2xl"
         onOpenAutoFocus={(event) => {
@@ -93,7 +101,7 @@ export function ReportUserFilter({
                   onSelect={() => {
                     if (disabled) return;
                     onToggle(username);
-                    requestAnimationFrame(focusSearchInput);
+                    afterSelection();
                   }}
                   className="flex cursor-pointer select-none items-center justify-between px-4 py-2 text-sm text-white data-[selected=true]:bg-blue-500/20 data-[selected=true]:text-white"
                 >
@@ -105,17 +113,21 @@ export function ReportUserFilter({
           </CommandList>
         </Command>
         <div className="flex items-center justify-between border-t border-white/10 px-4 py-3">
-          <span className="text-sm text-gray-400">{selectedUsers.length} selected</span>
+          <span className="text-sm text-gray-400">
+            {singleSelect
+              ? `${users.length.toLocaleString()} ${label}`
+              : `${selectedUsers.length} selected`}
+          </span>
           <button
             type="button"
             disabled={disabled}
             className="text-sm font-semibold text-blue-300 hover:text-blue-200"
             onClick={() => {
               onClear();
-              requestAnimationFrame(focusSearchInput);
+              afterSelection();
             }}
           >
-            Clear all
+            {singleSelect ? `All ${label}` : "Clear all"}
           </button>
         </div>
       </PopoverContent>

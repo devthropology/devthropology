@@ -57,6 +57,31 @@ describe("shared report controls", () => {
     },
   );
 
+  it("closes after choosing a single author or restoring all authors", async () => {
+    const onToggle = vi.fn();
+    const onClear = vi.fn();
+    const props = { users: ["alice", "bob"], onToggle, onClear };
+    const { rerender } = render(
+      <ReportUserFilter {...props} label="authors" singleSelect selectedUsers={[]} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Filter authors: All authors" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Search authors" }), {
+      target: { value: "LIC" },
+    });
+    await waitFor(() => expect(screen.queryByRole("option", { name: "bob" })).toBeNull());
+    fireEvent.click(screen.getByRole("option", { name: "alice" }));
+    expect(onToggle).toHaveBeenCalledWith("alice");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    rerender(
+      <ReportUserFilter {...props} label="authors" singleSelect selectedUsers={["alice"]} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Filter authors: alice" }));
+    fireEvent.click(screen.getByRole("button", { name: "All authors" }));
+    expect(onClear).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("does not allow opening a user filter disabled by a team selection", () => {
     const onToggle = vi.fn();
     render(

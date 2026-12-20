@@ -1,4 +1,6 @@
 import { streamSync } from "./features/sync/syncStream.ts";
+import { prBackfillFilters, prBackfillOptions } from "../shared/models/prBackfill.ts";
+import { previewPrBackfill } from "./features/sync/prBackfillRepository.ts";
 import process, { env } from "node:process";
 import { appendFile } from "node:fs/promises";
 import { once } from "node:events";
@@ -1889,6 +1891,21 @@ app.get(
   },
 );
 
+app.get(
+  "/api/repository/:repositoryId/sync/pr-backfill/preview",
+  authAndAuthzMiddleware,
+  async (c: Context) => {
+    const repositoryId = resolveRepositoryIdParam(c);
+    if (repositoryId === null) return c.json({ error: "Invalid repository ID" }, 400);
+    if (c.get("user").role === "demo") return c.json({ error: "Demo accounts cannot sync" }, 403);
+    const filters = prBackfillFilters.safeParse(c.req.query());
+    if (!filters.success) return c.json({ error: "Invalid PR filters" }, 400);
+    if (!sharedSqlClient) throw new Error("Database unavailable");
+    c.header("Cache-Control", "no-store");
+    return c.json(await previewPrBackfill(sharedSqlClient, repositoryId, filters.data));
+  },
+);
+
 // Note: EventSource doesn't support custom headers, so we can't use authAndAuthzMiddleware
 app.get("/api/repository/:repositoryId/sync/stream", async (c: Context) => {
   try {
@@ -1960,6 +1977,7 @@ app.get("/api/repository/:repositoryId/sync/stream", async (c: Context) => {
       mode !== "LATEST" &&
       mode !== "LAST_SEEN" &&
       mode !== "LATEST_PULL_REQUESTS" &&
+      mode !== "BACKFILL_MISSING_PR_DATA" &&
       mode !== "SYNC_GITHUB_PROFILES" &&
       mode !== "SYNC_UNSYNCED_GITHUB_PROFILES" &&
       mode !== "SYNC_GITHUB_TEAMS"
@@ -2027,6 +2045,19 @@ app.get("/api/repository/:repositoryId/sync/stream", async (c: Context) => {
       ghApi.token,
       credentials,
     );
+    if (mode === "BACKFILL_MISSING_PR_DATA") {
+      const options = prBackfillOptions.safeParse(c.req.query());
+      if (!options.success) return c.json({ error: "Invalid PR backfill options" }, 400);
+      const { runPrBackfill } = await import("./features/sync/prBackfillService.ts");
+      return streamSync(mode, options.data.count, async (onLog) => {
+        try {
+          await runPrBackfill(sql, repositoryId, api, options.data, onLog);
+        } finally {
+          urlCache.clear();
+        }
+      });
+    }
+
     const { createBackfiller } = await import("./features/sync/createBackfiller.ts");
     return streamSync(mode, count, async (onLog) => {
       const backfiller = createBackfiller(sql, api, onLog);

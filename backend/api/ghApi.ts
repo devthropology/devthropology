@@ -3,7 +3,7 @@ import { z } from "zod";
 import { InvalidPullError } from "../models/errors/InvalidPullError.ts";
 import { RateExceededError } from "../models/errors/RateExceededError.ts";
 import { GithubUserFetchError } from "../models/errors/GithubUserFetchError.ts";
-import { PullRequest, PullRequestSchema } from "../models/gh/pullRequest.ts";
+import { PullRequestSchema } from "../models/gh/pullRequest.ts";
 import { Commit, NullableCommitSchema } from "../models/gh/commit.ts";
 import { RateLimit, RateLimitSchema } from "../models/gh/rateLimit.ts";
 import { ReviewSchema } from "../models/gh/review.ts";
@@ -82,10 +82,15 @@ export class GhApi {
       return { issue: { ...issue, hydrated_pull_request: undefined, type }, responses };
     }
 
-    const pullRequest = await this.getPullRequest(number, issue.closed_at, responses);
+    const pullRequest = await this.getPullRequest(
+      number,
+      PullRequestSchema,
+      issue.closed_at,
+      responses,
+    );
     const components = [
-      this.fetchAndParse("commits", NullableCommitSchema, number, responses),
-      this.fetchAndParse("files", SyncFileSchema, number, responses),
+      this.getPullRequestCommits(number, responses),
+      this.getPullRequestFiles(number, responses),
       this.fetchAndParse("reviews", ReviewSchema, number, responses),
       pullRequest.comments
         ? this.fetchAndParse("comments", GhIssueCommentSchema, number, responses, "issues")
@@ -224,22 +229,31 @@ export class GhApi {
     });
   }
 
-  private async getPullRequest(
+  async getPullRequest<T extends z.ZodTypeAny>(
     number: number,
-    issueClosedAt: Date | null,
-    responses: EndpointResponse[],
-  ): Promise<PullRequest> {
+    schema: T,
+    issueClosedAt: Date | null = null,
+    responses?: EndpointResponse[],
+  ): Promise<z.output<T>> {
     const url = `${this.baseUrl}/repos/${this.owner}/${this.repo}/pulls/${number}`;
     const response = await this.request(url);
     if (response.status === 404) {
       throw new InvalidPullError(number, issueClosedAt);
     }
     const json = await this.readJson(url, response, responses);
-    return this.parseGitHubResponse(PullRequestSchema, json, {
+    return this.parseGitHubResponse(schema, json, {
       schemaName: "PullRequestSchema",
       url,
       status: response.status,
     });
+  }
+
+  getPullRequestCommits(number: number, responses?: EndpointResponse[]) {
+    return this.fetchAndParse("commits", NullableCommitSchema, number, responses);
+  }
+
+  getPullRequestFiles(number: number, responses?: EndpointResponse[]) {
+    return this.fetchAndParse("files", SyncFileSchema, number, responses);
   }
 
   async getPullRequestFilesById(number: number): Promise<File[]> {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fileCoverage } from "../models/gh/file.ts";
 import type { ParameterOrJSON } from "postgres";
 import { User } from "../models/gh/user.ts";
 import { HydratedIssue } from "../models/gh/issue.ts";
@@ -297,15 +298,7 @@ export class PostgresRepository implements IRepository {
         throw new Error("unexpected undefined pr while inserting");
       }
 
-      const patches = new Map<string, string>();
-      for (const file of pr.files) {
-        if (file.patch) patches.set(file.filename, file.patch);
-      }
-      const fileStatus = pr.files.length === pr.changed_files ? "complete" : "partial";
-      let patchStatus = fileStatus;
-      if (fileStatus === "complete" && pr.files.some((file) => file.changes > 0 && !file.patch)) {
-        patchStatus = patches.size ? "partial" : "unavailable";
-      }
+      const { patches, fileStatus, patchStatus } = fileCoverage(pr.files, pr.changed_files);
 
       const prRow = await sql.unsafe(insertPullRequest, [
         issueId,

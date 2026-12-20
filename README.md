@@ -57,6 +57,15 @@ For scheduled updates, run `pnpm cron:sync` (equivalently,
 pull requests for active entries in `sync_cron_repositories` using the keys
 assigned in `sync_cron_repository_api_keys`.
 
+Use **Data Sync → Backfill Missing PR Data** for previously imported closed PRs.
+Preview all authors or one author, optionally from an inclusive UTC creation date.
+The preview reads only Postgres. Start with a small batch; each PR normally costs
+three GitHub requests (details, files and commits), plus pagination. The backfill
+stores currently available metadata and patches, not a snapshot from the time of
+closure. It does not fetch reviews, comments or archives, or recompute metrics.
+Rerunning skips PRs with `patches_collected_at` set, even if patch coverage was
+partial or unavailable. Failed or mismatched PRs stay pending.
+
 ## Local development
 
 Use `.env.example` as a template for the root `.env`. Set `POSTGRES_PASSWORD`

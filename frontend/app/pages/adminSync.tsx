@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useLoaderData, useNavigation, useRouteLoaderData } from "react-router";
 import { apiBase } from "../config";
+import type { PrBackfillOptions } from "../../../shared/models/prBackfill";
+import { PrBackfillForm } from "../components/PrBackfillForm";
 import SyncLogFormatter from "../components/SyncLogFormatter";
 import type { RepositoryDetails } from "../routes/types";
 
@@ -8,6 +10,7 @@ type SyncMode =
   | "LATEST"
   | "LAST_SEEN"
   | "LATEST_PULL_REQUESTS"
+  | "BACKFILL_MISSING_PR_DATA"
   | "SYNC_GITHUB_PROFILES"
   | "SYNC_UNSYNCED_GITHUB_PROFILES"
   | "SYNC_GITHUB_TEAMS";
@@ -284,9 +287,8 @@ export default function SyncPage() {
     localStorage.setItem("syncIssueCount", count.toString());
   }, [count]);
 
-  const handleSync = async () => {
-    // Validate count before starting
-    if (countError) {
+  const handleSync = async (backfill?: PrBackfillOptions) => {
+    if (!backfill && countError) {
       return;
     }
 
@@ -333,7 +335,9 @@ export default function SyncPage() {
       }
 
       const url = new URL(`${apiBase()}/api/repository/${repositoryId}/sync/stream`);
-      url.searchParams.append("count", count.toString());
+      url.searchParams.append("count", (backfill?.count ?? count).toString());
+      if (backfill?.author) url.searchParams.set("author", backfill.author);
+      if (backfill?.since) url.searchParams.set("since", backfill.since);
       url.searchParams.append("mode", mode);
       url.searchParams.append("token", userToken);
       if (mode === "SYNC_GITHUB_PROFILES") {
@@ -498,8 +502,10 @@ export default function SyncPage() {
     return <SyncLogFormatter logMessage={log.message} />;
   };
 
-  const modeDescription =
-    mode === "LATEST"
+  const isPrBackfill = mode === "BACKFILL_MISSING_PR_DATA";
+  const modeDescription = isPrBackfill
+    ? "Add patches, labels, commit details and merge data to closed PRs, newest first. Previously backfilled PRs are skipped."
+    : mode === "LATEST"
       ? "Sync from the most recent issues backward"
       : mode === "LATEST_PULL_REQUESTS"
         ? "Sync from the most recent pull requests backward (skip open issues)"
@@ -511,6 +517,7 @@ export default function SyncPage() {
               ? "Import GitHub teams that have access to this repository and sync their members"
               : "Sync starting from where we last left off";
   const hidesCount =
+    isPrBackfill ||
     mode === "SYNC_GITHUB_PROFILES" ||
     mode === "SYNC_UNSYNCED_GITHUB_PROFILES" ||
     mode === "SYNC_GITHUB_TEAMS";
@@ -521,13 +528,17 @@ export default function SyncPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Sync Configuration Panel */}
-        <div className="bg-gray-800 rounded-lg p-6 shadow-lg">
+        <div className="min-w-0 bg-gray-800 rounded-lg p-6 shadow-lg">
           <h2 className="text-xl font-semibold mb-4">Sync Configuration</h2>
 
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-400 mb-1">Sync Mode</label>
+              <label htmlFor="sync-mode" className="block text-sm font-medium text-gray-400 mb-1">
+                Sync Mode
+              </label>
               <select
+                id="sync-mode"
+                disabled={status === "syncing"}
                 value={mode}
                 onChange={(e) => setMode(e.target.value as SyncMode)}
                 className="w-full bg-gray-700 border border-gray-600 rounded-md py-2 px-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -535,6 +546,7 @@ export default function SyncPage() {
                 <option value="LATEST_PULL_REQUESTS">Latest Pull Requests</option>
                 <option value="LATEST">Latest Issues</option>
                 <option value="LAST_SEEN">Last Seen</option>
+                <option value="BACKFILL_MISSING_PR_DATA">Backfill Missing PR Data</option>
                 <option value="SYNC_GITHUB_PROFILES">Sync GitHub Profiles</option>
                 <option value="SYNC_UNSYNCED_GITHUB_PROFILES">Sync Missing Profile Data</option>
                 <option value="SYNC_GITHUB_TEAMS">Sync GitHub Teams</option>
@@ -594,25 +606,39 @@ export default function SyncPage() {
               </div>
             )}
 
-            <button
-              onClick={handleSync}
-              disabled={
-                status === "syncing" ||
-                (!hidesCount && !!countError) ||
-                (mode === "SYNC_GITHUB_PROFILES" &&
-                  (profileCutoffDaysInput === "" || !!profileCutoffDaysError))
-              }
-              className={`w-full py-2 px-4 rounded-md font-medium focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 ${
-                status === "syncing" ||
-                (!hidesCount && !!countError) ||
-                (mode === "SYNC_GITHUB_PROFILES" &&
-                  (profileCutoffDaysInput === "" || !!profileCutoffDaysError))
-                  ? "bg-gray-600 cursor-not-allowed"
-                  : "bg-blue-600 hover:bg-blue-700"
-              }`}
-            >
-              {status === "syncing" ? "Syncing..." : "Start Sync"}
-            </button>
+            {isPrBackfill ? (
+              repositoryId && userToken ? (
+                <PrBackfillForm
+                  key={repositoryId}
+                  repositoryId={repositoryId}
+                  userToken={userToken}
+                  syncing={status === "syncing"}
+                  onStart={handleSync}
+                />
+              ) : (
+                <p>Select a repository to preview the backfill.</p>
+              )
+            ) : (
+              <button
+                onClick={() => handleSync()}
+                disabled={
+                  status === "syncing" ||
+                  (!hidesCount && !!countError) ||
+                  (mode === "SYNC_GITHUB_PROFILES" &&
+                    (profileCutoffDaysInput === "" || !!profileCutoffDaysError))
+                }
+                className={`w-full py-2 px-4 rounded-md font-medium focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 ${
+                  status === "syncing" ||
+                  (!hidesCount && !!countError) ||
+                  (mode === "SYNC_GITHUB_PROFILES" &&
+                    (profileCutoffDaysInput === "" || !!profileCutoffDaysError))
+                    ? "bg-gray-600 cursor-not-allowed"
+                    : "bg-blue-600 hover:bg-blue-700"
+                }`}
+              >
+                {status === "syncing" ? "Syncing..." : "Start Sync"}
+              </button>
+            )}
           </div>
         </div>
 
