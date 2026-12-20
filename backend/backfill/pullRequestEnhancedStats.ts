@@ -52,11 +52,10 @@ function hasUser<T extends { user: User | null }>(value: T): value is T & { user
   return value.user !== null;
 }
 
-const isHumanReviewer = (prAuthorId: number, user: User): boolean => {
-  return user.id !== prAuthorId && !isGithubBot(user);
-};
-
-export function computePullRequestEnhancedStats(issue: HydratedIssue): PullRequestEnhancedStats {
+export function computePullRequestEnhancedStats(
+  issue: HydratedIssue,
+  knownUsers?: ReadonlyMap<number, Pick<User, "type">>,
+): PullRequestEnhancedStats {
   if (issue.hydrated_pull_request === undefined) {
     return PullRequestEnhancedStatsSchema.parse({
       roundsOfReview: 0,
@@ -71,16 +70,18 @@ export function computePullRequestEnhancedStats(issue: HydratedIssue): PullReque
 
   const pr = issue.hydrated_pull_request;
   const prAuthorId = pr.user.id;
-  const roundCounts = computeRoundCounts(issue);
+  const isBot = (user: User) => isGithubBot(knownUsers?.get(user.id) ?? user);
+  const isHumanReviewer = (user: User) => user.id !== prAuthorId && !isBot(user);
+  const roundCounts = computeRoundCounts(pr, isBot);
 
   const firstReviewCandidates = [
     ...pr.commentList
       .filter(hasUser)
-      .filter((comment) => isHumanReviewer(prAuthorId, comment.user))
+      .filter((comment) => isHumanReviewer(comment.user))
       .map((comment) => comment.created_at),
     ...pr.issueCommentList
       .filter(hasUser)
-      .filter((comment) => isHumanReviewer(prAuthorId, comment.user))
+      .filter((comment) => isHumanReviewer(comment.user))
       .map((comment) => comment.created_at),
     ...pr.reviews
       .filter((review) => {
@@ -93,7 +94,7 @@ export function computePullRequestEnhancedStats(issue: HydratedIssue): PullReque
         if (review.state === ReviewState.PENDING || review.state === ReviewState.DISMISSED) {
           return false;
         }
-        return isHumanReviewer(prAuthorId, review.user);
+        return isHumanReviewer(review.user);
       })
       .map((review) => review.submitted_at!),
   ];
@@ -109,7 +110,7 @@ export function computePullRequestEnhancedStats(issue: HydratedIssue): PullReque
       if (review.state !== ReviewState.APPROVED) {
         return false;
       }
-      return isHumanReviewer(prAuthorId, review.user);
+      return isHumanReviewer(review.user);
     })
     .map((review) => review.submitted_at!);
 
@@ -171,15 +172,13 @@ export function getReviewTimingMode(
   return hasCompleteLinkage ? ReviewTimingMode.REVIEW_LINKED : ReviewTimingMode.LEGACY;
 }
 
-function computeRoundCounts(issue: HydratedIssue): {
+function computeRoundCounts(
+  pr: HydratedPullRequest,
+  isBot: (user: User) => boolean,
+): {
   humanRounds: number;
   botOnlyRounds: number;
 } {
-  if (issue.hydrated_pull_request === undefined) {
-    return { humanRounds: 0, botOnlyRounds: 0 };
-  }
-
-  const pr = issue.hydrated_pull_request;
   const prAuthorId = pr.user.id;
   const timingMode = getReviewTimingMode(pr);
   const reviewsById = new Map(pr.reviews.map((review) => [review.id, review]));
@@ -204,8 +203,7 @@ function computeRoundCounts(issue: HydratedIssue): {
           type: "comment" as const,
           timestamp,
           userId: comment.user.id,
-          login: comment.user.login,
-          isBot: isGithubBot(comment.user),
+          isBot: isBot(comment.user),
         },
       ];
     }),

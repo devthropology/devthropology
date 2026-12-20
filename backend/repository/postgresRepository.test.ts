@@ -52,15 +52,12 @@ describe("PostgresRepository", () => {
       { ...users[0], type: "Bot" },
       { ...users[1], type: null },
     ]);
-    const rows = await sql.unsafe(`SELECT gh_login, gh_type,
-      COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%') AS is_bot
-      FROM "user" WHERE gh_user_id IN (99001, 99002) ORDER BY gh_user_id`);
+    const rows = await sql`
+      SELECT gh_type FROM "user" WHERE gh_user_id IN (99001, 99002) ORDER BY gh_user_id
+    `;
     assertEquals(
-      rows.map((row) => [row.gh_type, row.is_bot]),
-      [
-        ["Bot", true],
-        ["User", false],
-      ],
+      rows.map((row) => row.gh_type),
+      ["Bot", "User"],
     );
   });
 

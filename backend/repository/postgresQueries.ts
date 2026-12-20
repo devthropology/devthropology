@@ -165,6 +165,7 @@ WITH metrics AS (
 SELECT
     r.org || '/' || r."name" AS git_repo,
     u.gh_login,
+    u.gh_type IS NOT DISTINCT FROM 'Bot' AS is_bot,
     ua.first_seen_timestamp,
     i.gh_issue_id AS first_seen_issue_id,
     ua.first_seen_activity_type,
@@ -282,7 +283,7 @@ ranked_activity AS (
         all_activity a
     JOIN "user" u ON u.user_id = a.reviewer_id
     WHERE
-        NOT COALESCE(u.gh_type = 'Bot', u.gh_login LIKE '%[bot]%') -- FILTER BOTS HERE
+        u.gh_type IS DISTINCT FROM 'Bot'
 ),
 -- 3. Calculate Author Interactions
 author_interaction_ranks AS (
@@ -480,7 +481,7 @@ ranked_activity AS (
         all_activity a
     JOIN "user" u ON u.user_id = a.reviewer_id
     WHERE
-        NOT COALESCE(u.gh_type = 'Bot', u.gh_login LIKE '%[bot]%')
+        u.gh_type IS DISTINCT FROM 'Bot'
 ),
 -- Filter for the specific user again for final aggregation
 enriched_activity AS (
@@ -683,18 +684,10 @@ pr_review_metrics AS (
     SELECT
         mp.issue_author_id,
         mp.issue_id,
-        COUNT(
-            CASE WHEN COALESCE(cu.gh_type = 'Bot', cu.gh_login LIKE '%[bot]') THEN
-                NULL -- Ignore bot comments
-            ELSE
-                rac.issue_id
-            END) AS num_comments, -- Only count human (non-bot, non-author) comments
-        EXTRACT(EPOCH FROM (MIN(
-                    CASE WHEN COALESCE(cu.gh_type = 'Bot', cu.gh_login LIKE '%[bot]') THEN
-                        NULL
-                    ELSE
-                        rac.action_time
-                    END) - mp.issue_created_at)) / 3600 AS time_to_first_review_hours
+        COUNT(rac.issue_id) FILTER (WHERE cu.gh_type IS DISTINCT FROM 'Bot') AS num_comments,
+        EXTRACT(EPOCH FROM (
+            MIN(rac.action_time) FILTER (WHERE cu.gh_type IS DISTINCT FROM 'Bot') - mp.issue_created_at
+        )) / 3600 AS time_to_first_review_hours
     FROM
         merged_prs mp
         LEFT JOIN reviews_and_comments rac ON mp.issue_id = rac.issue_id
@@ -1015,67 +1008,33 @@ TopPullRequests AS (
     FROM recent_issues ri
     LEFT JOIN pull_request pr USING (issue_id)
 ),
-all_interactions AS (
-    SELECT
-        prc.pull_request_id,
-        prc.user_id,
-        tpr.author_user_id AS author_id,
-        prc.created_at AS interaction_time,
-        u.gh_login,
-        u.gh_type,
-        'comment' AS interaction_type
-    FROM
-        pull_request_comment prc
-        JOIN TopPullRequests tpr ON prc.pull_request_id = tpr.pull_request_id
-        JOIN "user" u ON prc.user_id = u.user_id
-UNION ALL
-SELECT
-    tpr.pull_request_id,
-    ic.user_id,
-    tpr.author_user_id AS author_id,
-    ic.created_at,
-    u.gh_login,
-    u.gh_type,
-    'comment'
-FROM
-    issue_comment ic
-    JOIN issue i ON i.issue_id = ic.issue_id
-    JOIN TopPullRequests tpr ON i.issue_id = tpr.issue_id
-    JOIN "user" u ON ic.user_id = u.user_id
-UNION ALL
--- Pull request reviews (only for actual PRs)
-SELECT
-    prr.pull_request_id,
-    prr.user_id,
-    tpr.author_user_id AS author_id,
-    prr.submitted_at,
-    u.gh_login,
-    u.gh_type,
-    CASE WHEN prr.body <> '' THEN
-        'comment'
-    ELSE
-        'review_only'
-    END
-FROM
-    pull_request_review prr
-    JOIN TopPullRequests tpr ON prr.pull_request_id = tpr.pull_request_id
-    JOIN "user" u ON prr.user_id = u.user_id
+comments AS (
+    SELECT tpr.pull_request_id, prc.user_id, tpr.author_user_id
+    FROM TopPullRequests tpr
+    JOIN pull_request_comment prc ON prc.pull_request_id = tpr.pull_request_id
+    UNION ALL
+    SELECT tpr.pull_request_id, ic.user_id, tpr.author_user_id
+    FROM TopPullRequests tpr
+    JOIN issue_comment ic ON ic.issue_id = tpr.issue_id
+    UNION ALL
+    SELECT tpr.pull_request_id, prr.user_id, tpr.author_user_id
+    FROM TopPullRequests tpr
+    JOIN pull_request_review prr ON prr.pull_request_id = tpr.pull_request_id
+    WHERE prr.body <> ''
 ),
 comment_counts AS (
     SELECT
-        pull_request_id, -- This can now be NULL for issues that are not pull requests
-        COUNT(*) FILTER (WHERE user_id = author_id
-                AND interaction_type = 'comment') AS author_comments,
-            COUNT(*) FILTER (WHERE user_id <> author_id
-                AND NOT COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%')
-                AND interaction_type = 'comment') AS non_author_comments,
-        COUNT(*) FILTER (WHERE user_id <> author_id
-            AND COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%')
-            AND interaction_type = 'comment') AS bot_comments
-    FROM
-        all_interactions
-GROUP BY
-    pull_request_id
+        pull_request_id,
+        COUNT(*) FILTER (WHERE user_id = author_user_id) AS author_comments,
+        COUNT(*) FILTER (
+            WHERE user_id <> author_user_id AND u.gh_type IS DISTINCT FROM 'Bot'
+        ) AS non_author_comments,
+        COUNT(*) FILTER (
+            WHERE user_id <> author_user_id AND u.gh_type = 'Bot'
+        ) AS bot_comments
+    FROM comments
+    JOIN "user" u USING (user_id)
+    GROUP BY pull_request_id
 )
 SELECT
     i.gh_issue_id,
@@ -1361,37 +1320,28 @@ all_review_actions AS (
         rpr.pull_request_id,
         ic.created_at AS action_time,
         ic.user_id,
-        u.gh_login,
-        u.gh_type,
         rpr.author_user_id,
         TRUE AS counts_as_comment
     FROM reviewed_prs rpr
     JOIN public.issue_comment ic ON ic.issue_id = rpr.issue_id
-    JOIN public."user" u ON ic.user_id = u.user_id
     UNION ALL
     SELECT
         rpr.pull_request_id,
         prc.created_at AS action_time,
         prc.user_id,
-        u.gh_login,
-        u.gh_type,
         rpr.author_user_id,
         TRUE AS counts_as_comment
     FROM reviewed_prs rpr
     JOIN public.pull_request_comment prc ON prc.pull_request_id = rpr.pull_request_id
-    JOIN public."user" u ON prc.user_id = u.user_id
     UNION ALL
     SELECT
         rpr.pull_request_id,
         prr.submitted_at AS action_time,
         prr.user_id,
-        u.gh_login,
-        u.gh_type,
         rpr.author_user_id,
         (prr.body IS NOT NULL AND prr.body <> '') AS counts_as_comment
     FROM reviewed_prs rpr
     JOIN public.pull_request_review prr ON prr.pull_request_id = rpr.pull_request_id
-    JOIN public."user" u ON prr.user_id = u.user_id
     WHERE prr.submitted_at IS NOT NULL
 ),
 -- 3. Compute comment counts and first overall review time in one pass
@@ -1404,17 +1354,22 @@ action_summary AS (
             WHERE counts_as_comment
               AND user_id != author_user_id
               AND user_id != ${userId}
-              AND NOT COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%')
+              AND u.gh_type IS DISTINCT FROM 'Bot'
         ) AS other_user_comments,
         COUNT(*) FILTER (
             WHERE counts_as_comment
-              AND COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%')
+              AND user_id != author_user_id
+              AND user_id != ${userId}
+              AND u.gh_type = 'Bot'
         ) AS bot_comments,
         MIN(action_time) FILTER (
-            WHERE user_id != author_user_id
-              AND NOT COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%')
+            WHERE user_id = ${userId} AND u.gh_type IS DISTINCT FROM 'Bot'
+        ) AS first_user_review_time,
+        MIN(action_time) FILTER (
+            WHERE user_id != author_user_id AND u.gh_type IS DISTINCT FROM 'Bot'
         ) AS first_overall_review_time
     FROM all_review_actions
+    JOIN public."user" u USING (user_id)
     GROUP BY pull_request_id
 ),
 -- 4. Get the user's latest formal review state only for the limited PRs
@@ -1455,7 +1410,7 @@ SELECT
     ELSE
         'commented'
     END AS review_status,
-    (rpr.first_interaction_time = asum.first_overall_review_time) AS was_first_reviewer,
+    (asum.first_user_review_time = asum.first_overall_review_time) AS was_first_reviewer,
     EXTRACT(EPOCH FROM (rpr.first_interaction_time - i.created_at)) / 3600 AS time_to_first_review,
     -- Comment Breakdown
     COALESCE(asum.author_comments, 0) AS author_comments,

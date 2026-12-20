@@ -58,7 +58,7 @@ describe("PostgresBackfillRepository", () => {
           {
             id: 900,
             commit_id: "reviewed-sha",
-            user: { id: 200, login: "reviewer", type: "Bot" },
+            user: { id: 200, login: "reviewer" },
             body: "looks good",
             state: ReviewState.APPROVED,
             submitted_at: new Date("2024-01-01T03:00:00Z"),
@@ -84,7 +84,7 @@ describe("PostgresBackfillRepository", () => {
             },
             path: "mod.ts",
             body: "inline",
-            user: { id: 200, login: "reviewer", type: "Bot" },
+            user: { id: 200, login: "reviewer" },
             created_at: new Date("2024-01-01T01:00:00Z"),
             updated_at: new Date("2024-01-01T01:00:00Z"),
             author_association: AuthorAssociation.MEMBER,
@@ -94,7 +94,7 @@ describe("PostgresBackfillRepository", () => {
           {
             id: 902,
             body: "thread",
-            user: { id: 200, login: "reviewer", type: "Bot" },
+            user: { id: 200, login: "reviewer" },
             created_at: new Date("2024-01-01T02:00:00Z"),
             updated_at: new Date("2024-01-01T02:00:00Z"),
             author_association: AuthorAssociation.MEMBER,
@@ -118,15 +118,18 @@ describe("PostgresBackfillRepository", () => {
       },
     };
 
-    await repo.insertIssue(testPr, {
-      roundsOfReview: 1,
-      botRoundsOfReview: 0,
-      firstReviewAt: new Date("2024-01-01T01:00:00Z"),
-      firstApprovalAt: new Date("2024-01-01T03:00:00Z"),
-      firstEffectiveApprovalAt: null,
-      mergedAfterPostApprovalCommit: true,
-      aiAssistedModel: "Claude Sonnet 4.5",
-    });
+    // A historical payload can omit a profile type that was already backfilled.
+    await sql`INSERT INTO "user" (gh_user_id, gh_login, gh_type) VALUES (200, 'reviewer', 'Bot')`;
+    await repo.insertIssue(testPr);
+
+    const [stats] = await sql`
+      SELECT rounds_of_review, bot_rounds_of_review, first_review_at, first_approval_at
+      FROM pull_request_enhanced_stats
+    `;
+    assertEquals(stats.rounds_of_review, 0);
+    assertEquals(stats.bot_rounds_of_review, 1);
+    assertEquals(stats.first_review_at, null);
+    assertEquals(stats.first_approval_at, null);
 
     const repositoryId = await backfillRepo.getRepositoryId("bf-org", "bf-repo");
     const batch = await backfillRepo.getClosedPullRequestBatch(repositoryId, 100, 0);

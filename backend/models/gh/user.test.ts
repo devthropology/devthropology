@@ -5,9 +5,9 @@ import { GhIssueCommentSchema } from "./comment.ts";
 test.each([
   [{ id: 1, login: "automation", type: "Bot" }, true],
   [{ id: 1, login: "person[bot]", type: "User" }, false],
-  [{ id: 1, login: "automation[bot]" }, true],
+  [{ id: 1, login: "automation[bot]" }, false],
   [{ id: 1, login: "person", type: null }, false],
-  [{ id: 1, login: "automation[bot]", type: null }, true],
+  [{ id: 1, login: "automation[bot]", type: null }, false],
   [{ id: 1, login: "person" }, false],
 ])("preserves account type and classifies %j", (payload, expected) => {
   const user = UserSchema.parse(payload);

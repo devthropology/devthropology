@@ -19,6 +19,18 @@ function trendsTeamAuthorFilter(sql: Sql, teamSlug?: string) {
   `;
 }
 
+// Live queries and the monthly rollups must use the same author population.
+export function trendsPullRequestFilter(sql: Sql, repositoryId: number, teamSlug?: string) {
+  return sql`
+    WHERE i.repository_id = ${repositoryId}
+      AND i.issue_type_id = 2
+      AND pr.merged_at IS NOT NULL
+      AND LOWER(pr.target_branch) IN ('main', 'master')
+      AND u.gh_type IS DISTINCT FROM 'Bot'
+      ${trendsTeamAuthorFilter(sql, teamSlug)}
+  `;
+}
+
 export const getTrendsReviewRoundsInsights = (sql: Sql, repositoryId: number, teamSlug?: string) =>
   sql`
     WITH pr_data AS (
@@ -40,12 +52,7 @@ export const getTrendsReviewRoundsInsights = (sql: Sql, repositoryId: number, te
         ON prror.pull_request_id = pr.pull_request_id
       LEFT JOIN pull_request_enhanced_stats pres
         ON pres.pull_request_id = pr.pull_request_id
-      WHERE i.repository_id = ${repositoryId}
-        AND i.issue_type_id = 2
-        AND pr.merged_at IS NOT NULL
-        AND LOWER(pr.target_branch) IN ('main', 'master')
-        AND NOT COALESCE(u.gh_type = 'Bot', u.gh_login LIKE '%[bot]%')
-        ${trendsTeamAuthorFilter(sql, teamSlug)}
+      ${trendsPullRequestFilter(sql, repositoryId, teamSlug)}
     )
     SELECT
       EXTRACT(YEAR FROM month)::integer AS "year",
@@ -111,12 +118,7 @@ export const getTrendsPrSizeInsights = (sql: Sql, repositoryId: number, teamSlug
         ON prror.pull_request_id = pr.pull_request_id
       LEFT JOIN pull_request_enhanced_stats pres
         ON pres.pull_request_id = pr.pull_request_id
-      WHERE i.repository_id = ${repositoryId}
-        AND i.issue_type_id = 2
-        AND pr.merged_at IS NOT NULL
-        AND LOWER(pr.target_branch) IN ('main', 'master')
-        AND NOT COALESCE(u.gh_type = 'Bot', u.gh_login LIKE '%[bot]%')
-        ${trendsTeamAuthorFilter(sql, teamSlug)}
+      ${trendsPullRequestFilter(sql, repositoryId, teamSlug)}
     ),
     bucketed AS (
       SELECT
@@ -180,12 +182,7 @@ export const getTrendsPrSizePercentiles = (sql: Sql, repositoryId: number, teamS
       FROM issue i
       INNER JOIN pull_request pr ON pr.issue_id = i.issue_id
       INNER JOIN "user" u ON u.user_id = i.user_id
-      WHERE i.repository_id = ${repositoryId}
-        AND i.issue_type_id = 2
-        AND pr.merged_at IS NOT NULL
-        AND LOWER(pr.target_branch) IN ('main', 'master')
-        AND NOT COALESCE(u.gh_type = 'Bot', u.gh_login LIKE '%[bot]%')
-        ${trendsTeamAuthorFilter(sql, teamSlug)}
+      ${trendsPullRequestFilter(sql, repositoryId, teamSlug)}
     )
     SELECT
       EXTRACT(YEAR FROM month)::integer AS "year",
@@ -215,12 +212,7 @@ export const getTrendsAuthorOutputPercentiles = (
       FROM issue i
       INNER JOIN pull_request pr ON pr.issue_id = i.issue_id
       INNER JOIN "user" u ON u.user_id = i.user_id
-      WHERE i.repository_id = ${repositoryId}
-        AND i.issue_type_id = 2
-        AND pr.merged_at IS NOT NULL
-        AND LOWER(pr.target_branch) IN ('main', 'master')
-        AND NOT COALESCE(u.gh_type = 'Bot', u.gh_login LIKE '%[bot]%')
-        ${trendsTeamAuthorFilter(sql, teamSlug)}
+      ${trendsPullRequestFilter(sql, repositoryId, teamSlug)}
       GROUP BY 1, 2
     )
     SELECT
@@ -252,12 +244,7 @@ export const getTrendsAiAssistedSummary = (sql: Sql, repositoryId: number, teamS
       INNER JOIN "user" u ON u.user_id = i.user_id
       LEFT JOIN pull_request_enhanced_stats pres
         ON pres.pull_request_id = pr.pull_request_id
-      WHERE i.repository_id = ${repositoryId}
-        AND i.issue_type_id = 2
-        AND pr.merged_at IS NOT NULL
-        AND LOWER(pr.target_branch) IN ('main', 'master')
-        AND NOT COALESCE(u.gh_type = 'Bot', u.gh_login LIKE '%[bot]%')
-        ${trendsTeamAuthorFilter(sql, teamSlug)}
+      ${trendsPullRequestFilter(sql, repositoryId, teamSlug)}
     ),
     monthly_totals AS (
       SELECT
@@ -301,12 +288,7 @@ export const getTrendsAiAssistedModelBreakdown = (
       INNER JOIN "user" u ON u.user_id = i.user_id
       LEFT JOIN pull_request_enhanced_stats pres
         ON pres.pull_request_id = pr.pull_request_id
-      WHERE i.repository_id = ${repositoryId}
-        AND i.issue_type_id = 2
-        AND pr.merged_at IS NOT NULL
-        AND LOWER(pr.target_branch) IN ('main', 'master')
-        AND NOT COALESCE(u.gh_type = 'Bot', u.gh_login LIKE '%[bot]%')
-        ${trendsTeamAuthorFilter(sql, teamSlug)}
+      ${trendsPullRequestFilter(sql, repositoryId, teamSlug)}
     ),
     monthly_totals AS (
       SELECT

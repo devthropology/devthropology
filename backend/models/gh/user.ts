@@ -18,8 +18,7 @@ export const UNKNOWN_USER: User = {
   login: "unknown.",
 };
 
-// Older archived payloads have no type. Only those retain the legacy fallback.
-export function isGithubBot(user: Pick<User, "login" | "type"> | null | undefined): boolean {
-  if (user == null) return false;
-  return user.type != null ? user.type === "Bot" : user.login.includes("[bot]");
+// Unknown and deleted accounts are not confirmed bots.
+export function isGithubBot(user: Pick<User, "type"> | null | undefined): boolean {
+  return user?.type === "Bot";
 }

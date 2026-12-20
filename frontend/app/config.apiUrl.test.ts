@@ -47,7 +47,9 @@ describe("frontend API URL", () => {
     }).config();
     expect(config.define[key]).toBe(JSON.stringify("http://localhost:8003"));
     expect(config.server?.port).toBe(3003);
-    expect(config.server?.proxy["/api"].target).toBe("http://localhost:8003");
+    const proxy = config.server!.proxy;
+    expect(proxy["/api/"].target).toBe("http://localhost:8003");
+    expect(Object.keys(proxy).some((prefix) => "/apiBase.ts".startsWith(prefix))).toBe(false);
   });
 
   it.each(["serve", "build"] as const)("prefers and normalizes the API base for %s", (command) => {

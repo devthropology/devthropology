@@ -33,7 +33,8 @@ export function backendApiPlugin(
         server: dev
           ? {
               port: env.VITE_FRONTEND_PORT ? port.parse(env.VITE_FRONTEND_PORT) : undefined,
-              proxy: { "/api": { target: apiUrl, changeOrigin: true, secure: false } },
+              // Vite matches prefixes: "/api" would also intercept /apiBase.ts and break hydration.
+              proxy: { "/api/": { target: apiUrl, changeOrigin: true, secure: false } },
             }
           : undefined,
       };

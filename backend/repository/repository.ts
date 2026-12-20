@@ -29,7 +29,7 @@ export interface IRepository {
   getRepositoryDetails(): Promise<RepositoryDetails[]>;
   getOrCreateUsers(users: User[]): Promise<Map<number, number>>;
   collectUniqueUsers(issue: HydratedIssue): User[];
-  insertIssue(issue: HydratedIssue, stats: PullRequestEnhancedStats | number): Promise<void>;
+  insertIssue(issue: HydratedIssue, stats?: PullRequestEnhancedStats | number): Promise<void>;
   getLowestIssueId(): Promise<number>;
   getClosedIssues(): Promise<number[]>;
   getOpenNonPullRequestIssues(): Promise<number[]>;
