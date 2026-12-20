@@ -19,13 +19,15 @@ export function ReportUserFilter({
   onToggle,
   onClear,
   label,
+  optionLabel,
   disabled = false,
 }: {
   users: string[];
   selectedUsers: string[];
   onToggle: (username: string) => void;
   onClear: () => void;
-  label: "authors" | "reviewers";
+  label: "authors" | "reviewers" | "teams";
+  optionLabel?: (value: string) => string;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -90,6 +92,7 @@ export function ReportUserFilter({
                 <CommandItem
                   key={username}
                   value={username}
+                  keywords={optionLabel ? [optionLabel(username)] : undefined}
                   onSelect={() => {
                     if (disabled) return;
                     onToggle(username);
@@ -97,7 +100,7 @@ export function ReportUserFilter({
                   }}
                   className="flex cursor-pointer select-none items-center justify-between px-4 py-2 text-sm text-white data-[selected=true]:bg-blue-500/20 data-[selected=true]:text-white"
                 >
-                  <span>{username}</span>
+                  <span>{optionLabel?.(username) ?? username}</span>
                   {selectedUsers.includes(username) && <Check className="h-4 w-4 text-blue-300" />}
                 </CommandItem>
               ))}

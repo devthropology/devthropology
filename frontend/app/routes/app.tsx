@@ -196,10 +196,15 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const contentRef = useRef<HTMLDivElement>(null);
 
   useIsomorphicLayoutEffect(() => {
-    if (navigationType !== "POP" && contentRef.current && layoutMode === "scroll") {
+    if (
+      navigationType !== "POP" &&
+      !location.state?.preserveContentScroll &&
+      contentRef.current &&
+      layoutMode === "scroll"
+    ) {
       contentRef.current.scrollTo({ top: 0, behavior: "instant" });
     }
-  }, [location.pathname, location.search, navigationType, layoutMode]);
+  }, [location.pathname, location.search, location.state, navigationType, layoutMode]);
 
   return (
     <div className="flex h-dvh bg-gray-900 overflow-hidden">

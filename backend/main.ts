@@ -23,6 +23,8 @@ import {
 import { PostgresUserRelationshipRepository } from "./repository/postgresUserRelationshipRepository.ts";
 import { UserRelationshipService } from "./services/userRelationshipService.ts";
 import { Service } from "./service.ts";
+import { ChangesRepository } from "./features/changes/changesRepository.ts";
+import { registerChangesRoutes } from "./features/changes/changesRoutes.ts";
 import { TrendsRepository } from "./features/trends/trendsRepository.ts";
 import { registerTrendsRoutes } from "./features/trends/trendsRoutes.ts";
 import { registerReportsRoutes } from "./features/reports/reportsRoutes.ts";
@@ -1728,6 +1730,15 @@ registerReportsRoutes(app, {
     return workspaceRepository;
   },
   getAuthorizationService: () => authzService,
+});
+
+registerChangesRoutes(app, {
+  authAndAuthzMiddleware,
+  resolveRepositoryIdParam,
+  getChangesRepository: () => {
+    if (!sharedSqlClient) throw new Error("Database unavailable");
+    return new ChangesRepository(sharedSqlClient);
+  },
 });
 
 registerTrendsRoutes(app, {

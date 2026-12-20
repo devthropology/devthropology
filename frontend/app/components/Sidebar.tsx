@@ -15,6 +15,7 @@ import {
   Database,
   Folder,
   FolderTree,
+  GitPullRequest,
   Glasses,
   Home,
   LogOut,
@@ -66,6 +67,7 @@ const navSections: { label: string; items: NavItem[] }[] = [
     label: "Explore",
     items: [
       { name: "Contributors", suffix: "/explore/contributors", icon: Users },
+      { name: "Changes", suffix: "/explore/changes", icon: GitPullRequest },
       { name: "Filesystem", suffix: "/explore/filesystem", icon: FolderTree },
       { name: "Relationships", suffix: "/relationships", icon: Waypoints },
       { name: "Trends", suffix: "/explore/trends", icon: TrendingUp },
