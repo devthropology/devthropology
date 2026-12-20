@@ -74,16 +74,14 @@ const createTimestampLink = (activity: UserActivityOverview, scope: "first" | "l
   );
 };
 
-const isBot = (login: string) => login.includes("[bot]");
-
 const renderMetricCell = (
   value: number,
   rank: number | null | undefined,
-  login: string,
+  isBot: boolean,
   formatter: (input: number) => string = (input) => numberFormatter.format(input),
 ) => {
   const valueText = formatter(value);
-  const rankText = isBot(login)
+  const rankText = isBot
     ? " (bot)"
     : rank !== null && rank !== undefined
       ? ` (#${numberFormatter.format(rank)})`
@@ -147,7 +145,7 @@ export function createColumns(repoRef?: string): ColumnDef<UserActivityOverview>
       header: (props) => createCompactHeader(props, "PRs", "Merged"),
       cell: ({ row }) => {
         const activity = row.original;
-        return renderMetricCell(activity.prs_merged, activity.prs_merged_rank, activity.gh_login);
+        return renderMetricCell(activity.prs_merged, activity.prs_merged_rank, activity.is_bot);
       },
       size: 150,
     },
@@ -156,11 +154,7 @@ export function createColumns(repoRef?: string): ColumnDef<UserActivityOverview>
       header: (props) => createCompactHeader(props, "PRs", "Reviewed"),
       cell: ({ row }) => {
         const activity = row.original;
-        return renderMetricCell(
-          activity.prs_reviewed,
-          activity.prs_reviewed_rank,
-          activity.gh_login,
-        );
+        return renderMetricCell(activity.prs_reviewed, activity.prs_reviewed_rank, activity.is_bot);
       },
       size: 150,
     },
@@ -169,7 +163,7 @@ export function createColumns(repoRef?: string): ColumnDef<UserActivityOverview>
       header: (props) => createCompactHeader(props, "PR", "Comments"),
       cell: ({ row }) => {
         const activity = row.original;
-        return renderMetricCell(activity.pr_comments, activity.pr_comments_rank, activity.gh_login);
+        return renderMetricCell(activity.pr_comments, activity.pr_comments_rank, activity.is_bot);
       },
       size: 150,
     },
@@ -181,7 +175,7 @@ export function createColumns(repoRef?: string): ColumnDef<UserActivityOverview>
         return renderMetricCell(
           activity.lines_modified,
           activity.lines_modified_rank,
-          activity.gh_login,
+          activity.is_bot,
           formatMetricValue,
         );
       },

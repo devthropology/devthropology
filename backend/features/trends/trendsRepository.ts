@@ -24,6 +24,7 @@ import {
   getTrendsPrSizeInsights,
   getTrendsPrSizePercentiles,
   getTrendsReviewRoundsInsights,
+  trendsPullRequestFilter,
 } from "./trendsQueries.ts";
 
 export const AI_SUMMARY_MODEL = "__summary__";
@@ -71,11 +72,7 @@ export class TrendsRepository {
             ON prror.pull_request_id = pr.pull_request_id
           LEFT JOIN pull_request_enhanced_stats pres
             ON pres.pull_request_id = pr.pull_request_id
-          WHERE i.repository_id = ${repositoryId}
-            AND i.issue_type_id = 2
-            AND pr.merged_at IS NOT NULL
-            AND LOWER(pr.target_branch) IN ('main', 'master')
-            AND NOT COALESCE(u.gh_type = 'Bot', u.gh_login LIKE '%[bot]%')
+          ${trendsPullRequestFilter(tx, repositoryId)}
         ),
         monthly_pr_size AS (
           SELECT
@@ -277,11 +274,7 @@ export class TrendsRepository {
             ON prror.pull_request_id = pr.pull_request_id
           LEFT JOIN pull_request_enhanced_stats pres
             ON pres.pull_request_id = pr.pull_request_id
-          WHERE i.repository_id = ${repositoryId}
-            AND i.issue_type_id = 2
-            AND pr.merged_at IS NOT NULL
-            AND LOWER(pr.target_branch) IN ('main', 'master')
-            AND NOT COALESCE(u.gh_type = 'Bot', u.gh_login LIKE '%[bot]%')
+          ${trendsPullRequestFilter(tx, repositoryId)}
         ),
         bucketed AS (
           SELECT
@@ -369,11 +362,7 @@ export class TrendsRepository {
           INNER JOIN "user" u ON u.user_id = i.user_id
           LEFT JOIN pull_request_enhanced_stats pres
             ON pres.pull_request_id = pr.pull_request_id
-          WHERE i.repository_id = ${repositoryId}
-            AND i.issue_type_id = 2
-            AND pr.merged_at IS NOT NULL
-            AND LOWER(pr.target_branch) IN ('main', 'master')
-            AND NOT COALESCE(u.gh_type = 'Bot', u.gh_login LIKE '%[bot]%')
+          ${trendsPullRequestFilter(tx, repositoryId)}
         ),
         monthly_totals AS (
           SELECT

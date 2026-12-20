@@ -7,7 +7,6 @@ import { GhApi, type FetchedIssue } from "../api/ghApi.ts";
 import { FileSystemService } from "../services/fileSystemService.ts";
 import { RateExceededError } from "../models/errors/RateExceededError.ts";
 import { GithubUserFetchError } from "../models/errors/GithubUserFetchError.ts";
-import { computePullRequestEnhancedStats } from "./pullRequestEnhancedStats.ts";
 import { HydratedIssue } from "../models/gh/issue.ts";
 import { State } from "../models/gh/state.ts";
 import { NotFound } from "../models/errors/notFound.ts";
@@ -543,7 +542,7 @@ export class Backfiller {
     if (message) this.log(message);
     const timings = new Map([["Fetch", fetchMs]]);
     const start = Date.now();
-    await this.repo.insertIssue(issue, computePullRequestEnhancedStats(issue));
+    await this.repo.insertIssue(issue);
     timings.set(`Insert (${issue.state})`, Date.now() - start);
 
     if (

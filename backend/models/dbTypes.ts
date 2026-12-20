@@ -191,6 +191,7 @@ export type UserActivity = z.infer<typeof UserActivitySchema>;
 export const UserActivityOverviewSchema = z.object({
   git_repo: z.string(),
   gh_login: z.string(),
+  is_bot: z.boolean(),
   first_seen_timestamp: z.coerce.date(),
   first_seen_issue_id: z.coerce.number(),
   first_seen_activity_type: z.string(),

@@ -41,6 +41,7 @@ import {
 } from "../../shared/models/userMonthlyMetrics.ts";
 import { FileSystemPR, FileSystemPRSchema } from "../../shared/models/fileSystemTree.ts";
 import { type GithubUserProfileSnapshot } from "../../shared/models/githubUser.ts";
+import { computePullRequestEnhancedStats } from "../backfill/pullRequestEnhancedStats.ts";
 import { PullRequestEnhancedStats } from "../../shared/models/pullRequestEnhancedStats.ts";
 import { State } from "../models/gh/state.ts";
 import { IssueType } from "../models/gh/issueType.ts";
@@ -223,8 +224,13 @@ export class PostgresRepository implements IRepository {
     return Number(result[0]?.gh_issue_id) || 0;
   }
 
-  // Additional methods to implement interface
-  async insertIssue(issue: HydratedIssue, stats: PullRequestEnhancedStats | number): Promise<void> {
+  async insertIssue(
+    issue: HydratedIssue,
+    stats?: PullRequestEnhancedStats | number,
+  ): Promise<void> {
+    // Resolve all users first: archived events may omit a previously synced account type.
+    const uniqueUsers = this.collectUniqueUsers(issue);
+    const ghUserIdToDbUserId = await this.getOrCreateUsers(uniqueUsers);
     const enhancedStats =
       typeof stats === "number"
         ? {
@@ -236,9 +242,7 @@ export class PostgresRepository implements IRepository {
             mergedAfterPostApprovalCommit: false,
             aiAssistedModel: null,
           }
-        : stats;
-    const uniqueUsers = this.collectUniqueUsers(issue);
-    const ghUserIdToDbUserId = await this.getOrCreateUsers(uniqueUsers);
+        : (stats ?? computePullRequestEnhancedStats(issue, this.userCache));
     const userId = (user: User | null | undefined) =>
       user ? ghUserIdToDbUserId.get(user.id)! : null;
     const collectedAt = new Date();

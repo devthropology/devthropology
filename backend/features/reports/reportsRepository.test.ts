@@ -12,6 +12,7 @@ test("combined reports: aggregates raw PRs across repos without merging paths, d
     await sql.unsafe(`
         INSERT INTO repository (repository_id, org, name) VALUES (1, 'acme', 'frontend'), (2, 'acme', 'backend'), (3, 'private', 'excluded');
         INSERT INTO "user" (user_id, gh_user_id, gh_login) VALUES (1, 101, 'alice'), (2, 102, 'bob'), (3, 103, 'outsider');
+        INSERT INTO "user" (user_id, gh_user_id, gh_login, gh_type) VALUES (4, 104, 'automation', 'Bot');
         INSERT INTO issue (issue_id, repository_id, user_id, gh_issue_id, title, state, created_at, updated_at, issue_type_id) VALUES
           (1, 1, 1, 1, 'one', 'closed', '2026-01-01', '2026-01-01', 2),
           (2, 1, 1, 2, 'two', 'closed', '2026-01-01', '2026-01-01', 2),
@@ -30,6 +31,7 @@ test("combined reports: aggregates raw PRs across repos without merging paths, d
         INSERT INTO pull_request_round_of_review (pull_request_id, rounds)
           SELECT pull_request_id, 1 FROM pull_request;
         INSERT INTO pull_request_review (pull_request_id, gh_pull_request_review_id, user_id, body, state, submitted_at, author_association) VALUES
+          (1, 1000, 4, 'automated', 'APPROVED', '2026-01-01 00:30Z', 'MEMBER'),
           (1, 1001, 2, 'review', 'APPROVED', '2026-01-01 01:00Z', 'MEMBER'),
           (2, 1002, 2, 'review', 'APPROVED', '2026-01-01 02:00Z', 'MEMBER'),
           (3, 1003, 2, 'review', 'APPROVED', '2026-01-01 03:00Z', 'MEMBER'),
@@ -51,6 +53,8 @@ test("combined reports: aggregates raw PRs across repos without merging paths, d
     assertEquals(alice.unique_files_touched_count, 2);
     assertEquals(alice.top_touched_package, "acme/frontend:src");
     assertEquals(alice.total_additions, 120);
+    assertEquals(alice.avg_time_to_first_review, 2);
+    assertEquals(alice.total_comments_merged, 3);
     const reviewers = await reports.getReviewerStats(start, end, [1, 2]);
     assertEquals(reviewers.length, 1);
     const bob = reviewers[0];

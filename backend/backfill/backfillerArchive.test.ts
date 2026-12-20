@@ -92,7 +92,6 @@ test("resumed backfill records a pull 404 without archiving the partial response
       state: State.CLOSED,
       closed_at: new Date(0),
     }),
-    expect.anything(),
   );
   expect(f.archive.save).not.toHaveBeenCalled();
 });

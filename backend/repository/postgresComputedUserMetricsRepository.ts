@@ -8,7 +8,9 @@ import {
   ComputedUserMetricsSchema,
   USER_METRIC_KEYS,
   USER_METRIC_PERIODS,
+  type UserMetricKey,
 } from "../../shared/models/userMetrics.ts";
+import type postgres from "postgres";
 import { SqlClient } from "./sqlClient.ts";
 
 type Sql = SqlClient;
@@ -49,10 +51,10 @@ export class PostgresComputedUserMetricsRepository implements ComputedUserMetric
     try {
       await this.sql.begin(async (tx) => {
         await this.deleteMetricsForRepository(tx, repositoryId);
-        await this.computeMergedPrsMetrics(tx, repositoryId);
-        await this.computeLinesModifiedMetrics(tx, repositoryId);
-        await this.computePrsReviewedMetrics(tx, repositoryId);
-        await this.computePrCommentsAddedMetrics(tx, repositoryId);
+        for (const options of METRIC_PERIOD_CONFIG) {
+          await this.insertAuthoredMetrics(tx, repositoryId, options);
+          await this.insertReviewMetrics(tx, repositoryId, options);
+        }
       });
     } catch (error) {
       console.error("Error during user metrics recomputation:", error);
@@ -212,183 +214,85 @@ export class PostgresComputedUserMetricsRepository implements ComputedUserMetric
     `;
   }
 
-  private async computeMergedPrsMetrics(tx: Sql, repositoryId: number): Promise<void> {
-    for (const periodOption of METRIC_PERIOD_CONFIG) {
-      await this.insertMergedPrsMetrics(tx, repositoryId, periodOption);
-    }
-  }
-
-  private async insertMergedPrsMetrics(
+  // Each metric supplies one value per user. Keep bot values, but exclude them
+  // from both the dense rank and the number of ranked contributors.
+  private async insertRankedMetrics(
     tx: Sql,
     repositoryId: number,
-    options: MetricPeriodOption,
+    metricKey: UserMetricKey,
+    period: MetricPeriodOption["period"],
+    totals: postgres.Fragment,
   ): Promise<void> {
-    const { period, intervalText } = options;
-    const intervalClause =
-      intervalText === null ? tx`` : tx`AND pr.merged_at >= NOW() - ( ${intervalText}::interval )`;
-
     await tx`
-      WITH merged AS (
-        SELECT
-          u.user_id,
-          u.gh_login,
-          u.gh_type,
-          i.repository_id,
-          COUNT(*)::bigint AS value
-        FROM issue i
-        INNER JOIN "user" u ON u.user_id = i.user_id
-        INNER JOIN pull_request pr ON pr.issue_id = i.issue_id
-        WHERE i.repository_id = ${repositoryId}
-          AND i.issue_type_id = 2
-          AND pr.merged_at IS NOT NULL
-          AND LOWER(pr.target_branch) IN ('main', 'master')
-          ${intervalClause}
-        GROUP BY u.user_id, u.gh_login, i.repository_id
-      ),
-      human_ranked AS (
-        SELECT
-          user_id,
-          repository_id,
-          value,
-          DENSE_RANK() OVER (ORDER BY value DESC) AS rank,
-          COUNT(*) OVER () AS rank_out_of
-        FROM merged
-        WHERE NOT COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%')
+      WITH totals AS (${totals}),
+      classified AS (
+        SELECT user_id, value, u.gh_type IS NOT DISTINCT FROM 'Bot' AS is_bot
+        FROM totals
+        JOIN "user" u USING (user_id)
       )
       INSERT INTO computed_user_metrics (
-        user_id,
-        repository_id,
-        metric_key,
-        period,
-        value,
-        rank,
-        rank_out_of
+        user_id, repository_id, metric_key, period, value, rank, rank_out_of
       )
       SELECT
-        user_id,
-        repository_id,
-        ${USER_METRIC_KEYS.PRS_MERGED},
-        ${period},
-        value,
-        rank,
-        rank_out_of
-      FROM human_ranked
-
-      UNION ALL
-
-      SELECT
-        user_id,
-        repository_id,
-        ${USER_METRIC_KEYS.PRS_MERGED},
-        ${period},
-        value,
-        NULL::integer AS rank,
-        NULL::integer AS rank_out_of
-      FROM merged
-      WHERE COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%')
+        user_id, ${repositoryId}, ${metricKey}, ${period}, value,
+        CASE WHEN NOT is_bot THEN DENSE_RANK() OVER (PARTITION BY is_bot ORDER BY value DESC) END,
+        CASE WHEN NOT is_bot THEN COUNT(*) OVER (PARTITION BY is_bot) END
+      FROM classified
     `;
   }
 
-  private async computeLinesModifiedMetrics(tx: Sql, repositoryId: number): Promise<void> {
-    for (const periodOption of METRIC_PERIOD_CONFIG) {
-      await this.insertLinesModifiedMetrics(tx, repositoryId, periodOption);
-    }
-  }
-
-  private async insertLinesModifiedMetrics(
+  private async insertAuthoredMetrics(
     tx: Sql,
     repositoryId: number,
-    options: MetricPeriodOption,
+    { period, intervalText }: MetricPeriodOption,
   ): Promise<void> {
-    const { period, intervalText } = options;
     const intervalClause =
       intervalText === null ? tx`` : tx`AND pr.merged_at >= NOW() - ( ${intervalText}::interval )`;
-
-    await tx`
-      WITH contribution_totals AS (
-        SELECT
-          u.user_id,
-          u.gh_login,
-          u.gh_type,
-          i.repository_id,
-          SUM(pr.additions + pr.deletions)::bigint AS value
-        FROM issue i
-        INNER JOIN "user" u ON u.user_id = i.user_id
-        INNER JOIN pull_request pr ON pr.issue_id = i.issue_id
-        WHERE i.repository_id = ${repositoryId}
-          AND i.issue_type_id = 2
-          AND pr.merged_at IS NOT NULL
-          AND LOWER(pr.target_branch) IN ('main', 'master')
-          ${intervalClause}
-        GROUP BY u.user_id, u.gh_login, i.repository_id
-      ),
-      human_ranked AS (
-        SELECT
-          user_id,
-          repository_id,
-          value,
-          DENSE_RANK() OVER (ORDER BY value DESC) AS rank,
-          COUNT(*) OVER () AS rank_out_of
-        FROM contribution_totals
-        WHERE NOT COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%')
-      )
-      INSERT INTO computed_user_metrics (
-        user_id,
-        repository_id,
-        metric_key,
-        period,
-        value,
-        rank,
-        rank_out_of
-      )
-      SELECT
-        user_id,
-        repository_id,
-        ${USER_METRIC_KEYS.LINES_MODIFIED},
-        ${period},
-        value,
-        rank,
-        rank_out_of
-      FROM human_ranked
-
-      UNION ALL
-
-      SELECT
-        user_id,
-        repository_id,
-        ${USER_METRIC_KEYS.LINES_MODIFIED},
-        ${period},
-        value,
-        NULL::integer AS rank,
-        NULL::integer AS rank_out_of
-      FROM contribution_totals
-      WHERE COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%')
+    const mergedPrs = tx`
+      FROM issue i
+      INNER JOIN pull_request pr ON pr.issue_id = i.issue_id
+      WHERE i.repository_id = ${repositoryId}
+        AND i.issue_type_id = 2
+        AND pr.merged_at IS NOT NULL
+        AND LOWER(pr.target_branch) IN ('main', 'master')
+        ${intervalClause}
+      GROUP BY i.user_id
     `;
+
+    await this.insertRankedMetrics(
+      tx,
+      repositoryId,
+      USER_METRIC_KEYS.PRS_MERGED,
+      period,
+      tx`SELECT i.user_id, COUNT(*)::bigint AS value ${mergedPrs}`,
+    );
+    await this.insertRankedMetrics(
+      tx,
+      repositoryId,
+      USER_METRIC_KEYS.LINES_MODIFIED,
+      period,
+      tx`SELECT i.user_id, SUM(pr.additions + pr.deletions)::bigint AS value ${mergedPrs}`,
+    );
   }
 
-  private async computePrsReviewedMetrics(tx: Sql, repositoryId: number): Promise<void> {
-    for (const periodOption of METRIC_PERIOD_CONFIG) {
-      await this.insertPrsReviewedMetrics(tx, repositoryId, periodOption);
-    }
-  }
-
-  private async insertPrsReviewedMetrics(
+  private async insertReviewMetrics(
     tx: Sql,
     repositoryId: number,
-    options: MetricPeriodOption,
+    { period, intervalText }: MetricPeriodOption,
   ): Promise<void> {
-    const { period, intervalText } = options;
     const intervalClause =
       intervalText === null
         ? tx``
         : tx`AND interaction_time >= NOW() - ( ${intervalText}::interval )`;
 
-    await tx`
+    // An empty approval counts as a reviewed PR but not as a comment.
+    const interactions = tx`
       WITH review_interactions AS (
         SELECT
           pr.pull_request_id,
           prr.user_id AS reviewer_id,
-          prr.submitted_at AS interaction_time
+          prr.submitted_at AS interaction_time,
+          prr.body <> '' AS is_comment
         FROM pull_request_review prr
         INNER JOIN pull_request pr ON pr.pull_request_id = prr.pull_request_id
         INNER JOIN issue i ON i.issue_id = pr.issue_id
@@ -402,7 +306,8 @@ export class PostgresComputedUserMetricsRepository implements ComputedUserMetric
         SELECT
           pr.pull_request_id,
           prc.user_id AS reviewer_id,
-          prc.created_at AS interaction_time
+          prc.created_at AS interaction_time,
+          TRUE AS is_comment
         FROM pull_request_comment prc
         INNER JOIN pull_request pr ON pr.pull_request_id = prc.pull_request_id
         INNER JOIN issue i ON i.issue_id = pr.issue_id
@@ -415,181 +320,45 @@ export class PostgresComputedUserMetricsRepository implements ComputedUserMetric
         SELECT
           pr.pull_request_id,
           ic.user_id AS reviewer_id,
-          ic.created_at AS interaction_time
+          ic.created_at AS interaction_time,
+          TRUE AS is_comment
         FROM issue_comment ic
         INNER JOIN issue i ON i.issue_id = ic.issue_id
         INNER JOIN pull_request pr ON pr.issue_id = i.issue_id
         WHERE i.repository_id = ${repositoryId}
           AND i.issue_type_id = 2
           AND ic.user_id <> i.user_id
-      ),
-      reviewer_summary AS (
-        SELECT
-          ri.reviewer_id,
-          u.gh_login,
-          u.gh_type,
-          COUNT(DISTINCT ri.pull_request_id)::bigint AS value
-        FROM review_interactions ri
-        INNER JOIN "user" u ON u.user_id = ri.reviewer_id
-        WHERE ri.interaction_time IS NOT NULL
-          ${intervalClause}
-        GROUP BY ri.reviewer_id, u.gh_login, u.gh_type
-      ),
-      human_ranked AS (
-        SELECT
-          reviewer_id,
-          value,
-          DENSE_RANK() OVER (ORDER BY value DESC) AS rank,
-          COUNT(*) OVER () AS rank_out_of
-        FROM reviewer_summary
-        WHERE NOT COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%')
       )
-      INSERT INTO computed_user_metrics (
-        user_id,
-        repository_id,
-        metric_key,
-        period,
-        value,
-        rank,
-        rank_out_of
-      )
-      SELECT
-        hr.reviewer_id,
-        ${repositoryId}::bigint,
-        ${USER_METRIC_KEYS.PRS_REVIEWED},
-        ${period},
-        hr.value,
-        hr.rank,
-        hr.rank_out_of
-      FROM human_ranked hr
-
-      UNION ALL
-
-      SELECT
-        rs.reviewer_id,
-        ${repositoryId}::bigint,
-        ${USER_METRIC_KEYS.PRS_REVIEWED},
-        ${period},
-        rs.value,
-        NULL::integer AS rank,
-        NULL::integer AS rank_out_of
-      FROM reviewer_summary rs
-      WHERE COALESCE(rs.gh_type = 'Bot', rs.gh_login LIKE '%[bot]%')
     `;
-  }
 
-  private async computePrCommentsAddedMetrics(tx: Sql, repositoryId: number): Promise<void> {
-    for (const periodOption of METRIC_PERIOD_CONFIG) {
-      await this.insertPrCommentsAddedMetrics(tx, repositoryId, periodOption);
-    }
-  }
-
-  private async insertPrCommentsAddedMetrics(
-    tx: Sql,
-    repositoryId: number,
-    options: MetricPeriodOption,
-  ): Promise<void> {
-    const { period, intervalText } = options;
-    const intervalClause =
-      intervalText === null
-        ? tx``
-        : tx`AND interaction_time >= NOW() - ( ${intervalText}::interval )`;
-
-    // Potential enhancement: consider minimum-length thresholds or sentiment
-    // scoring to discount low-signal comments like "LGTM".
-    await tx`
-      WITH comment_events AS (
-        SELECT
-          pr.pull_request_id,
-          prc.user_id AS commenter_id,
-          prc.created_at AS interaction_time
-        FROM pull_request_comment prc
-        INNER JOIN pull_request pr ON pr.pull_request_id = prc.pull_request_id
-        INNER JOIN issue i ON i.issue_id = pr.issue_id
-        WHERE i.repository_id = ${repositoryId}
-          AND i.issue_type_id = 2
-          AND prc.user_id <> i.user_id
-
-        UNION ALL
-
-        SELECT
-          pr.pull_request_id,
-          ic.user_id AS commenter_id,
-          ic.created_at AS interaction_time
-        FROM issue_comment ic
-        INNER JOIN issue i ON i.issue_id = ic.issue_id
-        INNER JOIN pull_request pr ON pr.issue_id = i.issue_id
-        WHERE i.repository_id = ${repositoryId}
-          AND i.issue_type_id = 2
-          AND ic.user_id <> i.user_id
-
-        UNION ALL
-
-        SELECT
-          pr.pull_request_id,
-          prr.user_id AS commenter_id,
-          prr.submitted_at AS interaction_time
-        FROM pull_request_review prr
-        INNER JOIN pull_request pr ON pr.pull_request_id = prr.pull_request_id
-        INNER JOIN issue i ON i.issue_id = pr.issue_id
-        WHERE i.repository_id = ${repositoryId}
-          AND i.issue_type_id = 2
-          AND prr.user_id <> i.user_id
-          AND prr.body <> ''
-      ),
-      commenter_summary AS (
-        SELECT
-          ce.commenter_id,
-          u.gh_login,
-          u.gh_type,
-          COUNT(*)::bigint AS value
-        FROM comment_events ce
-        INNER JOIN "user" u ON u.user_id = ce.commenter_id
-        WHERE ce.interaction_time IS NOT NULL
+    await this.insertRankedMetrics(
+      tx,
+      repositoryId,
+      USER_METRIC_KEYS.PRS_REVIEWED,
+      period,
+      tx`
+        ${interactions}
+        SELECT reviewer_id AS user_id, COUNT(DISTINCT pull_request_id)::bigint AS value
+        FROM review_interactions
+        WHERE interaction_time IS NOT NULL
           ${intervalClause}
-        GROUP BY ce.commenter_id, u.gh_login, u.gh_type
-      ),
-      human_ranked AS (
-        SELECT
-          commenter_id,
-          value,
-          DENSE_RANK() OVER (ORDER BY value DESC) AS rank,
-          COUNT(*) OVER () AS rank_out_of
-        FROM commenter_summary
-        WHERE NOT COALESCE(gh_type = 'Bot', gh_login LIKE '%[bot]%')
-      )
-      INSERT INTO computed_user_metrics (
-        user_id,
-        repository_id,
-        metric_key,
-        period,
-        value,
-        rank,
-        rank_out_of
-      )
-      SELECT
-        hr.commenter_id,
-        ${repositoryId}::bigint,
-        ${USER_METRIC_KEYS.PR_COMMENTS_ADDED},
-        ${period},
-        hr.value,
-        hr.rank,
-        hr.rank_out_of
-      FROM human_ranked hr
-
-      UNION ALL
-
-      SELECT
-        cs.commenter_id,
-        ${repositoryId}::bigint,
-        ${USER_METRIC_KEYS.PR_COMMENTS_ADDED},
-        ${period},
-        cs.value,
-        NULL::integer AS rank,
-        NULL::integer AS rank_out_of
-      FROM commenter_summary cs
-      WHERE COALESCE(cs.gh_type = 'Bot', cs.gh_login LIKE '%[bot]%')
-    `;
+        GROUP BY reviewer_id
+      `,
+    );
+    await this.insertRankedMetrics(
+      tx,
+      repositoryId,
+      USER_METRIC_KEYS.PR_COMMENTS_ADDED,
+      period,
+      tx`
+        ${interactions}
+        SELECT reviewer_id AS user_id, COUNT(*)::bigint AS value
+        FROM review_interactions
+        WHERE interaction_time IS NOT NULL AND is_comment
+          ${intervalClause}
+        GROUP BY reviewer_id
+      `,
+    );
   }
 
   private mapRow(row: RawComputedUserMetricsRow): ComputedUserMetricRecord {

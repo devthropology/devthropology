@@ -11,6 +11,7 @@ export interface UserActivityByMonth {
 export interface UserActivityOverview {
   git_repo: string;
   gh_login: string;
+  is_bot: boolean;
   first_seen_timestamp: string;
   first_seen_issue_id: number;
   first_seen_activity_type: string;

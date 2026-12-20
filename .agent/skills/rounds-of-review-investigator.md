@@ -163,8 +163,8 @@ limitations.
 
 ### Bot / automation caveats
 
-- Enhanced stats treat GitHub accounts of type `Bot` as bots. Only when the
-  type is missing do they check whether the login contains `[bot]`.
+- Enhanced stats count only GitHub accounts of type `Bot` as bots. Missing
+  types stay in the non-bot population regardless of login.
 - Legacy rounds can count bot inline comments because the old logic does not
   filter them out
 

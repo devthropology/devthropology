@@ -429,45 +429,42 @@ WHERE issue_author_id <> reviewer_user_id
 
 ### Bot Filtering
 
-GitHub account type is preserved as `user.gh_type`. When present, only
-`type == "Bot"` identifies a bot, regardless of login. Older payloads and stored
-users without a type retain the login fallback:
+GitHub account type (`"user".gh_type`) is the only bot signal. Only `Bot`
+qualifies. Missing types, including deleted accounts, stay in the non-bot
+population. Don't use a login pattern or an absent rank to infer account type.
 
 ```sql
-WHERE NOT COALESCE(u.gh_type = 'Bot', u.gh_login LIKE '%[bot]%')
+WHERE u.gh_type IS DISTINCT FROM 'Bot'
 ```
 
-Apply the `add_github_user_type` migration before running the updated backend.
-In each environment, run **Sync Missing Profile Data** in Admin Sync to fetch
+Run **Sync Missing Profile Data** in Admin Sync to fetch
 missing profiles and account types, including for users on closed PRs. Rerun
 after a rate limit resets to pick up remaining users. Both profile sync modes
 save account types. A GitHub 404 leaves the type unchanged and is skipped by
 subsequent missing-data runs. Use **Sync GitHub Profiles** with a suitable
 cutoff to retry those accounts. Permission failures are logged and remain
-eligible for retry. Unknown types retain the login fallback.
-Recompute enhanced stats and cached metrics after updating historical types.
+eligible for retry.
 
-Comment counts are typically broken into four buckets: author comments,
-non-author human comments, bot comments, and (on the reviews page)
-user-of-interest comments.
+Profile sync alone doesn't update historical metrics. After verifying the
+target database and account coverage, recompute enhanced stats for affected
+repositories (`pnpm cli backfill-enhanced-pr-stats --repo org/repo`), then
+refresh user metrics, relationships and monthly trends through repository sync.
+
+Contributor activity includes bot totals but excludes bots from ranks and
+rank denominators. The API returns `is_bot` for display. Comment counts assign
+each comment to the author first, then the selected reviewer (on the reviews
+page), then other bots or other non-bot reviewers.
 
 ### Rounds of Review
 
-A **round of review** represents one cycle of "reviewer gave feedback, then
-author pushed new code." The value is computed at backfill time
-(`backend/backfill/reviewRounds.ts`) and stored as a single integer in
-`pull_request_round_of_review`.
+`backend/backfill/pullRequestEnhancedStats.ts` counts a round when non-author
+inline feedback is followed by an author response commit. Multiple comments
+before the same response count once. If all feedback in that window came from
+bots, it increments `bot_rounds_of_review` instead of `rounds_of_review`.
 
-**Algorithm:** Merge all commits and comments on a PR into a single timeline
-sorted by timestamp. Walk the timeline:
-
-1. See a **non-author comment** &rarr; set a flag
-2. See a **commit** while the flag is set &rarr; increment rounds, clear the
-   flag
-
-Multiple consecutive reviewer comments before a push count as 1 round. Multiple
-consecutive commits after feedback also count as 1 round. A PR with 0 rounds
-means it was merged without any feedback-then-push cycles.
+Sync and enhanced-stats backfill write both counts to
+`pull_request_enhanced_stats` and mirror the non-bot count to
+`pull_request_round_of_review`. Legacy rows may include bots until recomputed.
 
 ### Contributor Age
 
@@ -696,13 +693,9 @@ reviews-with-body for that reviewer on that PR.
 | `pull_request_comment` (inline)                   | Comment (in log2 pool) | Code-level feedback                   |
 | `issue_comment`                                   | Comment (in log2 pool) | Conversation-level feedback           |
 
-**Filters:** Self-reviews excluded (`actor != author`). Bot users filtered
-(GitHub account type, with a login fallback for missing types).
-
-**Rounds multiplier:** Uses the pre-computed
-`pull_request_round_of_review.rounds` value (see
-[Rounds of Review](#rounds-of-review)). A PR with 3 rounds of review gets a
-~2.58x multiplier, rewarding deep back-and-forth engagement.
+**Filters:** Exclude self-reviews and reviewers with GitHub account type
+`Bot`. A bot-authored PR can still receive a human review. The score does not
+use a PR-wide rounds multiplier.
 
 **Why log2?** Comment volume has diminishing returns. Leaving 10 inline comments
 should not produce 10x the relationship signal of leaving 1 comment. The
