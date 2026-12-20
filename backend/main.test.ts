@@ -135,6 +135,44 @@ describe("Backend E2E Tests", () => {
       }
     });
 
+    it("authorizes PR backfill previews and validates filters before starting a run", async () => {
+      const db = await getTestDatabase();
+      const sql = createSqlClient(db.connectionString);
+      try {
+        const identity = new AuthenticationIdentityService(new PostgresAuthRepository(sql), {
+          passwordPepper: "test-pepper",
+        });
+        const { app } = await createApp({ ...db, sql, authenticationIdentityService: identity });
+        const base = `/api/repository/${encodeRepositoryId(1)}/sync`;
+        const preview = `${base}/pr-backfill/preview`;
+        const run = `${base}/stream?mode=BACKFILL_MISSING_PR_DATA&count=1`;
+        expect((await app.request(preview)).status).toBe(401);
+        for (const role of ["user", "superuser"] as const) {
+          const username = `preview-${crypto.randomUUID()}@example.com`;
+          await identity.createUser(username, "hunter2!", role);
+          const login = await identity.authenticateWithPassword(username, "hunter2!");
+          if (!login) throw new Error("Expected login to succeed");
+          const request = (path: string) =>
+            app.request(path, {
+              headers: { Authorization: `Bearer ${login.token}` },
+            });
+          if (role === "user") {
+            expect((await request(preview)).status).toBe(403);
+            expect((await request(run)).status).toBe(403);
+            continue;
+          }
+          expect((await request(preview)).status).toBe(200);
+          expect((await request(`${preview}?since=2025-02-29`)).status).toBe(400);
+          expect((await request(`${run}&author=`)).status).toBe(400);
+          using _closeDelay = vi.spyOn(timers, "sleep").mockResolvedValueOnce(undefined);
+          const empty = await request(`${run}&since=2999-01-01`);
+          expect(await empty.text()).toContain("0 PRs selected");
+        }
+      } finally {
+        await sql.end({ timeout: 1 });
+      }
+    });
+
     it("GET /api/repository - returns repositories with auth", async () => {
       const { repository, ghApi, connectionString, computedUserMetricsRepository } =
         await getTestDatabase();
