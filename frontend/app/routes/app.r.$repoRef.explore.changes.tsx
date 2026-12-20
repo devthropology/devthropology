@@ -1,4 +1,5 @@
 import {
+  data,
   isRouteErrorResponse,
   Link,
   useOutletContext,
@@ -10,9 +11,10 @@ import {
   changesResponseSchema,
   changesTimeZone,
 } from "../../../shared/models/changes";
+import { canClassifyChanges } from "../../../shared/util/changesAccess";
 import { apiBase, authenticatedFetch } from "../config";
 import { ChangesPage } from "../pages/changes";
-import { requireUserSession } from "../utils/session.server";
+import { requireAdminSession } from "../utils/adminAccess.server";
 import type { RepositoryDetails } from "./types";
 import type { Route } from "./+types/app.r.$repoRef.explore.changes";
 
@@ -28,18 +30,24 @@ export function shouldRevalidate({
   if (
     formMethod ||
     currentUrl.pathname !== nextUrl.pathname ||
-    currentUrl.searchParams.get("pr") === nextUrl.searchParams.get("pr")
+    (currentUrl.searchParams.get("pr") === nextUrl.searchParams.get("pr") &&
+      currentUrl.searchParams.get("view") === nextUrl.searchParams.get("view"))
   )
     return defaultShouldRevalidate;
   const current = new URLSearchParams(currentUrl.search);
   const next = new URLSearchParams(nextUrl.search);
-  current.delete("pr");
-  next.delete("pr");
+  for (const key of ["pr", "view"]) {
+    current.delete(key);
+    next.delete(key);
+  }
   return current.toString() === next.toString() ? false : defaultShouldRevalidate;
 }
 
 export async function loader({ request, params, url }: Route.LoaderArgs) {
-  const session = await requireUserSession(request, url);
+  const session = await requireAdminSession(request, url);
+  const canClassify = canClassifyChanges(session.role);
+  if (url.searchParams.get("table") === "classification" && !canClassify)
+    throw new Response(null, { status: 403 });
   // Both endpoints are inclusive calendar days, like the dates shown in the table.
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: changesTimeZone }).format(new Date());
   const start = new Date(today);
@@ -60,7 +68,12 @@ export async function loader({ request, params, url }: Route.LoaderArgs) {
     { request, signal: request.signal },
   );
   if (!response.ok) throw new Response(null, { status: response.status });
-  return { query: query.data, result: changesResponseSchema.parse(await response.json()) };
+  const page = {
+    canClassify,
+    query: query.data,
+    result: changesResponseSchema.parse(await response.json()),
+  };
+  return data(page, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export default function Changes({ loaderData }: Route.ComponentProps) {

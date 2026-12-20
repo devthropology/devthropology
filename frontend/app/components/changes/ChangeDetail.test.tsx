@@ -100,8 +100,9 @@ it("renders Markdown without embedding remote images, raw HTML or unsafe links",
   expect(article.querySelector("img, iframe")).toBeNull();
 });
 
-function setup(loader: LoaderFunction, search = "") {
+function setup(loader: LoaderFunction, search = "", canClassify = false) {
   const query = changesQuerySchema.parse({
+    table: new URLSearchParams(search.slice(1)).get("table") ?? "overview",
     startDate: "2026-04-01",
     endDate: "2026-04-30",
     users: "alice",
@@ -113,7 +114,21 @@ function setup(loader: LoaderFunction, search = "") {
     total: 2,
     previousNumber: null,
     nextNumber: null,
-    rows: [detail, { ...detail, number: 7, title: "Update docs" }],
+    coverage: { total: 2, classified: 1 },
+    rows: [
+      {
+        ...detail,
+        classification: {
+          purpose: "maintenance" as const,
+          runtimeEffect: "behavior_change" as const,
+          complexity: "some_judgment" as const,
+          testChanges: "limited" as const,
+          characteristics: ["performance" as const],
+          changes: [{ relation: "separate" as const, effect: "behavior_change" as const }],
+        },
+      },
+      { ...detail, number: 7, title: "Update docs", classification: "unclassified" as const },
+    ],
   };
   const base = "/app/r/abcd/explore/changes?users=alice&sort=lines";
   const router = createMemoryRouter(
@@ -122,6 +137,7 @@ function setup(loader: LoaderFunction, search = "") {
         path: "/app/r/:repoRef/explore/changes",
         element: (
           <ChangesPage
+            canClassify={canClassify}
             query={query}
             result={result}
             repository={{ id: "abcd", org: "example", name: "demo" }}
@@ -140,6 +156,8 @@ it("opens from the list, navigates in filtered order and dismisses without dropp
   const params = setup(({ params }) => ({
     detail: { ...detail, number: Number(params.number), title: `Details for ${params.number}` },
   }));
+  expect(screen.queryByRole("group", { name: "Changes table" })).toBeNull();
+  expect(screen.queryByText("Performance · Mixed")).toBeNull();
   expect(screen.getByRole("link", { name: "Open #12 on GitHub" }).getAttribute("href")).toBe(
     "https://github.com/example/demo/pull/12",
   );
@@ -147,6 +165,7 @@ it("opens from the list, navigates in filtered order and dismisses without dropp
   const dialog = await screen.findByRole("dialog");
   await within(dialog).findByRole("heading", { name: "Details for 12" });
   expect(params().get("pr")).toBe("12");
+  expect(within(dialog).queryByRole("button", { name: "Classifier input" })).toBeNull();
   fireEvent.keyDown(dialog, { key: "ArrowDown" });
   await within(dialog).findByRole("heading", { name: "Details for 7" });
   expect(within(dialog).queryByText("Details for 12")).toBeNull();
@@ -154,6 +173,65 @@ it("opens from the list, navigates in filtered order and dismisses without dropp
   fireEvent.keyDown(dialog, { key: "Escape" });
   await screen.findByRole("button", { name: "Fix retries" });
   expect(screen.queryByRole("dialog")).toBeNull();
+  expect(Object.fromEntries(params())).toEqual({ users: "alice", sort: "lines" });
+});
+
+it("shows coverage, opens classification and keeps the table when closing the drawer", async () => {
+  const params = setup(() => ({ error: "Run unavailable" }), "&table=classification", true);
+  expect(screen.getByText("1 of 2 classified · v1")).toBeTruthy();
+  expect(screen.getByText("Performance · Mixed")).toBeTruthy();
+  expect(within(screen.getByRole("table")).getByText("Not classified")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Fix retries" }));
+  const dialog = await screen.findByRole("dialog");
+  await within(dialog).findByRole("alert");
+  expect(params().get("view")).toBe("classification");
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await screen.findByRole("button", { name: "Fix retries" });
+  expect(Object.fromEntries(params())).toEqual({
+    users: "alice",
+    sort: "lines",
+    table: "classification",
+  });
+});
+
+it("loads patches only on demand and keeps the preview when stepping through PRs", async () => {
+  const requests: string[] = [];
+  const params = setup(
+    ({ request, params }) => {
+      const url = new URL(request.url);
+      requests.push(url.pathname + url.search);
+      if (!url.searchParams.has("view")) return { detail };
+      return {
+        evidence: {
+          ...detail,
+          title: `Evidence for ${params.number}`,
+          patchBytes: 6,
+          patchLimit: 200000,
+          patchStatus: "partial",
+          descriptionTruncated: false,
+          changedFiles: [
+            { ...detail.changedFiles[0], selection: "included", patch: "+retry" },
+            { ...detail.changedFiles[1], selection: "missing", patch: null },
+          ],
+        },
+      };
+    },
+    "&pr=12",
+    true,
+  );
+  const dialog = await screen.findByRole("dialog");
+  await within(dialog).findByRole("heading", { name: detail.title });
+  expect(requests).toEqual(["/app/api/repository/abcd/changes/12"]);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Classifier input" }));
+  await within(dialog).findByRole("heading", { name: "Evidence for 12" });
+  expect(within(dialog).getByText("No stored patch")).toBeTruthy();
+  expect(within(dialog).queryByText("+retry")).toBeNull();
+  fireEvent.click(within(dialog).getByText("src/retry.ts"));
+  await within(dialog).findByText("+retry");
+  fireEvent.keyDown(dialog, { key: "ArrowDown" });
+  await within(dialog).findByRole("heading", { name: "Evidence for 7" });
+  expect(params().get("view")).toBe("evidence");
+  fireEvent.keyDown(dialog, { key: "Escape" });
   expect(Object.fromEntries(params())).toEqual({ users: "alice", sort: "lines" });
 });
 

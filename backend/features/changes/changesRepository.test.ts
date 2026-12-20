@@ -52,7 +52,57 @@ test("changes scopes merges, menus and overlapping teams to the repository and E
           ...overrides,
         }),
       );
+    const findings = {
+      purpose: "feature",
+      runtimeEffect: "internal",
+      complexity: "tricky",
+      testChanges: "targeted",
+      changes: [],
+      characteristics: [],
+      summary: "Not for the table",
+    };
+    const run = (purpose: string) =>
+      sql.json({ result: { status: "completed", findings: { ...findings, purpose } } });
+    await sql`
+      INSERT INTO pull_request_classification (pull_request_id,attempt,input_hash,version,definition,run)
+        VALUES (52,1,'a','v1','{}',${run("feature")}),
+               (52,2,'a','v1','{}',${run("maintenance")}),
+               (52,3,'a','v1','{}','{"result":{"status":"failed"}}'),
+               (51,1,'b','preview','{}',${run("feature")}),
+               (50,1,'c','v1','{}',NULL),
+               (49,1,'d','v1','{}','{"result":{"status":"failed"}}'),
+               (1,1,'e','v1','{}',${run("feature")}),
+               (56,1,'f','v1','{}',${run("bug_fix")})
+    `;
     const first = await list();
+    expect(first).not.toHaveProperty("coverage");
+    expect(first.rows[0]).not.toHaveProperty("classification");
+    const table = await list({ table: "classification" });
+    expect(table).toMatchObject({ total: 52, coverage: { total: 52, classified: 2 } });
+    expect(await list({ table: "classification", purpose: "classified" })).toMatchObject({
+      total: 2,
+      coverage: { total: 52, classified: 2 },
+      rows: [{ number: 52 }, { number: 1 }],
+    });
+    expect((await list({ table: "classification", purpose: "unclassified" })).total).toBe(50);
+    expect(
+      (await list({ table: "classification", purpose: "maintenance", effect: "internal" })).total,
+    ).toBe(1);
+    expect((await list({ table: "classification", effect: "none" })).total).toBe(0);
+    expect(table.rows[0].classification).toMatchObject({ purpose: "maintenance" });
+    expect(table.rows[0].classification).not.toHaveProperty("summary");
+    expect(table.rows.slice(1, 4).map((row) => row.classification)).toEqual([
+      "unclassified",
+      "pending",
+      "failed",
+    ]);
+    const pageTwo = await list({ table: "classification", page: "2" });
+    expect(pageTwo.coverage?.classified).toBe(2);
+    expect(pageTwo.rows[1].classification).toMatchObject({ purpose: "feature" });
+    expect(await list({ table: "classification", teams: "a,b" })).toMatchObject({
+      total: 1,
+      coverage: { total: 1, classified: 1 },
+    });
     expect(first.total).toBe(52);
     expect(first.authors).toEqual(["alice", "bob"]);
     expect(first.teams.map((t) => t.slug)).toEqual(["a", "b"]);

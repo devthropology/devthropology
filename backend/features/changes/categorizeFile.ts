@@ -22,6 +22,7 @@ export function categorizeFile(path: string): FileCategory {
   if (generated.test(path)) return "generated";
   if (testDirectory.test(path) || testFile.test(path) || rustTest.test(path)) return "test";
   if (docs.test(path)) return "docs";
+  if (/(^|\/)performance-tests\//i.test(path)) return "test";
   if (buildDirectory.test(path) || buildFile.test(path) || rustBuild.test(path)) return "build";
   return "production";
 }

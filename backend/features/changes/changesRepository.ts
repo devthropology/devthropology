@@ -1,3 +1,4 @@
+import { classifierVersion } from "../../../shared/models/prClassification.ts";
 import { categorizeFile } from "./categorizeFile.ts";
 import type { SqlClient } from "../../repository/sqlClient.ts";
 import {
@@ -14,6 +15,38 @@ export class ChangesRepository {
   async list(repositoryId: number, query: ChangesQuery) {
     const sql = this.sql;
     const { startDate, endDate, users, teams, q, sort, direction, page } = query;
+    const classification = query.table === "classification";
+    // Prefer a successful run over subsequent failures, without multiplying
+    // rows or loading patches for the table.
+    const analysis = classification
+      ? sql`,
+      COALESCE((
+        SELECT CASE
+          WHEN c.run IS NULL AND c.created_at > now() - interval '2 minutes' THEN '"pending"'::jsonb
+          WHEN c.run #>> '{result,status}' = 'completed' THEN c.run #> '{result,findings}'
+          ELSE '"failed"'::jsonb END
+        FROM pull_request_classification c
+        WHERE c.pull_request_id = m.pull_request_id AND c.version = ${classifierVersion}
+        ORDER BY (c.run #>> '{result,status}' IS NOT DISTINCT FROM 'completed') DESC,
+          c.attempt DESC LIMIT 1
+      ), CASE WHEN m.patch_collection_status = 'unavailable'
+           THEN '"no_patches"'::jsonb ELSE '"unclassified"'::jsonb END) AS classification
+    `
+      : sql``;
+    // Coverage uses the whole date/author/search selection, even when the
+    // table is narrowed to e.g. unclassified PRs or a particular purpose.
+    const coverage = classification
+      ? sql`(SELECT json_build_object('total', count(*),
+              'classified', count(*) FILTER (WHERE jsonb_typeof(classification) = 'object'))
+            FROM eligible) AS coverage,`
+      : sql``;
+    const { purpose, effect } = query;
+    let byPurpose = sql``;
+    if (purpose === "classified") byPurpose = sql`AND jsonb_typeof(classification) = 'object'`;
+    else if (purpose === "unclassified")
+      byPurpose = sql`AND jsonb_typeof(classification) <> 'object'`;
+    else if (purpose) byPurpose = sql`AND classification->>'purpose' = ${purpose}`;
+    const byEffect = effect ? sql`AND classification->>'runtimeEffect' = ${effect}` : sql``;
     const order = {
       title: sql`lower(title)`,
       author: sql`lower(author)`,
@@ -45,7 +78,7 @@ export class ChangesRepository {
       WITH merged_prs AS (
         SELECT i.gh_issue_id AS number, i.title, i.user_id, u.gh_login AS author,
           pr.pull_request_id, pr.additions, pr.deletions, pr.changed_files AS files,
-          pr.merged_at AS merged
+          pr.merged_at AS merged, pr.patch_collection_status
         FROM issue i
         JOIN pull_request pr ON pr.issue_id = i.issue_id
         JOIN "user" u ON u.user_id = i.user_id
@@ -53,14 +86,17 @@ export class ChangesRepository {
           AND i.issue_type_id = 2
           AND pr.merged_at >= (${startDate}::date::timestamp AT TIME ZONE ${changesTimeZone})
           AND pr.merged_at < ((${endDate}::date + 1)::timestamp AT TIME ZONE ${changesTimeZone})
-      ), matches AS (
-        SELECT * FROM merged_prs m
+      ), eligible AS (
+        SELECT m.* ${analysis} FROM merged_prs m
         WHERE true
           ${users.length ? sql`AND author IN ${sql(users)}` : sql``}
           ${byTeam}
           ${search}
+      ), matches AS (
+        SELECT * FROM eligible WHERE true ${byPurpose} ${byEffect}
       ), paged AS (
         SELECT number, title, author, additions, deletions, files, merged,
+          ${classification ? sql`classification,` : sql``}
           -- Unless sorting by rounds, Postgres can defer these indexed lookups
           -- until after the limit instead of joining review stats for every PR.
           COALESCE(
@@ -75,6 +111,7 @@ export class ChangesRepository {
       )
       SELECT
         (SELECT count(*)::int FROM matches) AS total,
+        ${coverage}
         ARRAY(SELECT DISTINCT author FROM merged_prs ORDER BY author) AS authors,
         ARRAY(SELECT json_build_object('slug', slug, 'name', name)
               FROM teams WHERE repository_id = ${repositoryId} ORDER BY name, slug) AS teams,

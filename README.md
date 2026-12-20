@@ -66,6 +66,25 @@ closure. It does not fetch reviews, comments or archives, or recompute metrics.
 Rerunning skips PRs with `patches_collected_at` set, even if patch coverage was
 partial or unavailable. Failed or mismatched PRs stay pending.
 
+### Manual PR classification (local experiment)
+
+**Explore → Changes** is hidden from demo accounts. With repository access,
+admins and superusers can use the classification table and inspect stored
+data in **Classifier input** without calling OpenAI.
+To enable paid runs, set `OPENAI_API_KEY` in the backend’s root `.env` and restart
+the backend. Review what will be shared and confirm you have permission to
+send the repository content. In **Classification**, clicking **Classify PR** or
+**Classify again** immediately sends one paid OpenAI Responses request (GPT-6.2
+Sol, high reasoning). There are no automatic retries. Costs are estimates from
+reported usage, not invoices.
+
+Run `pnpm db:migrate` before using classification. Attempts are stored in
+PostgreSQL (`pull_request_classification`) with the classifier definition,
+input fingerprint, findings and usage, not the input patches. Treat findings
+as private code information. The **Classification** table shows the latest
+successful v1 result per PR, not a live assessment of current patches. The
+drawer flags runs on older inputs. Opening either view never makes a paid call.
+
 ## Local development
 
 Use `.env.example` as a template for the root `.env`. Set `POSTGRES_PASSWORD`

@@ -60,14 +60,24 @@ type SidebarProps = {
   enableLayoutTransitions: boolean;
 };
 
-type NavItem = { name: string; suffix: string; icon: LucideIcon };
+type NavItem = {
+  name: string;
+  suffix: string;
+  icon: LucideIcon;
+  hideForDemo?: boolean;
+};
 
 const navSections: { label: string; items: NavItem[] }[] = [
   {
     label: "Explore",
     items: [
       { name: "Contributors", suffix: "/explore/contributors", icon: Users },
-      { name: "Changes", suffix: "/explore/changes", icon: GitPullRequest },
+      {
+        name: "Changes",
+        suffix: "/explore/changes",
+        icon: GitPullRequest,
+        hideForDemo: true,
+      },
       { name: "Filesystem", suffix: "/explore/filesystem", icon: FolderTree },
       { name: "Relationships", suffix: "/relationships", icon: Waypoints },
       { name: "Trends", suffix: "/explore/trends", icon: TrendingUp },
@@ -212,7 +222,14 @@ export function Sidebar({
   };
 
   const filteredNavSections =
-    user.role === "demo" ? navSections.filter(({ label }) => label !== "Admin") : navSections;
+    user.role === "demo"
+      ? navSections
+          .filter(({ label }) => label !== "Admin")
+          .map((section) => ({
+            ...section,
+            items: section.items.filter((item) => !item.hideForDemo),
+          }))
+      : navSections;
 
   return (
     <nav
